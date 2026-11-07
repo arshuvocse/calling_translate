@@ -12,7 +12,7 @@ class MeshConversationScreen extends StatefulWidget {
     super.key,
     required this.conversationId,
     required this.title,
-    this.peerDistance = '12m দূরে • Offline',
+    this.peerDistance = '12m away • Offline',
   });
 
   @override
@@ -61,25 +61,25 @@ class _MeshConversationScreenState extends State<MeshConversationScreen> {
             children: [
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                child: Text('মেশ কানেক্ট অ্যাটাচমেন্ট (Offline)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                child: Text('MeshConnect Attachments (Offline)', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               ),
               ListTile(
                 leading: const Icon(Icons.location_on, color: Color(0xFFEF4444)),
-                title: const Text('লোকেশন কোঅর্ডিনেট পাঠান'),
+                title: const Text('Send Location Coordinates'),
                 subtitle: const Text('23.8103° N, 90.4125° E (Dhaka Core)'),
                 onTap: () {
                   Navigator.pop(ctx);
-                  _textController.text = '📍 লোকেশন: 23.8103° N, 90.4125° E';
+                  _textController.text = '📍 Location: 23.8103° N, 90.4125° E';
                   _sendMessage();
                 },
               ),
               ListTile(
                 leading: const Icon(Icons.contact_phone, color: Color(0xFF1E60F4)),
-                title: const Text('মেশ নোড কার্ড পাঠান'),
-                subtitle: const Text('Node ID শেয়ার করুন'),
+                title: const Text('Send Mesh Node Card'),
+                subtitle: const Text('Share Node ID'),
                 onTap: () {
                   Navigator.pop(ctx);
-                  _textController.text = '📇 মেশ আইডি: ${MeshNetworkManager.instance.myUserId}';
+                  _textController.text = '📇 Mesh ID: ${MeshNetworkManager.instance.myUserId}';
                   _sendMessage();
                 },
               ),
@@ -175,7 +175,7 @@ class _MeshConversationScreenState extends State<MeshConversationScreen> {
                         ),
                       ),
                       Text(
-                        'এই চ্যাটটি নিরাপদ ও এনক্রিপ্টেড',
+                        'This chat is end-to-end encrypted',
                         style: TextStyle(color: Color(0xFFB45309), fontSize: 10),
                       ),
                     ],
@@ -193,7 +193,7 @@ class _MeshConversationScreenState extends State<MeshConversationScreen> {
               borderRadius: BorderRadius.circular(12),
             ),
             child: const Text(
-              'আজ',
+              'Today',
               style: TextStyle(color: Color(0xFF475569), fontSize: 11, fontWeight: FontWeight.bold),
             ),
           ),
@@ -234,7 +234,7 @@ class _MeshConversationScreenState extends State<MeshConversationScreen> {
                               controller: _textController,
                               style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13),
                               decoration: const InputDecoration(
-                                hintText: 'বার্তা লিখুন...',
+                                hintText: 'Type a message...',
                                 hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
                                 border: InputBorder.none,
                               ),
@@ -332,9 +332,9 @@ class _MeshConversationScreenState extends State<MeshConversationScreen> {
   }
 
   static final List<Map<String, dynamic>> _fallbackMessages = [
-    {'text': 'ভাই, আপনি কোথায় আছেন?', 'isIncoming': true, 'time': '09:20 AM'},
-    {'text': 'আমি নিরাপদ আছি, আপনি?', 'isIncoming': false, 'time': '09:21 AM'},
-    {'text': 'আমি ক্যাম্প এ আছি', 'isIncoming': true, 'time': '09:22 AM'},
-    {'text': 'সবাইকে জানিয়ে দিন আমরা নিরাপদ আছি', 'isIncoming': false, 'time': '09:23 AM'},
+    {'text': 'Hey, where are you located right now?', 'isIncoming': true, 'time': '09:20 AM'},
+    {'text': 'I am in a safe zone, what about you?', 'isIncoming': false, 'time': '09:21 AM'},
+    {'text': 'I am currently at the designated camp', 'isIncoming': true, 'time': '09:22 AM'},
+    {'text': 'Let everyone know we are safe and sound', 'isIncoming': false, 'time': '09:23 AM'},
   ];
 }

@@ -408,7 +408,7 @@ class _AllSettingsDetailedScreenState extends State<AllSettingsDetailedScreen> {
                   border: Border.all(color: Colors.white10),
                 ),
                 child: Text(
-                  'আপনার "$optionName" সেটিংস ও নিরাপত্তা প্রিফারেন্স সক্রিয় রয়েছে। এখান থেকে আপনি কাস্টমাইজেশন ও আপডেট পরিচালনা করতে পারবেন।',
+                  'Your "$optionName" settings and security preferences are active. You can customize and manage updates from here.',
                   style: const TextStyle(color: Colors.white70, fontSize: 13.5, height: 1.5),
                 ),
               ),
@@ -426,11 +426,11 @@ class _AllSettingsDetailedScreenState extends State<AllSettingsDetailedScreen> {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         backgroundColor: const Color(0xFF2563EB),
-                        content: Text('✅ $optionName সেটিংস সংরক্ষিত হয়েছে'),
+                        content: Text('✅ $optionName settings saved successfully'),
                       ),
                     );
                   },
-                  child: const Text('সংরক্ষণ ও পরিবর্তন করুন', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  child: const Text('Save and Apply Changes', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                 ),
               ),
             ],
@@ -501,7 +501,7 @@ class _AllSettingsDetailedScreenState extends State<AllSettingsDetailedScreen> {
       body: filteredSections.isEmpty
           ? const Center(
               child: Text(
-                'কোনো সেটিংস পাওয়া যায়নি',
+                'No settings found matching your search',
                 style: TextStyle(color: Colors.white38, fontSize: 15),
               ),
             )

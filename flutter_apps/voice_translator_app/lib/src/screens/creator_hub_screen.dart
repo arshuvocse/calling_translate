@@ -106,81 +106,81 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
     final List<CountryTrendingTopicModel> topics = country.toLowerCase().contains('bangla')
         ? [
             CountryTrendingTopicModel(
-              tag: '#দুনিয়াটাকারগোলাম',
-              topicTitle: 'দুনিয়া টাকার গোলাম (নতুন ধারাবাহিক পর্ব নাটক)',
-              category: 'বাংলা নাটক ও বিনোদন',
+              tag: '#DuniyaTakaarGolam',
+              topicTitle: 'Duniya Takaar Golam (Hit Drama Series)',
+              category: 'Drama & Entertainment',
               country: country,
               countryCode: 'BD',
               countryFlag: flag,
               postCount: 1250000,
               formattedPostCount: '1.2M Posts',
               trendBadge: '🔥 #1 Viral',
-              summary: 'ইউটিউব ও সোশ্যাল মিডিয়ায় রেকর্ড দর্শকপ্রিয়তা পাওয়া ধারাবাহিক পর্ব নাটক। দর্শক প্রতিক্রিয়া তুঙ্গে।',
+              summary: 'Record-breaking series drama trending across streaming platforms and social media.',
               isNationalIssue: false,
             ),
             CountryTrendingTopicModel(
               tag: '#BPL2026',
-              topicTitle: 'বাংলাদেশ প্রিমিয়ার লীগ ২০২৬ (BPL T20)',
-              category: 'খেলাধুলা ও ক্রিকেট',
+              topicTitle: 'Bangladesh Premier League 2026 (BPL T20)',
+              category: 'Sports & Cricket',
               country: country,
               countryCode: 'BD',
               countryFlag: flag,
               postCount: 845000,
               formattedPostCount: '845K Posts',
               trendBadge: '🏏 Trending',
-              summary: 'মাঠের লড়াই জমে উঠেছে। আজকের গুরুত্বপূর্ণ ম্যাচে দর্শকদের উত্তেজনা ও লাইভ আলোচনা।',
+              summary: 'Thrilling tournament action with nationwide live discussion and match highlights.',
               isNationalIssue: true,
             ),
             CountryTrendingTopicModel(
               tag: '#MetroRailDhaka',
-              topicTitle: 'ঢাকা মেট্রো রেল নতুন স্টেশন ও সময়সূচী',
-              category: 'জাতীয় সংবাদ ও জনসেবা',
+              topicTitle: 'Dhaka Metro Rail Extended Network & Schedule',
+              category: 'National News & Transit',
               country: country,
               countryCode: 'BD',
               countryFlag: flag,
               postCount: 520000,
               formattedPostCount: '520K Posts',
               trendBadge: '⚡ Hot Topic',
-              summary: 'যাত্রী সুবিধার্থে নতুন বর্ধিত সময়সূচী ও কার্ড রিচার্জ আপডেট নিয়ে সাধারণ জনগণের মতবিনিময়।',
+              summary: 'Public transit updates, smart fare card recharge, and extended operating hours.',
               isNationalIssue: true,
             ),
             CountryTrendingTopicModel(
               tag: '#TechInnovationBD',
-              topicTitle: 'মেড ইন বাংলাদেশ স্মার্ট গ্যাজেটস ও সফটওয়্যার',
-              category: 'প্রযুক্তি ও স্টার্টআপ',
+              topicTitle: 'Made in Bangladesh Smart Gadgets & Software',
+              category: 'Technology & Startups',
               country: country,
               countryCode: 'BD',
               countryFlag: flag,
               postCount: 310000,
               formattedPostCount: '310K Posts',
               trendBadge: '🚀 Surging',
-              summary: 'দেশীয় উদ্ভাবক ও তরুণ ইঞ্জিনিয়ারদের তৈরি এআই ও রোবোটিক্স পণ্যের প্রদর্শনী ও রিভিউ।',
+              summary: 'Showcase of homegrown AI and robotics innovations by Bangladeshi engineers.',
               isNationalIssue: false,
             ),
             CountryTrendingTopicModel(
               tag: '#StreetFoodDhaka',
-              topicTitle: 'পুরান ঢাকা ও ধানমন্ডি স্পেশাল ফুড রিভিউ',
-              category: 'খাবার ও জীবনযাপন',
+              topicTitle: 'Old Dhaka & Dhanmondi Special Food Reviews',
+              category: 'Food & Lifestyle',
               country: country,
               countryCode: 'BD',
               countryFlag: flag,
               postCount: 240000,
               formattedPostCount: '240K Posts',
               trendBadge: '🍲 Popular',
-              summary: 'বিখ্যাত বিরিয়ানি ও ফুড ব্লগারদের ভাইরাল টেস্ট ও ফুড ট্রাভেল ভ্লগ।',
+              summary: 'Viral food reviews and street delicacy exploration by prominent creators.',
               isNationalIssue: false,
             ),
             CountryTrendingTopicModel(
               tag: '#BanglaNatok',
-              topicTitle: 'নতুন ভালোবাসার নাটক ও কমেডি সিরিজ',
-              category: 'বিনোদন',
+              topicTitle: 'Romantic Dramas & Comedy Series',
+              category: 'Entertainment',
               country: country,
               countryCode: 'BD',
               countryFlag: flag,
               postCount: 190000,
               formattedPostCount: '190K Posts',
               trendBadge: '🎭 Rising',
-              summary: 'সাপ্তাহিক রিলিজ হওয়া মন ছোঁয়া গল্প ও জনপ্রিয় অভিনেতা অভিনেত্রীদের অভিনয়।',
+              summary: 'Weekly top releases featuring captivating performances and emotional storytelling.',
               isNationalIssue: false,
             ),
           ]
@@ -423,7 +423,7 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text(
-                        '🌍 দেশ নির্বাচন করুন (Select Country)',
+                        '🌍 Select Country',
                         style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold),
                       ),
                       IconButton(
@@ -434,7 +434,7 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    'যে দেশের ট্রেন্ডিং টপিক ও ক্রিয়েটর লিডারবোর্ড দেখতে চান তা সার্চ করুন:',
+                    'Search for countries to explore trending topics and creator leaderboards:',
                     style: TextStyle(color: Colors.white54, fontSize: 12),
                   ),
                   const SizedBox(height: 12),
@@ -1525,7 +1525,7 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
                           ),
                           const SizedBox(height: 2),
                           const Text(
-                            'দেশ পরিবর্তন বা সার্চ করতে ট্যাপ করুন (Tap to search other countries)',
+                            'Tap to search or switch countries',
                             style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
                           ),
                         ],
@@ -1583,7 +1583,7 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
           ),
           const SizedBox(height: 12),
 
-          // SUB-TABS: [1. 🏆 Leaderboard] & [2. 🔥 Trending Topics in Country ("টপিকে আছে ওই দেশে সেটা জনগণ জানতে পারবেন")]
+          // SUB-TABS: [1. 🏆 Leaderboard] & [2. 🔥 Trending Topics in Country]
           Container(
             margin: const EdgeInsets.symmetric(horizontal: 16),
             decoration: const BoxDecoration(
@@ -1599,11 +1599,11 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
               tabs: [
                 Tab(
                   icon: const Icon(Icons.leaderboard_rounded, size: 16),
-                  text: 'ক্রিয়েটর র্যাঙ্কিং (Leaderboard)',
+                  text: 'Creator Leaderboard',
                 ),
                 Tab(
                   icon: const Icon(Icons.local_fire_department_rounded, size: 16, color: Colors.orangeAccent),
-                  text: 'দেশের ট্রেন্ডিং টপিক (Trending)',
+                  text: 'Country Trending Topics',
                 ),
               ],
             ),
@@ -1849,7 +1849,7 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
                   controller: _topicSearchController,
                   style: const TextStyle(color: Colors.white, fontSize: 12),
                   decoration: InputDecoration(
-                    hintText: '$_selectedCountry এ কি টপিক খুঁজছেন? (নাটক, BPL, খবর...)',
+                    hintText: 'Search topics in $_selectedCountry (Drama, Sports, News...)',
                     hintStyle: const TextStyle(color: Colors.white38, fontSize: 11),
                     border: InputBorder.none,
                     isDense: true,
@@ -1885,7 +1885,7 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'জনগণ সহজেই জানতে পারছেন $_selectedCountry-এ এখন কোন কোন বিষয় সবচেয়ে আলোচিত ও ট্রেন্ডিং!',
+                  'Discover the most discussed and trending topics happening right now across $_selectedCountry!',
                   style: const TextStyle(color: Color(0xFFBFDBFE), fontSize: 10.5, fontWeight: FontWeight.w500),
                 ),
               ),
@@ -1899,7 +1899,7 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
             padding: const EdgeInsets.all(24),
             child: const Center(
               child: Text(
-                'কোন ট্রেন্ডিং টপিক পাওয়া যায়নি',
+                'No trending topics found',
                 style: TextStyle(color: Colors.white54, fontSize: 12),
               ),
             ),
@@ -1908,13 +1908,13 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
           ..._filteredTopics.map((topic) {
             return InkWell(
               onTap: () {
-                // If it's drama like "দুনিয়া টাকার গোলাম", navigate to series search screen
-                if (topic.tag.contains('দুনিয়াটাকারগোলাম') || topic.category.contains('নাটক')) {
+                // If it's drama like "Duniya Takaar Golam", navigate to series search screen
+                if (topic.tag.toLowerCase().contains('duniyatakaargolam') || topic.category.toLowerCase().contains('drama')) {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (_) => const VideoSearchSeriesScreen(
-                        initialQuery: 'দুনিয়া টাকার গোলাম',
+                        initialQuery: 'Duniya Takaar Golam',
                       ),
                     ),
                   );
@@ -2006,7 +2006,7 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
                         Row(
                           children: const [
                             Text(
-                              'ভিডিও ও পোস্ট দেখুন',
+                              'View Videos & Posts',
                               style: TextStyle(color: Color(0xFF38BDF8), fontSize: 11, fontWeight: FontWeight.w600),
                             ),
                             SizedBox(width: 4),

@@ -130,7 +130,7 @@ class MarketPlaceProfileScreen extends StatelessWidget {
                     icon: Icons.shield_rounded,
                     iconColor: const Color(0xFF059669),
                     title: 'My Secure Deals & Escrow',
-                    subtitle: 'মাঠ পর্যায়ের নিরাপদ লেনদেন ও ট্র্যাকিং',
+                    subtitle: 'Field-level safe transactions & escrow tracking',
                     badge: 'Active',
                     onTap: () {
                       Navigator.of(context).push(

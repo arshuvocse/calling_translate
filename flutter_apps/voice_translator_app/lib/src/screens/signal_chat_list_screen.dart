@@ -213,7 +213,7 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                 );
                 Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => ChatScreen(remoteUser: directUser)),
-                );
+                ).then((_) => _loadLockedChats());
               } else {
                 ScaffoldMessenger.of(ctx).showSnackBar(
                   const SnackBar(content: Text('Please enter a valid phone number (at least 6 digits)')),
@@ -1161,7 +1161,7 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                                           MaterialPageRoute(
                                             builder: (_) => ChatScreen(remoteUser: user),
                                           ),
-                                        );
+                                        ).then((_) => _loadLockedChats());
                                       }
                                     },
                                   );
@@ -1315,7 +1315,7 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                                     MaterialPageRoute(
                                       builder: (_) => ChatScreen(remoteUser: user),
                                     ),
-                                  );
+                                  ).then((_) => _loadLockedChats());
                                 }
                               },
                             );

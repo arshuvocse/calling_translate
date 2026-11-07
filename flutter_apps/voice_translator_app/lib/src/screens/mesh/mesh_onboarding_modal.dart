@@ -87,7 +87,7 @@ class MeshOnboardingModal extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               const Text(
-                'ইন্টারনেট ছাড়াই সংযুক্ত থাকুন',
+                'Stay Connected Without Internet',
                 style: TextStyle(
                   color: Color(0xFF93C5FD),
                   fontSize: 14,
@@ -106,7 +106,7 @@ class MeshOnboardingModal extends StatelessWidget {
                   border: Border.all(color: Colors.white12),
                 ),
                 child: const Text(
-                  'মোবাইল টাওয়ার বা ইন্টারনেট সংযোগ বিচ্ছিন্ন হলেও ব্লুটুথ মেশ নেটওয়ার্কের মাধ্যমে আশপাশের বন্ধুদের সাথে চ্যাট ও জরুরি SOS পাঠান।',
+                  'Even when cell towers or Internet connectivity are down, chat with nearby friends and send emergency SOS broadcasts via Bluetooth Mesh.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.white70, fontSize: 12, height: 1.5),
                 ),
@@ -114,7 +114,7 @@ class MeshOnboardingModal extends StatelessWidget {
 
               const Spacer(),
 
-              // Primary Button ("চলুন শুরু করি")
+              // Primary Button ("Get Started")
               SizedBox(
                 width: double.infinity,
                 height: 50,
@@ -126,14 +126,14 @@ class MeshOnboardingModal extends StatelessWidget {
                   ),
                   onPressed: onDismiss,
                   child: const Text(
-                    'চলুন শুরু করি',
+                    'Get Started',
                     style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                 ),
               ),
               const SizedBox(height: 12),
 
-              // Secondary Button ("আমি নতুন নই, লগইন করুন")
+              // Secondary Button ("Already a Member? Log In")
               SizedBox(
                 width: double.infinity,
                 height: 50,
@@ -144,7 +144,7 @@ class MeshOnboardingModal extends StatelessWidget {
                   ),
                   onPressed: onDismiss,
                   child: const Text(
-                    'আমি নতুন নই, লগইন করুন',
+                    'Already a Member? Log In',
                     style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
                   ),
                 ),

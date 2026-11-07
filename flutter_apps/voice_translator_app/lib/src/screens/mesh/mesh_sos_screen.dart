@@ -18,17 +18,17 @@ class _MeshSosScreenState extends State<MeshSosScreen> with SingleTickerProvider
     {
       'icon': Icons.add,
       'color': const Color(0xFFEF4444),
-      'text': 'আমার জরুরি সাহায্য দরকার',
+      'text': 'I need emergency assistance',
     },
     {
       'icon': Icons.location_on,
       'color': const Color(0xFF10B981),
-      'text': 'আমি এখানে আটকে আছি',
+      'text': 'I am stranded here, send help',
     },
     {
       'icon': Icons.warning_rounded,
       'color': const Color(0xFFF59E0B),
-      'text': 'আহত হয়েছি, সাহায্য প্রয়োজন',
+      'text': 'Injured, immediate medical help needed',
     },
   ];
 
@@ -69,7 +69,7 @@ class _MeshSosScreenState extends State<MeshSosScreen> with SingleTickerProvider
           children: [
             Icon(Icons.warning, color: Color(0xFFEF4444), size: 26),
             SizedBox(width: 8),
-            Text('SOS ব্রডকাস্ট প্রেরিত!', style: TextStyle(color: Color(0xFF0F172A), fontSize: 16, fontWeight: FontWeight.bold)),
+            Text('SOS Broadcast Sent!', style: TextStyle(color: Color(0xFF0F172A), fontSize: 16, fontWeight: FontWeight.bold)),
           ],
         ),
         content: Column(
@@ -77,7 +77,7 @@ class _MeshSosScreenState extends State<MeshSosScreen> with SingleTickerProvider
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'আপনার জরুরি বার্তা ও অবস্থান সফলভাবে নিকটস্থ ১২টি ডিভাইসে ব্রডকাস্ট করা হয়েছে।',
+              'Your emergency alert and GPS location have been broadcasted to 12 nearby mesh devices.',
               style: TextStyle(color: Color(0xFF475569), fontSize: 13),
             ),
             const SizedBox(height: 12),
@@ -91,9 +91,9 @@ class _MeshSosScreenState extends State<MeshSosScreen> with SingleTickerProvider
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('বার্তা: "$msg"', style: const TextStyle(color: Color(0xFF991B1B), fontWeight: FontWeight.bold, fontSize: 13)),
+                  Text('Message: "$msg"', style: const TextStyle(color: Color(0xFF991B1B), fontWeight: FontWeight.bold, fontSize: 13)),
                   const SizedBox(height: 6),
-                  const Text('জিপিএস: 22.3636° N, 91.7883° E (Mirpur, Dhaka)', style: TextStyle(color: Color(0xFF1E60F4), fontSize: 11)),
+                  const Text('GPS: 22.3636° N, 91.7883° E (Mirpur, Dhaka)', style: TextStyle(color: Color(0xFF1E60F4), fontSize: 11)),
                 ],
               ),
             ),
@@ -102,7 +102,7 @@ class _MeshSosScreenState extends State<MeshSosScreen> with SingleTickerProvider
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('ঠিক আছে', style: TextStyle(color: Color(0xFFEF4444), fontWeight: FontWeight.bold)),
+            child: const Text('OK', style: TextStyle(color: Color(0xFFEF4444), fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -210,7 +210,7 @@ class _MeshSosScreenState extends State<MeshSosScreen> with SingleTickerProvider
 
               // Title and Description
               const Text(
-                'জরুরি সাহায্য পাঠান',
+                'Broadcast Emergency SOS',
                 style: TextStyle(
                   color: Color(0xFF0F172A),
                   fontSize: 18,
@@ -219,7 +219,7 @@ class _MeshSosScreenState extends State<MeshSosScreen> with SingleTickerProvider
               ),
               const SizedBox(height: 6),
               const Text(
-                'আপনার অবস্থান ও বার্তা সকল কাছাকাছি ডিভাইসে পাঠানো হবে',
+                'Your location and message will be relayed across all nearby mesh devices',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: Color(0xFF64748B),
@@ -233,7 +233,7 @@ class _MeshSosScreenState extends State<MeshSosScreen> with SingleTickerProvider
               Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  'দ্রুত বার্তা পাঠান',
+                  'Quick Emergency Presets',
                   style: TextStyle(
                     color: Color(0xFF0F172A),
                     fontSize: 14,
@@ -317,7 +317,7 @@ class _MeshSosScreenState extends State<MeshSosScreen> with SingleTickerProvider
                           child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                         )
                       : const Text(
-                          'SOS পাঠান',
+                          'Send SOS Broadcast',
                           style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
                         ),
                 ),

@@ -173,14 +173,14 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('গান যুক্ত করুন'), findsOneWidget);
+      expect(find.text('Add Music'), findsOneWidget);
 
       // Tap Add Music
-      await tester.tap(find.text('গান যুক্ত করুন'));
+      await tester.tap(find.text('Add Music'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('গান যুক্ত করুন (Add Music)'), findsOneWidget);
+      expect(find.text('Add Music'), findsWidgets);
       expect(find.text('Mon Amar (মন আমার)'), findsOneWidget);
       expect(find.text('Shada Shada Kala Kala (সাদা সাদা কালা কালা)'), findsOneWidget);
 
@@ -191,7 +191,7 @@ void main() {
 
       // Verify music sticker appears
       expect(find.text('Mon Amar (মন আমার)'), findsOneWidget);
-      expect(find.text('গান পরিবর্তন'), findsOneWidget);
+      expect(find.text('Change Music'), findsOneWidget);
 
       // Verify Story Viewer Screen supports music
       await tester.pumpWidget(createTestApp(const StoryViewerScreen(
@@ -267,8 +267,8 @@ void main() {
       await tester.pumpWidget(createTestApp(const HdCameraScreen()));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('ফর্সা ও গ্লো:'), findsOneWidget);
-      expect(find.text('স্মার্ট ফর্সা'), findsWidgets);
+      expect(find.textContaining('Fairness & Glow:'), findsOneWidget);
+      expect(find.text('✨ Smart Fair'), findsWidgets);
       expect(find.byType(Slider), findsWidgets);
     });
 

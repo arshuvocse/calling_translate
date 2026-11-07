@@ -40,7 +40,7 @@ class _MeshNearbyRadarScreenState extends State<MeshNearbyRadarScreen> with Sing
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           backgroundColor: Color(0xFF1E60F4),
-          content: Text('✅ নিয়ারবাই ১২টি ডিভাইস সফলভাবে রিফ্রেশ হয়েছে!'),
+          content: Text('✅ Nearby 12 mesh devices refreshed successfully!'),
           duration: Duration(seconds: 2),
         ),
       );
@@ -166,7 +166,7 @@ class _MeshNearbyRadarScreenState extends State<MeshNearbyRadarScreen> with Sing
                 ),
                 onPressed: _handleRefresh,
                 child: const Text(
-                  'রিফ্রেশ করুন',
+                  'Refresh Nearby Devices',
                   style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
                 ),
               ),

@@ -19,7 +19,7 @@ class MeshProfileScreen extends StatelessWidget {
         backgroundColor: Colors.white,
         elevation: 0.5,
         title: const Text(
-          'প্রোফাইল',
+          'Profile',
           style: TextStyle(
             color: Color(0xFF0F172A),
             fontSize: 18,
@@ -112,7 +112,7 @@ class MeshProfileScreen extends StatelessWidget {
               ),
             ),
 
-            // 4 Stats Counters (12 সংযোগ, 5 গ্রুপ, 24 বার্তা, 3 SOS পাঠিয়েছি)
+            // 4 Stats Counters (Connections, Groups, Messages, SOS Sent)
             Container(
               margin: const EdgeInsets.all(16),
               padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
@@ -130,13 +130,13 @@ class MeshProfileScreen extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  _buildStatItem('${manager.totalConnectionsCount}', 'সংযোগ'),
+                  _buildStatItem('${manager.totalConnectionsCount}', 'Connections'),
                   _buildStatDivider(),
-                  _buildStatItem('5', 'গ্রুপ'),
+                  _buildStatItem('5', 'Groups'),
                   _buildStatDivider(),
-                  _buildStatItem('24', 'বার্তা'),
+                  _buildStatItem('24', 'Messages'),
                   _buildStatDivider(),
-                  _buildStatItem('3', 'SOS পাঠিয়েছি'),
+                  _buildStatItem('3', 'SOS Sent'),
                 ],
               ),
             ),
@@ -151,17 +151,17 @@ class MeshProfileScreen extends StatelessWidget {
               ),
               child: Column(
                 children: [
-                  _buildMenuItem(Icons.person_outline, 'আমার তথ্য', () {}),
+                  _buildMenuItem(Icons.person_outline, 'My Info', () {}),
                   const Divider(height: 1, indent: 56, color: Color(0xFFF1F5F9)),
-                  _buildMenuItem(Icons.settings_outlined, 'অ্যাপ সেটিংস', () {}),
+                  _buildMenuItem(Icons.settings_outlined, 'App Settings', () {}),
                   const Divider(height: 1, indent: 56, color: Color(0xFFF1F5F9)),
-                  _buildMenuItem(Icons.devices_outlined, 'ডিভাইস ও সংযোগ', () {}),
+                  _buildMenuItem(Icons.devices_outlined, 'Devices & Connections', () {}),
                   const Divider(height: 1, indent: 56, color: Color(0xFFF1F5F9)),
-                  _buildMenuItem(Icons.lock_outline, 'গোপনীয়তা ও নিরাপত্তা', () {}),
+                  _buildMenuItem(Icons.lock_outline, 'Privacy & Security', () {}),
                   const Divider(height: 1, indent: 56, color: Color(0xFFF1F5F9)),
-                  _buildMenuItem(Icons.help_outline, 'হেল্প ও সাপোর্ট', () {}),
+                  _buildMenuItem(Icons.help_outline, 'Help & Support', () {}),
                   const Divider(height: 1, indent: 56, color: Color(0xFFF1F5F9)),
-                  _buildMenuItem(Icons.info_outline, 'অ্যাপ সম্পর্কে', () {}),
+                  _buildMenuItem(Icons.info_outline, 'About App', () {}),
                 ],
               ),
             ),

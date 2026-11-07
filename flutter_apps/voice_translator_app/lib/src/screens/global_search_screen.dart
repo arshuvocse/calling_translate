@@ -64,7 +64,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> with SingleTick
           autofocus: true,
           style: const TextStyle(color: Colors.white, fontSize: 14),
           decoration: const InputDecoration(
-            hintText: 'সবকিছু খুঁজুন (Search all: people, videos, posts, deals)...',
+            hintText: 'Search all: people, videos, posts, deals...',
             hintStyle: TextStyle(color: Colors.white38, fontSize: 13),
             border: InputBorder.none,
           ),

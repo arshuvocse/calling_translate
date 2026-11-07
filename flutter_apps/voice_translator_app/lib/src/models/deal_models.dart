@@ -30,24 +30,7 @@ extension DealStatusX on DealStatus {
     }
   }
 
-  String get bnLabel {
-    switch (this) {
-      case DealStatus.created:
-        return 'ডিল তৈরি হয়েছে';
-      case DealStatus.escrowFunded:
-        return 'এসক্রো ফান্ড জমা';
-      case DealStatus.inProgress:
-        return 'কাজ চলছে';
-      case DealStatus.delivered:
-        return 'ডেলিভারি জমা';
-      case DealStatus.completed:
-        return 'সম্পন্ন ও রিলিজড';
-      case DealStatus.disputed:
-        return 'বিরোধ মীমাংসা';
-      case DealStatus.cancelled:
-        return 'বাতিল';
-    }
-  }
+  String get bnLabel => label;
 }
 
 class SecureDeal {

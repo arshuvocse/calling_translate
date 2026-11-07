@@ -1325,7 +1325,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                 onTap: () {
                   Navigator.pop(context);
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('AI Translated: "জীবন শুধু গন্তব্যে পৌঁছানো নয়, পথ চলাকে উপভোগ করাই জীবন... 🌱"')),
+                    const SnackBar(content: Text('AI Translated: "Life is not just about reaching the destination, but enjoying the journey itself... 🌱"')),
                   );
                 },
               ),
@@ -1431,7 +1431,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                     child: const Icon(Icons.star_rounded, color: Colors.white, size: 20),
                   ),
                   title: const Text('CreatorHub & Leaderboard 🏆', style: TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: const Text('Global & Bangladesh Rankings, দেশীয় ট্রেন্ডিং টপিক'),
+                  subtitle: const Text('Global & Country Rankings, National Trending Topics'),
                   onTap: () {
                     Navigator.pop(context);
                     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CreatorHubScreen()));

@@ -50,10 +50,114 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> with Single
     }
   }
 
+  String _bellPreference = 'ALL';
+
+  void _showBellPreferenceSheet() {
+    final name = _channel?.name ?? 'Channel';
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF1E232F),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.notifications_active, color: Colors.amber, size: 22),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '$name - Notifications',
+                        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.notifications_active, color: Colors.amber),
+                title: const Text('All (Every Video)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                subtitle: const Text('Automatically receive notifications whenever a new video is posted', style: TextStyle(color: Colors.white54, fontSize: 12)),
+                trailing: _bellPreference == 'ALL' ? const Icon(Icons.check, color: Color(0xFF10B981)) : null,
+                onTap: () {
+                  setState(() => _bellPreference = 'ALL');
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(backgroundColor: const Color(0xFF10B981), content: Text('🔔 All video notifications enabled for $name!')),
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.notifications_none, color: Colors.white70),
+                title: const Text('Personalized', style: TextStyle(color: Colors.white)),
+                subtitle: const Text('Occasional notifications based on recommendations', style: TextStyle(color: Colors.white54, fontSize: 12)),
+                trailing: _bellPreference == 'PERSONALIZED' ? const Icon(Icons.check, color: Color(0xFF10B981)) : null,
+                onTap: () {
+                  setState(() => _bellPreference = 'PERSONALIZED');
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Notifications set to Personalized for $name')),
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.notifications_off_outlined, color: Colors.white54),
+                title: const Text('None', style: TextStyle(color: Colors.white)),
+                subtitle: const Text('Turn off all video notifications from this channel', style: TextStyle(color: Colors.white54, fontSize: 12)),
+                trailing: _bellPreference == 'NONE' ? const Icon(Icons.check, color: Color(0xFF10B981)) : null,
+                onTap: () {
+                  setState(() => _bellPreference = 'NONE');
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('🔕 Notifications turned off for $name')),
+                  );
+                },
+              ),
+              const Divider(color: Colors.white10),
+              ListTile(
+                leading: const Icon(Icons.person_remove_outlined, color: Colors.redAccent),
+                title: const Text('Unsubscribe from Channel', style: TextStyle(color: Colors.redAccent)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _toggleSubscription();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _toggleSubscription() async {
     final appState = Provider.of<AppState>(context, listen: false);
     final token = appState.currentUser?.token;
-    setState(() => _isSubscribed = !_isSubscribed);
+    final becomingSubscribed = !_isSubscribed;
+    setState(() {
+      _isSubscribed = becomingSubscribed;
+      if (becomingSubscribed) {
+        _bellPreference = 'ALL';
+      }
+    });
+
+    if (becomingSubscribed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: const Color(0xFF10B981),
+          content: Text('🔔 Subscribed to ${_channel?.name ?? "Channel"}! You will automatically receive notifications for every new video.'),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unsubscribed from ${_channel?.name ?? "Channel"}')),
+      );
+    }
+
     if (token != null && _channel != null) {
       final res = await _api.toggleSubscribe(token, _channel!.id);
       if (res == null && mounted) {
@@ -248,6 +352,28 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> with Single
                             ),
                           ),
                         ),
+                        if (_isSubscribed) ...[
+                          const SizedBox(width: 8),
+                          InkWell(
+                            onTap: _showBellPreferenceSheet,
+                            borderRadius: BorderRadius.circular(20),
+                            child: Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: Colors.white12,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: Colors.white24),
+                              ),
+                              child: Icon(
+                                _bellPreference == 'NONE'
+                                    ? Icons.notifications_off_outlined
+                                    : Icons.notifications_active,
+                                color: _bellPreference == 'NONE' ? Colors.white54 : Colors.amber,
+                                size: 18,
+                              ),
+                            ),
+                          ),
+                        ],
                         const SizedBox(width: 10),
                         OutlinedButton(
                           style: OutlinedButton.styleFrom(

@@ -368,7 +368,7 @@ class _SecureDealShellScreenState extends State<SecureDealShellScreen> {
                     CircleAvatar(radius: 3, backgroundColor: statusColor),
                     const SizedBox(width: 5),
                     Text(
-                      deal.status.bnLabel,
+                      deal.status.label,
                       style: TextStyle(color: statusColor, fontSize: 11, fontWeight: FontWeight.bold),
                     ),
                   ],

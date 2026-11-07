@@ -145,7 +145,7 @@ class _RegionLanguageSelectorDialogState extends State<RegionLanguageSelectorDia
                   const SizedBox(width: 8),
                   const Expanded(
                     child: Text(
-                      'Global Region & Language (৫০+ দেশ)',
+                      'Global Region & Language (50+ Countries)',
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.signalTextPrimary),
                     ),
                   ),

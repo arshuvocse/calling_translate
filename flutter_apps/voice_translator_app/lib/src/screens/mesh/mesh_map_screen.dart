@@ -58,7 +58,7 @@ class _MeshMapScreenState extends State<MeshMapScreen> with SingleTickerProvider
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
                   backgroundColor: Color(0xFF1E60F4),
-                  content: Text('📍 আপনার অফলাইন জিপিএস অবস্থান সিঙ্ক করা হয়েছে'),
+                  content: Text('📍 Offline GPS location synced successfully'),
                 ),
               );
             },
@@ -141,7 +141,7 @@ class _MeshMapScreenState extends State<MeshMapScreen> with SingleTickerProvider
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text(
-                        'আপনার অবস্থান',
+                        'Your Location',
                         style: TextStyle(
                           color: Color(0xFF0F172A),
                           fontSize: 15,
@@ -174,7 +174,7 @@ class _MeshMapScreenState extends State<MeshMapScreen> with SingleTickerProvider
                   ),
                   const SizedBox(height: 2),
                   const Text(
-                    'উচ্চতা: ১২ মিটার',
+                    'Altitude: 12 meters',
                     style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
                   ),
                 ],

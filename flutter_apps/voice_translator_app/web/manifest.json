@@ -1,6 +1,6 @@
 {
-    "name": "voice_translator_app",
-    "short_name": "voice_translator_app",
+    "name": "Moodko - Social & Voice Universe",
+    "short_name": "Moodko",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

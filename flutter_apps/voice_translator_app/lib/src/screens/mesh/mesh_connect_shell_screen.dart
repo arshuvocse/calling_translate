@@ -75,7 +75,7 @@ class _MeshConnectShellScreenState extends State<MeshConnectShellScreen> {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
                   backgroundColor: Color(0xFF1E60F4),
-                  content: Text('অফলাইন ব্রডকাস্ট ও মেশ নেটওয়ার্ক সক্রিয় রয়েছে'),
+                  content: Text('Offline broadcast and mesh network are active'),
                 ),
               );
             },
@@ -107,13 +107,13 @@ class _MeshConnectShellScreenState extends State<MeshConnectShellScreen> {
                   ),
                   const SizedBox(height: 10),
                   const Text('MeshConnect P2P', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
-                  const Text('ইন্টারনেট ছাড়াও সংযুক্ত থাকুন', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                  const Text('Stay connected without internet', style: TextStyle(color: Colors.white70, fontSize: 12)),
                 ],
               ),
             ),
             ListTile(
               leading: const Icon(Icons.bluetooth, color: Color(0xFF1E60F4)),
-              title: const Text('Mesh নেটওয়ার্ক স্ট্যাটাস', style: TextStyle(color: Color(0xFF1E293B), fontWeight: FontWeight.w600)),
+              title: const Text('Mesh Network Status', style: TextStyle(color: Color(0xFF1E293B), fontWeight: FontWeight.w600)),
               trailing: Switch(
                 value: MeshNetworkManager.instance.isMeshActive,
                 activeColor: const Color(0xFF10B981),
@@ -126,7 +126,7 @@ class _MeshConnectShellScreenState extends State<MeshConnectShellScreen> {
             ),
             ListTile(
               leading: const Icon(Icons.info_outline, color: Color(0xFF64748B)),
-              title: const Text('অনবোর্ডিং ফিচার গাইড', style: TextStyle(color: Color(0xFF1E293B))),
+              title: const Text('Onboarding Feature Guide', style: TextStyle(color: Color(0xFF1E293B))),
               onTap: () {
                 Navigator.pop(context);
                 MeshOnboardingModal.show(context, () {});
@@ -135,7 +135,7 @@ class _MeshConnectShellScreenState extends State<MeshConnectShellScreen> {
             const Divider(),
             ListTile(
               leading: const Icon(Icons.cloud_done, color: Color(0xFF10B981)),
-              title: const Text('অনলাইন মোডে ফিরে যান', style: TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold)),
+              title: const Text('Return to Online Mode', style: TextStyle(color: Color(0xFF10B981), fontWeight: FontWeight.bold)),
               onTap: () {
                 Navigator.pop(context);
                 Navigator.pop(context);
@@ -172,11 +172,11 @@ class _MeshConnectShellScreenState extends State<MeshConnectShellScreen> {
           items: const [
             BottomNavigationBarItem(
               icon: Icon(Icons.home_filled),
-              label: 'হোম',
+              label: 'Home',
             ),
             BottomNavigationBarItem(
               icon: Icon(Icons.chat_bubble_outline),
-              label: 'চ্যাট',
+              label: 'Chat',
             ),
             BottomNavigationBarItem(
               icon: Icon(Icons.groups_outlined),
@@ -188,7 +188,7 @@ class _MeshConnectShellScreenState extends State<MeshConnectShellScreen> {
             ),
             BottomNavigationBarItem(
               icon: Icon(Icons.person_outline),
-              label: 'প্রোফাইল',
+              label: 'Profile',
             ),
           ],
         ),

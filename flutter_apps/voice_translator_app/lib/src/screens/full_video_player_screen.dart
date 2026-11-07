@@ -89,7 +89,7 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          '${_currentVideo.authorName} - নোটিফিকেশন সেটিং',
+                          '${_currentVideo.authorName} - Notifications',
                           style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
                         ),
                       ),
@@ -98,40 +98,40 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                 ),
                 ListTile(
                   leading: const Icon(Icons.notifications_active, color: Colors.amber),
-                  title: const Text('All (সকল নোটিফিকেশন)', style: TextStyle(color: Colors.white)),
-                  subtitle: const Text('নতুন ভিডিও আপলোড হলেই সাথে সাথে অ্যালার্ট পাবেন ও ভিডিও ফিডে সবার আগে দেখবেন', style: TextStyle(color: Colors.white54, fontSize: 12)),
+                  title: const Text('All (Every Video)', style: TextStyle(color: Colors.white)),
+                  subtitle: const Text('Automatically receive notifications whenever a new video is posted', style: TextStyle(color: Colors.white54, fontSize: 12)),
                   trailing: _bellPreference == 'ALL' ? const Icon(Icons.check, color: Color(0xFF10B981)) : null,
                   onTap: () {
                     setState(() => _bellPreference = 'ALL');
                     Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(backgroundColor: const Color(0xFF10B981), content: Text('🔔 ${_currentVideo.authorName} এর সকল ভিডিওর নোটিফিকেশন চালু করা হয়েছে!')),
+                      SnackBar(backgroundColor: const Color(0xFF10B981), content: Text('🔔 All video notifications enabled for ${_currentVideo.authorName}!')),
                     );
                   },
                 ),
                 ListTile(
                   leading: const Icon(Icons.notifications_none, color: Colors.white70),
-                  title: const Text('Personalized (ব্যক্তিগতকৃত)', style: TextStyle(color: Colors.white)),
-                  subtitle: const Text('মাঝে মাঝে ট্রেন্ডিং ভিডিওর নোটিফিকেশন পাবেন', style: TextStyle(color: Colors.white54, fontSize: 12)),
+                  title: const Text('Personalized', style: TextStyle(color: Colors.white)),
+                  subtitle: const Text('Occasional notifications based on recommendations', style: TextStyle(color: Colors.white54, fontSize: 12)),
                   trailing: _bellPreference == 'PERSONALIZED' ? const Icon(Icons.check, color: Color(0xFF10B981)) : null,
                   onTap: () {
                     setState(() => _bellPreference = 'PERSONALIZED');
                     Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('${_currentVideo.authorName} এর নোটিফিকেশন ব্যক্তিগতকৃত করা হয়েছে')),
+                      SnackBar(content: Text('Notifications set to Personalized for ${_currentVideo.authorName}')),
                     );
                   },
                 ),
                 ListTile(
                   leading: const Icon(Icons.notifications_off_outlined, color: Colors.white54),
-                  title: const Text('None (বন্ধ)', style: TextStyle(color: Colors.white)),
-                  subtitle: const Text('কোনো নোটিফিকেশন আসবে না', style: TextStyle(color: Colors.white54, fontSize: 12)),
+                  title: const Text('None', style: TextStyle(color: Colors.white)),
+                  subtitle: const Text('Turn off all video notifications from this channel', style: TextStyle(color: Colors.white54, fontSize: 12)),
                   trailing: _bellPreference == 'NONE' ? const Icon(Icons.check, color: Color(0xFF10B981)) : null,
                   onTap: () {
                     setState(() => _bellPreference = 'NONE');
                     Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('🔕 ${_currentVideo.authorName} এর নোটিফিকেশন বন্ধ করা হয়েছে')),
+                      SnackBar(content: Text('🔕 Notifications turned off for ${_currentVideo.authorName}')),
                     );
                   },
                 ),
@@ -320,7 +320,7 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                         const SnackBar(
                           backgroundColor: Color(0xFF2563EB),
                           duration: Duration(seconds: 2),
-                          content: Text('ভিডিও পপ-আপ চালু হয়েছে (Floating Video Active)'),
+                          content: Text('Floating Video Player Activated'),
                         ),
                       );
                     },
@@ -344,7 +344,7 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                           Icon(Icons.picture_in_picture_alt_rounded, color: Color(0xFF38BDF8), size: 16),
                           SizedBox(width: 5),
                           Text(
-                            'পপ-আপ',
+                            'Pop-up',
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 12,
@@ -435,7 +435,7 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                                     messenger.showSnackBar(
                                       SnackBar(
                                         backgroundColor: const Color(0xFF10B981),
-                                        content: Text('🔔 ${_currentVideo.authorName}-কে ফলো/সাবস্ক্রাইব করা হয়েছে! নতুন ভিডিও আসলে নোটিফিকেশন পাবেন।'),
+                                        content: Text('🔔 Subscribed to ${_currentVideo.authorName}! You will automatically receive notifications for every new video.'),
                                       ),
                                     );
                                   }
@@ -510,7 +510,7 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                         const SizedBox(width: 8),
                         _buildActionBtn(
                           Icons.picture_in_picture_alt_rounded,
-                          'পপ-আপ (Pop-up)',
+                          'Pop-up',
                           Colors.white,
                           () {
                             FloatingVideoManager.instance.playVideo(_currentVideo, isMinimized: true);
@@ -519,7 +519,7 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                               const SnackBar(
                                 backgroundColor: Color(0xFF2563EB),
                                 duration: Duration(seconds: 2),
-                                content: Text('ভিডিও পপ-আপ চালু হয়েছে (Floating Video Active)'),
+                                content: Text('Floating Video Player Activated'),
                               ),
                             );
                           },
@@ -631,7 +631,7 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                             const Icon(Icons.playlist_play_rounded, color: Color(0xFF00C6FF), size: 22),
                             const SizedBox(width: 6),
                             Text(
-                              'Next Up: ${_currentVideo.seriesName ?? "ধারাবাহিক নাটক"} (${_queue.length} Episodes)',
+                              'Next Up: ${_currentVideo.seriesName ?? "Series Drama"} (${_queue.length} Episodes)',
                               style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
                             ),
                           ],

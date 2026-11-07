@@ -175,7 +175,7 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> with SingleTicker
                       const SizedBox(width: 8),
                       const Expanded(
                         child: Text(
-                          'গান যুক্ত করুন (Add Music)',
+                          'Add Music',
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 18,
@@ -216,7 +216,7 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> with SingleTicker
                   ),
                   const SizedBox(height: 14),
                   const Text(
-                    '🔥 ট্রেন্ডিং গানসমূহ (Trending Songs)',
+                    '🔥 Trending Songs',
                     style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
@@ -315,7 +315,7 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> with SingleTicker
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 backgroundColor: const Color(0xFF6366F1),
-                                content: Text('🎵 "${song.title}" গানটি স্টোরিতে যুক্ত হয়েছে!'),
+                                content: Text('🎵 "${song.title}" added to your story!'),
                                 duration: const Duration(seconds: 2),
                               ),
                             );
@@ -339,7 +339,7 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> with SingleTicker
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF1E232F),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text('স্টোরিতে ক্যাপশন লিখুন', style: TextStyle(color: Colors.white, fontSize: 16)),
+        title: const Text('Add Story Caption', style: TextStyle(color: Colors.white, fontSize: 16)),
         content: TextField(
           controller: _captionController,
           autofocus: true,
@@ -585,7 +585,7 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> with SingleTicker
                     child: TextButton.icon(
                       icon: const Icon(Icons.music_note_rounded, color: Colors.white, size: 18),
                       label: Text(
-                        _attachedSong != null ? 'গান পরিবর্তন' : 'গান যুক্ত করুন',
+                        _attachedSong != null ? 'Change Music' : 'Add Music',
                         style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
                       ),
                       onPressed: _openMusicSelectorSheet,

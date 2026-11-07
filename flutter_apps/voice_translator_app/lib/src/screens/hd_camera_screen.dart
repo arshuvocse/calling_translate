@@ -252,11 +252,11 @@ class _HdCameraScreenState extends State<HdCameraScreen> with SingleTickerProvid
           _filterPresets = remoteFilters;
         } else {
           _filterPresets = [
-            CameraFilterPreset(id: 'smart_fair', name: '✨ স্মার্ট ফর্সা', category: 'Skin', matrixConfigJson: 'smart_fair'),
-            CameraFilterPreset(id: 'glass_skin', name: '💎 গ্লাস স্কিন', category: 'Skin', matrixConfigJson: 'glass_skin'),
-            CameraFilterPreset(id: 'rosy_fair', name: '🌸 গোলাপি ফর্সা', category: 'Skin', matrixConfigJson: 'rosy_fair'),
-            CameraFilterPreset(id: 'golden_fair', name: '☀️ সোনালী ফর্সা', category: 'Skin', matrixConfigJson: 'golden_fair'),
-            CameraFilterPreset(id: 'pure_radiant', name: '⚡ রেডিয়েন্ট ব্রাইট', category: 'Skin', matrixConfigJson: 'pure_radiant'),
+            CameraFilterPreset(id: 'smart_fair', name: '✨ Smart Fair', category: 'Skin', matrixConfigJson: 'smart_fair'),
+            CameraFilterPreset(id: 'glass_skin', name: '💎 Glass Skin', category: 'Skin', matrixConfigJson: 'glass_skin'),
+            CameraFilterPreset(id: 'rosy_fair', name: '🌸 Rosy Fair', category: 'Skin', matrixConfigJson: 'rosy_fair'),
+            CameraFilterPreset(id: 'golden_fair', name: '☀️ Golden Fair', category: 'Skin', matrixConfigJson: 'golden_fair'),
+            CameraFilterPreset(id: 'pure_radiant', name: '⚡ Radiant Bright', category: 'Skin', matrixConfigJson: 'pure_radiant'),
             CameraFilterPreset(id: 'original', name: 'Original', category: 'Basic', matrixConfigJson: 'identity'),
             CameraFilterPreset(id: 'beauty', name: '✨ Beauty Glow', category: 'Skin', matrixConfigJson: 'soft_glow'),
             CameraFilterPreset(id: 'cinematic', name: '🎬 Cinematic', category: 'Film', matrixConfigJson: 'teal_orange'),
@@ -825,7 +825,7 @@ class _HdCameraScreenState extends State<HdCameraScreen> with SingleTickerProvid
                     const Icon(Icons.auto_awesome, color: Color(0xFF38BDF8), size: 16),
                     const SizedBox(width: 6),
                     Text(
-                      'ফর্সা ও গ্লো: ${(_fairnessLevel * 100).toInt()}%',
+                      'Fairness & Glow: ${(_fairnessLevel * 100).toInt()}%',
                       style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
                     ),
                     Expanded(
@@ -865,7 +865,7 @@ class _HdCameraScreenState extends State<HdCameraScreen> with SingleTickerProvid
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(color: const Color(0xFF38BDF8), width: 0.8),
                         ),
-                        child: const Text('স্মার্ট ফর্সা', style: TextStyle(color: Color(0xFF38BDF8), fontSize: 10, fontWeight: FontWeight.bold)),
+                        child: const Text('Smart Fair', style: TextStyle(color: Color(0xFF38BDF8), fontSize: 10, fontWeight: FontWeight.bold)),
                       ),
                     ),
                   ],

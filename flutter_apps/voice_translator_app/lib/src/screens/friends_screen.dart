@@ -383,7 +383,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                     autofocus: true,
                     style: const TextStyle(fontSize: 16, color: Color(0xFF050505)),
                     decoration: const InputDecoration(
-                      hintText: 'ফ্রেন্ডলিস্ট খুঁজুন (Search friends & people only)...',
+                      hintText: 'Search friends & connections...',
                       border: InputBorder.none,
                       hintStyle: TextStyle(color: Colors.black38, fontSize: 14),
                     ),

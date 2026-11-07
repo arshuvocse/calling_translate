@@ -12,8 +12,8 @@ class MeshChatListScreen extends StatefulWidget {
 }
 
 class _MeshChatListScreenState extends State<MeshChatListScreen> {
-  String _selectedFilter = 'সব';
-  final List<String> _filters = ['সব', 'ব্যক্তিগত', 'গ্রুপ', 'ব্রডকাস্ট'];
+  String _selectedFilter = 'All';
+  final List<String> _filters = ['All', 'Direct', 'Group', 'Broadcast'];
 
   @override
   Widget build(BuildContext context) {
@@ -22,10 +22,10 @@ class _MeshChatListScreenState extends State<MeshChatListScreen> {
 
     // Filter conversations based on selected tab
     final filtered = conversations.where((c) {
-      if (_selectedFilter == 'সব') return true;
-      if (_selectedFilter == 'ব্যক্তিগত') return c.isDirectPeer;
-      if (_selectedFilter == 'গ্রুপ') return c.isGroup;
-      if (_selectedFilter == 'ব্রডকাস্ট') return c.isBroadcast;
+      if (_selectedFilter == 'All') return true;
+      if (_selectedFilter == 'Direct') return c.isDirectPeer;
+      if (_selectedFilter == 'Group') return c.isGroup;
+      if (_selectedFilter == 'Broadcast') return c.isBroadcast;
       return true;
     }).toList();
 
@@ -35,7 +35,7 @@ class _MeshChatListScreenState extends State<MeshChatListScreen> {
         backgroundColor: Colors.white,
         elevation: 0.5,
         title: const Text(
-          'চ্যাট',
+          'Chats',
           style: TextStyle(
             color: Color(0xFF0F172A),
             fontSize: 20,
@@ -110,7 +110,7 @@ class _MeshChatListScreenState extends State<MeshChatListScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               backgroundColor: Color(0xFF1E60F4),
-              content: Text('নতুন মেশ পিয়ার সংযোগ অথবা গ্রুপ যুক্ত করুন'),
+              content: Text('Connect new mesh peer or join a group'),
             ),
           );
         },
@@ -126,7 +126,7 @@ class _MeshChatListScreenState extends State<MeshChatListScreen> {
     final isGroup = item is MeshConversation ? item.isGroup : (item['isGroup'] ?? false) as bool;
     final isBroadcast = item is MeshConversation ? item.isBroadcast : (item['isBroadcast'] ?? false) as bool;
     final convId = item is MeshConversation ? item.id : item['id'] as String;
-    final dist = item is MeshConversation ? '${item.distanceMeters}m দূরে • Offline' : '12m দূরে • Offline';
+    final dist = item is MeshConversation ? '${item.distanceMeters}m away • Offline' : '12m away • Offline';
 
     return InkWell(
       onTap: () {
@@ -245,7 +245,7 @@ class _MeshChatListScreenState extends State<MeshChatListScreen> {
     {
       'id': 'conv_arafat',
       'title': 'Arafat Rahman',
-      'lastMessage': 'আপনি কেমন আছেন?',
+      'lastMessage': 'How are you doing?',
       'time': '09:30 AM',
       'unread': 2,
       'isGroup': false,
@@ -254,7 +254,7 @@ class _MeshChatListScreenState extends State<MeshChatListScreen> {
     {
       'id': 'grp_rescue_team',
       'title': 'Group: Rescue Team',
-      'lastMessage': 'সবাই নিরাপদ তো?',
+      'lastMessage': 'Is everyone safe?',
       'time': '09:25 AM',
       'unread': 5,
       'isGroup': true,
@@ -263,7 +263,7 @@ class _MeshChatListScreenState extends State<MeshChatListScreen> {
     {
       'id': 'conv_sadia',
       'title': 'Sadia Islam',
-      'lastMessage': 'আমি ভালো আছি, ধন্যবাদ',
+      'lastMessage': 'I am safe and doing well, thank you',
       'time': '09:20 AM',
       'unread': 0,
       'isGroup': false,
@@ -272,7 +272,7 @@ class _MeshChatListScreenState extends State<MeshChatListScreen> {
     {
       'id': 'grp_mirpur_camp',
       'title': 'Mirpur Camp',
-      'lastMessage': 'নতুন আপডেট দেওয়া হলো',
+      'lastMessage': 'New emergency update posted',
       'time': '09:15 AM',
       'unread': 1,
       'isGroup': true,
@@ -281,7 +281,7 @@ class _MeshChatListScreenState extends State<MeshChatListScreen> {
     {
       'id': 'conv_rakib',
       'title': 'Rakib Hasan',
-      'lastMessage': 'ঠিক আছে',
+      'lastMessage': 'All clear, confirmed',
       'time': '09:10 AM',
       'unread': 0,
       'isGroup': false,
@@ -290,7 +290,7 @@ class _MeshChatListScreenState extends State<MeshChatListScreen> {
     {
       'id': 'conv_broadcast',
       'title': 'Broadcast Message',
-      'lastMessage': 'সকলকে নিরাপদ স্থানে থাকার অনুরোধ',
+      'lastMessage': 'All residents are advised to stay in safe shelter',
       'time': '09:05 AM',
       'unread': 0,
       'isGroup': false,

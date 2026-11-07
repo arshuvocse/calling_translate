@@ -1016,7 +1016,7 @@ class DramaSeriesModel {
   final List<FullVideoModel> relatedVideos;
 
   factory DramaSeriesModel.fromJson(Map<String, dynamic> json) => DramaSeriesModel(
-    seriesName: json['seriesName']?.toString() ?? 'দুনিয়া টাকার গোলাম',
+    seriesName: json['seriesName']?.toString() ?? 'Duniya Takaar Golam',
     bannerUrl: json['bannerUrl']?.toString() ?? 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80',
     creatorName: json['creatorName']?.toString() ?? 'Drama Hub',
     creatorAvatar: json['creatorAvatar']?.toString() ?? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',

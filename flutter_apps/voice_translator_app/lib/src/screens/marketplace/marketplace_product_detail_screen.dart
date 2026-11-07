@@ -561,21 +561,21 @@ class _MarketPlaceProductDetailScreenState extends State<MarketPlaceProductDetai
                       child: const Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('🛡️ মাঠ পর্যায়ে ডিল যেভাবে কাজ করবে:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF065F46))),
+                          Text('🛡️ How Field-Level Secure Deal Works:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF065F46))),
                           SizedBox(height: 6),
-                          Text('১. আপনার টাকা Moodko Secure Escrow-তে সুরক্ষিত থাকবে।', style: TextStyle(fontSize: 11, color: Color(0xFF047857))),
+                          Text('1. Your payment is held safely in SkayHigh Protected Escrow.', style: TextStyle(fontSize: 11, color: Color(0xFF047857))),
                           SizedBox(height: 3),
-                          Text('২. বিক্রেতা পণ্য সরাসরি মাঠ পর্যায়ে অথবা কুরিয়ারে আপনার কাছে হস্তান্তর করবে।', style: TextStyle(fontSize: 11, color: Color(0xFF047857))),
+                          Text('2. Seller hands over the product in-person or via secure courier.', style: TextStyle(fontSize: 11, color: Color(0xFF047857))),
                           SizedBox(height: 3),
-                          Text('৩. পণ্য হাতে পেয়ে যাচাই করার পর কনফার্ম করলে টাকা বিক্রেতার অ্যাকাউন্টে যাবে।', style: TextStyle(fontSize: 11, color: Color(0xFF047857))),
+                          Text('3. Inspect item on receipt and confirm OTP to release funds to seller.', style: TextStyle(fontSize: 11, color: Color(0xFF047857))),
                           SizedBox(height: 3),
-                          Text('৪. কোনো সমস্যা হলে ১০০% টাকা সাথে সাথে ফেরত পাবেন।', style: TextStyle(fontSize: 11, color: Color(0xFF047857))),
+                          Text('4. If any issue arises, receive a 100% instant full refund.', style: TextStyle(fontSize: 11, color: Color(0xFF047857))),
                         ],
                       ),
                     ),
                     const SizedBox(height: 16),
 
-                    const Text('পণ্য গ্রহণের মাধ্যম নির্বাচন করুন:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: Color(0xFF334155))),
+                    const Text('Select Handover Method:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: Color(0xFF334155))),
                     const SizedBox(height: 8),
                     Container(
                       decoration: BoxDecoration(
@@ -587,9 +587,9 @@ class _MarketPlaceProductDetailScreenState extends State<MarketPlaceProductDetai
                         children: [
                           RadioListTile<String>(
                             dense: true,
-                            title: const Text('সরাসরি মাঠ পর্যায়ে দেখা করে যাচাই (Direct In-Person)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                            subtitle: const Text('হাতে পণ্য পরীক্ষা করে ওটিপি দিয়ে টাকা রিলিজ করুন', style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B))),
-                            value: 'মাঠ পর্যায়ে সরাসরি দেখা করে যাচাই (Direct In-Person)',
+                            title: const Text('Direct In-Person Handover (Field Verified)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                            subtitle: const Text('Inspect product in person and release funds via secure OTP', style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B))),
+                            value: 'Direct In-Person Handover (Field Verified)',
                             groupValue: selectedHandover,
                             activeColor: const Color(0xFF059669),
                             onChanged: (val) => setModalState(() => selectedHandover = val!),
@@ -597,9 +597,9 @@ class _MarketPlaceProductDetailScreenState extends State<MarketPlaceProductDetai
                           const Divider(height: 1),
                           RadioListTile<String>(
                             dense: true,
-                            title: const Text('কুরিয়ার এসক্রো হ্যান্ডওভার (Courier Escrow)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                            subtitle: const Text('কুরিয়ার থেকে ডেলিভারি নিয়ে ২৪ ঘণ্টার মধ্যে ট্রায়াল', style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B))),
-                            value: 'কুরিয়ার এসক্রো হ্যান্ডওভার (Courier Escrow)',
+                            title: const Text('Courier Escrow Handover', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                            subtitle: const Text('Receive from courier with 24-hour verification inspection', style: TextStyle(fontSize: 10.5, color: Color(0xFF64748B))),
+                            value: 'Courier Escrow Handover',
                             groupValue: selectedHandover,
                             activeColor: const Color(0xFF059669),
                             onChanged: (val) => setModalState(() => selectedHandover = val!),
@@ -609,7 +609,7 @@ class _MarketPlaceProductDetailScreenState extends State<MarketPlaceProductDetai
                     ),
                     const SizedBox(height: 16),
 
-                    const Text('এসক্রো ডিপোজিটের মাধ্যম:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: Color(0xFF334155))),
+                    const Text('Select Escrow Deposit Method:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: Color(0xFF334155))),
                     const SizedBox(height: 8),
                     Row(
                       children: ['bKash', 'Nagad', 'Rocket', 'Wallet'].map((pm) {
@@ -655,8 +655,8 @@ class _MarketPlaceProductDetailScreenState extends State<MarketPlaceProductDetai
                                 setModalState(() => isProcessing = true);
                                 final dealService = DealManagerService();
                                 final newDeal = dealService.createDeal(
-                                  title: 'মার্কেটপ্লেস ডিল: ${_product.title}',
-                                  description: '${_product.description}\nহ্যান্ডওভার: $selectedHandover',
+                                  title: 'Marketplace Deal: ${_product.title}',
+                                  description: '${_product.description}\nHandover: $selectedHandover',
                                   category: 'Marketplace',
                                   role: DealRole.buyer,
                                   amount: _product.price,
@@ -676,14 +676,14 @@ class _MarketPlaceProductDetailScreenState extends State<MarketPlaceProductDetai
                                         SizedBox(width: 8),
                                         Expanded(
                                           child: Text(
-                                            'নিরাপদ ডিল শুরু হয়েছে! 🛡️ টাকা সুরক্ষিত এসক্রোতে লক রয়েছে।',
+                                            'Secure deal initiated! 🛡️ Funds locked in protected escrow.',
                                             style: TextStyle(fontWeight: FontWeight.bold),
                                           ),
                                         ),
                                       ],
                                     ),
                                     action: SnackBarAction(
-                                      label: 'ডিল দেখুন',
+                                      label: 'View Deal',
                                       textColor: Colors.white,
                                       onPressed: () {
                                         Navigator.of(context).push(
@@ -706,7 +706,7 @@ class _MarketPlaceProductDetailScreenState extends State<MarketPlaceProductDetai
                                   const Icon(Icons.lock_outline_rounded, color: Colors.white, size: 18),
                                   const SizedBox(width: 6),
                                   Text(
-                                    'নিরাপদ ডিল নিশ্চিত করুন (${_product.formattedPrice})',
+                                    'Confirm Secure Deal (${_product.formattedPrice})',
                                     style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
                                   ),
                                 ],

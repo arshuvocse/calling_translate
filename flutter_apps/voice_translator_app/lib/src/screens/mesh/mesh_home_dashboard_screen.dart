@@ -42,7 +42,7 @@ class _MeshHomeDashboardScreenState extends State<MeshHomeDashboardScreen> with 
           children: [
             Icon(Icons.campaign, color: Color(0xFF8B5CF6), size: 26),
             SizedBox(width: 8),
-            Text('এরিয়া ব্রডকাস্ট বার্তা', style: TextStyle(color: Color(0xFF0F172A), fontSize: 16, fontWeight: FontWeight.bold)),
+            Text('Area Broadcast Message', style: TextStyle(color: Color(0xFF0F172A), fontSize: 16, fontWeight: FontWeight.bold)),
           ],
         ),
         content: Column(
@@ -50,7 +50,7 @@ class _MeshHomeDashboardScreenState extends State<MeshHomeDashboardScreen> with 
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'এই বার্তাটি আপনার আশপাশের সকল ১২টি মেশ ডিভাইসে একসাথে পৌঁছে যাবে (ইন্টারনেট ছাড়া)।',
+              'This message will be broadcasted to all 12 nearby mesh devices without Internet.',
               style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
             ),
             const SizedBox(height: 12),
@@ -59,7 +59,7 @@ class _MeshHomeDashboardScreenState extends State<MeshHomeDashboardScreen> with 
               maxLines: 3,
               style: const TextStyle(color: Color(0xFF0F172A), fontSize: 13),
               decoration: InputDecoration(
-                hintText: 'আপনার বার্তা লিখুন...',
+                hintText: 'Type your message...',
                 hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
                 filled: true,
                 fillColor: const Color(0xFFF8FAFC),
@@ -72,7 +72,7 @@ class _MeshHomeDashboardScreenState extends State<MeshHomeDashboardScreen> with 
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('বাতিল', style: TextStyle(color: Color(0xFF64748B))),
+            child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B))),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -86,12 +86,12 @@ class _MeshHomeDashboardScreenState extends State<MeshHomeDashboardScreen> with 
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     backgroundColor: Color(0xFF1E60F4),
-                    content: Text('📢 বার্তাটি সফলভাবে সকল নিকটস্থ ডিভাইসে ব্রডকাস্ট হয়েছে!'),
+                    content: Text('📢 Message broadcasted to all nearby devices successfully!'),
                   ),
                 );
               }
             },
-            child: const Text('ব্রডকাস্ট করুন', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            child: const Text('Broadcast Message', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -159,7 +159,7 @@ class _MeshHomeDashboardScreenState extends State<MeshHomeDashboardScreen> with 
                           ),
                           const SizedBox(height: 8),
                           const Text(
-                            'Mesh নেটওয়ার্ক সক্রিয়',
+                            'Mesh Network Active',
                             style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
                           ),
                           const SizedBox(height: 6),
@@ -197,20 +197,20 @@ class _MeshHomeDashboardScreenState extends State<MeshHomeDashboardScreen> with 
                 physics: const NeverScrollableScrollPhysics(),
                 childAspectRatio: 1.25,
                 children: [
-                  // 1. চ্যাট (বার্তা পাঠান)
+                  // 1. Chat (Send Messages)
                   _buildGridCard(
-                    title: 'চ্যাট',
-                    subtitle: 'বার্তা পাঠান',
+                    title: 'Chat',
+                    subtitle: 'Send Messages',
                     icon: Icons.chat_bubble_outline,
                     iconColor: const Color(0xFF1E60F4),
                     bgColor: const Color(0xFFEFF6FF),
                     onTap: () => widget.onNavigateTab?.call(1),
                   ),
 
-                  // 2. SOS (জরুরি সংকেত)
+                  // 2. SOS (Emergency Alert)
                   _buildGridCard(
                     title: 'SOS',
-                    subtitle: 'জরুরি সংকেত',
+                    subtitle: 'Emergency Alert',
                     icon: Icons.emergency,
                     iconColor: Colors.white,
                     bgColor: const Color(0xFFEF4444),
@@ -218,30 +218,30 @@ class _MeshHomeDashboardScreenState extends State<MeshHomeDashboardScreen> with 
                     onTap: () => widget.onNavigateTab?.call(3),
                   ),
 
-                  // 3. Nearby (কাছাকাছি ডিভাইস)
+                  // 3. Nearby (Nearby Devices)
                   _buildGridCard(
                     title: 'Nearby',
-                    subtitle: 'কাছাকাছি ডিভাইস',
+                    subtitle: 'Nearby Devices',
                     icon: Icons.groups_outlined,
                     iconColor: const Color(0xFF10B981),
                     bgColor: const Color(0xFFECFDF5),
                     onTap: () => widget.onNavigateTab?.call(2),
                   ),
 
-                  // 4. Broadcast (বার্তা প্রচার করুন)
+                  // 4. Broadcast (Relay Message)
                   _buildGridCard(
                     title: 'Broadcast',
-                    subtitle: 'বার্তা প্রচার করুন',
+                    subtitle: 'Relay Message',
                     icon: Icons.campaign_outlined,
                     iconColor: const Color(0xFF8B5CF6),
                     bgColor: const Color(0xFFFAF5FF),
                     onTap: () => _showBroadcastDialog(context),
                   ),
 
-                  // 5. Map (অবস্থান দেখুন)
+                  // 5. Map (GPS Location)
                   _buildGridCard(
                     title: 'Map',
-                    subtitle: 'অবস্থান দেখুন',
+                    subtitle: 'GPS Location',
                     icon: Icons.location_on_outlined,
                     iconColor: const Color(0xFF1E60F4),
                     bgColor: const Color(0xFFEFF6FF),
@@ -253,10 +253,10 @@ class _MeshHomeDashboardScreenState extends State<MeshHomeDashboardScreen> with 
                     },
                   ),
 
-                  // 6. Settings (অ্যাপ সেটিংস)
+                  // 6. Settings (Preferences)
                   _buildGridCard(
                     title: 'Settings',
-                    subtitle: 'অ্যাপ সেটিংস',
+                    subtitle: 'Preferences',
                     icon: Icons.settings_outlined,
                     iconColor: const Color(0xFF64748B),
                     bgColor: const Color(0xFFF1F5F9),
@@ -278,17 +278,17 @@ class _MeshHomeDashboardScreenState extends State<MeshHomeDashboardScreen> with 
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'MeshConnect এর বিশেষ বৈশিষ্ট্য',
+                      'Key Features of MeshConnect',
                       style: TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.bold, fontSize: 14),
                     ),
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        _buildFeaturePill(Icons.bluetooth, 'Bluetooth Mesh', 'ইন্টারনেট ছাড়াই'),
+                        _buildFeaturePill(Icons.bluetooth, 'Bluetooth Mesh', 'No Internet'),
                         const SizedBox(width: 8),
-                        _buildFeaturePill(Icons.lock_outline, 'এনক্রিপ্টেড', 'End to End'),
+                        _buildFeaturePill(Icons.lock_outline, 'Encrypted', 'End to End'),
                         const SizedBox(width: 8),
-                        _buildFeaturePill(Icons.battery_saver, 'কম ব্যাটারি', 'Low Power'),
+                        _buildFeaturePill(Icons.battery_saver, 'Low Battery', 'Low Power'),
                       ],
                     ),
                   ],

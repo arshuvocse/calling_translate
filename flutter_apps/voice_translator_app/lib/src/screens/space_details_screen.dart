@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 
 import '../app_state.dart';
 import '../theme/app_theme.dart';
+import 'voice_room_screen.dart';
+import 'video_room_screen.dart';
 
 class SpaceDetailsScreen extends StatelessWidget {
   final Function(String route)? onNavigate;
@@ -99,7 +101,7 @@ class SpaceDetailsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 24),
 
-              // Feature Grid
+              // Feature Grid (6 Cards matching Screen 4)
               GridView.count(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
@@ -109,65 +111,225 @@ class SpaceDetailsScreen extends StatelessWidget {
                 childAspectRatio: 1.0,
                 children: [
                   _buildFeatureCard(
-                    icon: Icons.chat_bubble_outline,
+                    icon: Icons.chat_bubble_rounded,
                     title: 'Chat',
                     subtext: '',
                     color: const Color(0xFF6366F1),
                     onTap: () => onNavigate?.call('signal'),
                   ),
                   _buildFeatureCard(
-                    icon: Icons.graphic_eq,
+                    icon: Icons.mic_rounded,
                     title: 'Voice Room',
                     subtext: '8 in room',
                     color: const Color(0xFF10B981),
-                    onTap: () => onNavigate?.call('voice_room'),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const VoiceRoomScreen(roomName: 'Design Team'),
+                        ),
+                      );
+                    },
                   ),
                   _buildFeatureCard(
-                    icon: Icons.videocam_outlined,
+                    icon: Icons.videocam_rounded,
                     title: 'Video Room',
                     subtext: 'Join now',
                     color: const Color(0xFF6366F1),
-                    onTap: () => onNavigate?.call('video_room'),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const VideoRoomScreen(roomName: 'Product Discussion'),
+                        ),
+                      );
+                    },
                   ),
                   _buildFeatureCard(
-                    icon: Icons.folder_open_outlined,
+                    icon: Icons.folder_rounded,
                     title: 'Files & Media',
                     subtext: '',
                     color: const Color(0xFFF59E0B),
                     onTap: () {},
                   ),
                   _buildFeatureCard(
-                    icon: Icons.assignment_outlined,
+                    icon: Icons.assignment_rounded,
                     title: 'Tasks',
                     subtext: '',
                     color: const Color(0xFFEC4899),
                     onTap: () {},
                   ),
                   _buildFeatureCard(
-                    icon: Icons.calendar_today_outlined,
+                    icon: Icons.calendar_today_rounded,
                     title: 'Events',
                     subtext: '',
                     color: const Color(0xFFEF4444),
                     onTap: () {},
                   ),
-                  _buildFeatureCard(
-                    icon: Icons.people_outline,
-                    title: 'Members',
-                    subtext: '',
-                    color: const Color(0xFF6366F1),
-                    onTap: () {},
+                ],
+              ),
+              const SizedBox(height: 16),
+
+              // Bottom 2 Action Buttons Side-by-Side: Members & Settings
+              Row(
+                children: [
+                  Expanded(
+                    child: _buildWideActionButton(
+                      icon: Icons.people_alt_rounded,
+                      label: 'Members',
+                      onTap: () {},
+                    ),
                   ),
-                  _buildFeatureCard(
-                    icon: Icons.settings_outlined,
-                    title: 'Settings',
-                    subtext: '',
-                    color: const Color(0xFF64748B),
-                    onTap: () {},
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _buildWideActionButton(
+                      icon: Icons.settings_rounded,
+                      label: 'Settings',
+                      onTap: () {},
+                    ),
                   ),
                 ],
               ),
+              const SizedBox(height: 16),
             ],
           ),
+        ),
+      ),
+      bottomNavigationBar: _buildSpaceBottomNav(context),
+    );
+  }
+
+  Widget _buildWideActionButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+          boxShadow: const [
+            BoxShadow(color: Color(0x04000000), blurRadius: 4, offset: Offset(0, 2)),
+          ],
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: const Color(0xFF6366F1), size: 18),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: const TextStyle(
+                color: Color(0xFF0F172A),
+                fontWeight: FontWeight.bold,
+                fontSize: 13,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSpaceBottomNav(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(
+          top: BorderSide(color: Color(0xFFE2E8F0), width: 1),
+        ),
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            _buildSpaceNavItem(
+              icon: Icons.blur_on_rounded,
+              label: 'Galaxy',
+              isSelected: false,
+              onTap: () => Navigator.of(context).maybePop(),
+            ),
+            _buildSpaceNavItem(
+              icon: Icons.chat_bubble_rounded,
+              label: 'Signal',
+              isSelected: false,
+              onTap: () => onNavigate?.call('signal'),
+            ),
+            // Central glowing button (+)
+            GestureDetector(
+              onTap: () => _showJoinSpaceModal(context),
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: AppTheme.purpleGradient,
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF7F32FF).withValues(alpha: 0.4),
+                      blurRadius: 10,
+                      spreadRadius: 1,
+                    ),
+                  ],
+                ),
+                child: const Icon(Icons.add_rounded, color: Colors.white, size: 24),
+              ),
+            ),
+            _buildSpaceNavItem(
+              icon: Icons.donut_large_rounded,
+              label: 'Orbit',
+              isSelected: true,
+              onTap: () {},
+            ),
+            _buildSpaceNavItem(
+              icon: Icons.person_outline_rounded,
+              label: 'Profile',
+              isSelected: false,
+              onTap: () {},
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSpaceNavItem({
+    required IconData icon,
+    required String label,
+    required bool isSelected,
+    required VoidCallback onTap,
+  }) {
+    const activeColor = Color(0xFF6366F1);
+    const inactiveColor = Color(0xFF94A3B8);
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 22,
+              color: isSelected ? activeColor : inactiveColor,
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              style: TextStyle(
+                color: isSelected ? activeColor : inactiveColor,
+                fontSize: 10,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -218,35 +380,7 @@ class SpaceDetailsScreen extends StatelessWidget {
     );
   }
 
-  void _showJoinSpaceModal(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) {
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Join a Space', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              const Text('Choose a way to join', style: TextStyle(color: Colors.black45, fontSize: 12)),
-              const SizedBox(height: 16),
-              _buildJoinOptionTile(Icons.format_list_bulleted, 'Enter Space Code', 'Enter 6-8 digit code', const Color(0xFF6366F1)),
-              _buildJoinOptionTile(Icons.qr_code_scanner, 'Scan QR Code', 'Scan and join instantly', const Color(0xFF8B5CF6)),
-              _buildJoinOptionTile(Icons.graphic_eq, 'Join Nearby Spaces', 'Find spaces near you', const Color(0xFF6366F1)),
-              _buildJoinOptionTile(Icons.link, 'Join with Invite Link', 'Open a link to join', const Color(0xFF3B82F6)),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildJoinOptionTile(IconData icon, String title, String subtitle, Color color) {
+  Widget _buildJoinOptionTile(BuildContext context, IconData icon, String title, String subtitle, Color color, {VoidCallback? onTap}) {
     return ListTile(
       leading: Container(
         padding: const EdgeInsets.all(8),
@@ -256,9 +390,81 @@ class SpaceDetailsScreen extends StatelessWidget {
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
       subtitle: Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.black45)),
       trailing: const Icon(Icons.arrow_forward_ios, size: 14, color: Colors.black26),
-      onTap: () {},
+      onTap: onTap ?? () {},
     );
   }
+
+  void _showJoinSpaceModal(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (modalContext) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Join a Space', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const Text('Choose a way to join', style: TextStyle(color: Colors.black45, fontSize: 12)),
+              const SizedBox(height: 16),
+              _buildJoinOptionTile(
+                modalContext,
+                Icons.format_list_bulleted,
+                'Enter Space Code',
+                'Enter 6-8 digit code',
+                const Color(0xFF6366F1),
+                onTap: () {
+                  Navigator.pop(modalContext);
+                  _showEnterCodeDialog(context);
+                },
+              ),
+              _buildJoinOptionTile(modalContext, Icons.qr_code_scanner, 'Scan QR Code', 'Scan and join instantly', const Color(0xFF8B5CF6)),
+              _buildJoinOptionTile(modalContext, Icons.graphic_eq, 'Join Nearby Spaces', 'Find spaces near you', const Color(0xFF6366F1)),
+              _buildJoinOptionTile(modalContext, Icons.link, 'Join with Invite Link', 'Open a link to join', const Color(0xFF3B82F6)),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showEnterCodeDialog(BuildContext context) {
+    final controller = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Enter Space Code'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(hintText: 'e.g. SP-8K2M9'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () async {
+              final code = controller.text.trim();
+              if (code.isNotEmpty) {
+                final appState = Provider.of<AppState>(context, listen: false);
+                final res = await appState.joinSpace(code);
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(res != null ? 'Joined space ${res.name}!' : 'Space not found with code $code')),
+                  );
+                }
+              }
+            },
+            child: const Text('Join'),
+          ),
+        ],
+      ),
+    ).whenComplete(() => controller.dispose());
+  }
+
 }
 
 class _MemberAvatar extends StatelessWidget {

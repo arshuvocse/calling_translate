@@ -1,0 +1,1600 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../api_client.dart';
+import '../app_state.dart';
+import '../models.dart';
+import '../widgets/moodko_bird_logo.dart';
+import 'app_settings_screen.dart';
+import 'create_composer_modal.dart';
+import 'deals/secure_deal_shell_screen.dart';
+import 'marketplace/marketplace_shell_screen.dart';
+import 'creator_hub_screen.dart';
+import 'friends_screen.dart';
+import 'global_search_screen.dart';
+import 'groups_screen.dart';
+import 'live_hub_screen.dart';
+import 'mesh/mesh_connect_shell_screen.dart';
+import 'nexora_universe_screen.dart';
+import 'notifications_screen.dart';
+import 'pages_screen.dart';
+import 'signal_chat_list_screen.dart';
+import 'user_profile_screen.dart';
+import 'video_feed_screen.dart';
+import 'wallet_income_screen.dart';
+import 'boost/boost_analytics_screen.dart';
+import 'boost/boost_post_wizard_dialog.dart';
+import 'boost/boost_wallet_screen.dart';
+import 'community/community_list_screen.dart';
+
+class HomeFeedScreen extends StatefulWidget {
+  final Function(String route, {dynamic args})? onNavigate;
+
+  const HomeFeedScreen({super.key, this.onNavigate});
+
+  @override
+  State<HomeFeedScreen> createState() => _HomeFeedScreenState();
+}
+
+class _HomeFeedScreenState extends State<HomeFeedScreen> {
+  final ApiClient _api = ApiClient();
+  bool _isLoading = true;
+  HomeFeedDto? _feed;
+  int _activeCategoryIndex = 0; // 0: Home, 1: Live, 2: Friends, 3: Video, 4: Notifications
+
+  // Track interactive states locally
+  final Set<String> _connectedAuthorIds = <String>{};
+  final Set<String> _boostedPostIds = <String>{};
+  final Map<String, bool> _likedPosts = <String, bool>{
+    'post-babu-1': false,
+    'post-sadia-2': false,
+  };
+  final Map<String, int> _likeCounts = <String, int>{
+    'post-babu-1': 245,
+    'post-sadia-2': 189,
+  };
+  final Map<String, List<Map<String, String>>> _postComments = <String, List<Map<String, String>>>{
+    'post-babu-1': [
+      {'author': 'Tanjin Ahmed', 'avatar': 'https://i.pravatar.cc/150?img=1', 'time': '1h ago', 'text': 'Truly inspiring brother! Keep shining ✨'},
+      {'author': 'Nusrat Jahan', 'avatar': 'https://i.pravatar.cc/150?img=4', 'time': '45m ago', 'text': 'Subhanallah, what a breathtaking view! 🌄'},
+      {'author': 'Ariyan Shuvo', 'avatar': 'https://i.pravatar.cc/150?img=3', 'time': '20m ago', 'text': 'Awesome picture and thought! 🙌'},
+    ],
+    'post-sadia-2': [
+      {'author': 'Md Babu Sarder', 'avatar': 'https://i.pravatar.cc/150?img=11', 'time': '2h ago', 'text': 'Very true sister! Beautiful flowers 🌸'},
+      {'author': 'Tanjila Akter', 'avatar': 'https://i.pravatar.cc/150?img=6', 'time': '1h ago', 'text': 'So refreshing and peaceful! ❤️'},
+    ],
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _loadFeed();
+  }
+
+  Future<void> _loadFeed() async {
+    setState(() => _isLoading = true);
+    final appState = Provider.of<AppState>(context, listen: false);
+    final data = await _api.fetchHomeFeed(appState.currentUser?.token);
+    if (data != null && mounted) {
+      setState(() {
+        _feed = HomeFeedDto.fromJson(data);
+        _isLoading = false;
+      });
+    } else if (mounted) {
+      setState(() => _isLoading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appState = Provider.of<AppState>(context);
+    final userAvatar = 'https://i.pravatar.cc/150?u=${appState.currentUser?.userId ?? "guest"}';
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: _loadFeed,
+          color: const Color(0xFF2563EB),
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+            slivers: [
+              // 1. Moodko Top Header
+              SliverToBoxAdapter(
+                child: _buildMoodkoHeader(context, userAvatar),
+              ),
+
+              if (_isLoading)
+                const SliverToBoxAdapter(
+                  child: LinearProgressIndicator(
+                    color: Color(0xFF2563EB),
+                    backgroundColor: Colors.transparent,
+                    minHeight: 2,
+                  ),
+                ),
+
+              // 2. Sub-Navigation Horizontal Category Tabs
+              SliverToBoxAdapter(
+                child: _buildCategoryTabs(context),
+              ),
+
+              // 3. "What's on your mind?" - Create Post Card
+              SliverToBoxAdapter(
+                child: _buildCreatePostBar(context, userAvatar),
+              ),
+
+              const SliverToBoxAdapter(
+                child: SizedBox(height: 12),
+              ),
+
+              // 5. Social Feed Posts
+              SliverList(
+                delegate: SliverChildListDelegate([
+                  // Featured Post 1: Md Babu Sarder (Exact as in screenshot)
+                  _buildPostCard(
+                    postId: 'post-babu-1',
+                    authorId: 'babu-sarder',
+                    authorName: 'Md Babu Sarder',
+                    authorAvatar: 'https://i.pravatar.cc/150?img=11',
+                    timeAgo: '2 hours ago',
+                    content: "Life is not just about reaching the destination,\nit's about enjoying the journey... 🌱",
+                    imageUrl: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1200&q=80',
+                    defaultLikes: 245,
+                    defaultComments: 32,
+                  ),
+
+                  // Featured Post 2: Sadia Islam (Exact as in screenshot)
+                  _buildPostCard(
+                    postId: 'post-sadia-2',
+                    authorId: 'sadia-islam',
+                    authorName: 'Sadia Islam',
+                    authorAvatar: 'https://i.pravatar.cc/150?img=5',
+                    timeAgo: '4 hours ago',
+                    content: 'Good people, good vibes, and beautiful moments make life more special. ❤️',
+                    imageUrl: 'https://images.unsplash.com/photo-1533038590840-1cde6e668a91?auto=format&fit=crop&w=1200&q=80',
+                    defaultLikes: 189,
+                    defaultComments: 24,
+                  ),
+
+                  // Dynamic API Posts (if any exist from backend)
+                  if (_feed?.latestPosts.isNotEmpty ?? false)
+                    ...(_feed!.latestPosts.map((apiPost) => _buildApiPostCard(apiPost))),
+
+                  const SizedBox(height: 30),
+                ]),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 1. TOP HEADER: MOODKO LOGO, TAGLINE & ACTION ICONS
+  // ---------------------------------------------------------------------------
+  Widget _buildMoodkoHeader(BuildContext context, String userAvatar) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          // Hummingbird Gradient Logo
+          const MoodkoBirdLogo(size: 38),
+          const SizedBox(width: 10),
+
+          // Brand Title & Tagline
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: const [
+                Text(
+                  'SkayHigh',
+                  style: TextStyle(
+                    color: Color(0xFF1E3A8A),
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+                SizedBox(height: 1),
+                Text(
+                  'Connect • Share • Grow Globally',
+                  style: TextStyle(
+                    color: Color(0xFF64748B),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w500,
+                    letterSpacing: 0.1,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Actions matching Image 1: Search, Messages (Badge 5), Deal (Briefcase), More (...)
+          _buildHeaderActionItem(
+            icon: Icons.search_rounded,
+            label: 'Search',
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const GlobalSearchScreen()),
+              );
+            },
+          ),
+          const SizedBox(width: 8),
+
+          _buildHeaderActionItem(
+            icon: Icons.chat_bubble_outline_rounded,
+            label: 'Messages',
+            badgeCount: 5,
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const SignalChatListScreen()),
+              );
+            },
+          ),
+          const SizedBox(width: 8),
+
+          _buildHeaderActionItem(
+            icon: Icons.business_center_outlined,
+            label: 'Deal',
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const SecureDealShellScreen()),
+              );
+            },
+          ),
+          const SizedBox(width: 8),
+
+          _buildCircleIconButton(
+            icon: Icons.settings_outlined,
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AppSettingsScreen()),
+              );
+            },
+          ),
+          const SizedBox(width: 8),
+
+          _buildCircleIconButton(
+            icon: Icons.more_horiz_rounded,
+            onTap: () => _showAppMenuSheet(context),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeaderActionItem({
+    required IconData icon,
+    required String label,
+    int? badgeCount,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF1F5F9),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: const Color(0xFFE2E8F0), width: 1),
+                ),
+                child: Icon(
+                  icon,
+                  size: 20,
+                  color: const Color(0xFF334155),
+                ),
+              ),
+              if (badgeCount != null && badgeCount > 0)
+                Positioned(
+                  top: -3,
+                  right: -3,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEF4444),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.white, width: 1.5),
+                    ),
+                    constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+                    child: Center(
+                      child: Text(
+                        '$badgeCount',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: Color(0xFF475569),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCircleIconButton({
+    required IconData icon,
+    int? badgeCount,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: const Color(0xFFF1F5F9),
+              shape: BoxShape.circle,
+              border: Border.all(color: const Color(0xFFE2E8F0), width: 1),
+            ),
+            child: Icon(
+              icon,
+              size: 20,
+              color: const Color(0xFF334155),
+            ),
+          ),
+          if (badgeCount != null && badgeCount > 0)
+            Positioned(
+              top: -3,
+              right: -3,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEF4444),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.white, width: 1.5),
+                ),
+                constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+                child: Center(
+                  child: Text(
+                    '$badgeCount',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2. SUB-NAVIGATION CATEGORY TABS (Exact 6 Tabs from Image 1):
+  //    Home, Live, Friends, Video, Market Place, Notifications
+  // ---------------------------------------------------------------------------
+  Widget _buildCategoryTabs(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE2E8F0), width: 0.9),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          Expanded(
+            child: _buildNavTabItem(
+              index: 0,
+              icon: Icons.home_outlined,
+              activeIcon: Icons.home_rounded,
+              label: 'Home',
+              badge: '3',
+              isActive: _activeCategoryIndex == 0,
+              showActiveDot: true,
+              onTap: () {
+                setState(() => _activeCategoryIndex = 0);
+              },
+            ),
+          ),
+          _buildTabDivider(),
+          Expanded(
+            child: _buildNavTabItem(
+              index: 1,
+              icon: Icons.sensors_rounded,
+              label: 'Live',
+              badge: '5',
+              isActive: _activeCategoryIndex == 1,
+              onTap: () {
+                setState(() => _activeCategoryIndex = 1);
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const LiveHubScreen()),
+                );
+              },
+            ),
+          ),
+          _buildTabDivider(),
+          Expanded(
+            child: _buildNavTabItem(
+              index: 2,
+              icon: Icons.people_alt_outlined,
+              label: 'Friends',
+              badge: '3',
+              isActive: _activeCategoryIndex == 2,
+              onTap: () {
+                setState(() => _activeCategoryIndex = 2);
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const FriendsScreen()),
+                );
+              },
+            ),
+          ),
+          _buildTabDivider(),
+          Expanded(
+            child: _buildNavTabItem(
+              index: 3,
+              icon: Icons.ondemand_video_rounded,
+              label: 'Video',
+              badge: '1',
+              isActive: _activeCategoryIndex == 3,
+              onTap: () {
+                setState(() => _activeCategoryIndex = 3);
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const VideoFeedScreen()),
+                );
+              },
+            ),
+          ),
+          _buildTabDivider(),
+          Expanded(
+            child: _buildNavTabItem(
+              index: 4,
+              icon: Icons.storefront_outlined,
+              activeIcon: Icons.storefront_rounded,
+              label: 'Market\nPlace',
+              badge: '2',
+              isActive: _activeCategoryIndex == 4,
+              onTap: () {
+                setState(() => _activeCategoryIndex = 4);
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const MarketPlaceShellScreen()),
+                );
+              },
+            ),
+          ),
+          _buildTabDivider(),
+          Expanded(
+            child: _buildNavTabItem(
+              index: 5,
+              icon: Icons.notifications_none_rounded,
+              label: 'Notifications',
+              badge: '5',
+              isActive: _activeCategoryIndex == 5,
+              onTap: () {
+                setState(() => _activeCategoryIndex = 5);
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTabDivider() {
+    return Container(
+      height: 24,
+      width: 0.9,
+      color: const Color(0xFFE2E8F0),
+    );
+  }
+
+  Widget _buildNavTabItem({
+    required int index,
+    required IconData icon,
+    IconData? activeIcon,
+    required String label,
+    required String badge,
+    required bool isActive,
+    bool showActiveDot = false,
+    required VoidCallback onTap,
+  }) {
+    final activeColor = const Color(0xFF2563EB);
+    final inactiveColor = const Color(0xFF475569);
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(
+                  isActive ? (activeIcon ?? icon) : icon,
+                  size: 23,
+                  color: isActive ? activeColor : inactiveColor,
+                ),
+                // Red badge
+                Positioned(
+                  top: -5,
+                  right: -7,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEF4444),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.white, width: 1),
+                    ),
+                    constraints: const BoxConstraints(minWidth: 15, minHeight: 15),
+                    child: Center(
+                      child: Text(
+                        badge,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                // Green active dot underneath the home icon (as in the screenshot)
+                if (showActiveDot && isActive)
+                  Positioned(
+                    bottom: -3,
+                    right: 0,
+                    child: Container(
+                      width: 7,
+                      height: 7,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF10B981),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              style: TextStyle(
+                color: isActive ? activeColor : inactiveColor,
+                fontSize: 10.5,
+                fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3. "WHAT'S ON YOUR MIND?" - CREATE POST BAR
+  // ---------------------------------------------------------------------------
+  Widget _buildCreatePostBar(BuildContext context, String userAvatar) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x08000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          // User Avatar with Online Dot
+          GestureDetector(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const UserProfileScreen()),
+            ),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                CircleAvatar(
+                  radius: 17,
+                  backgroundImage: NetworkImage(userAvatar),
+                ),
+                Positioned(
+                  bottom: 0,
+                  right: 0,
+                  child: Container(
+                    width: 9,
+                    height: 9,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF10B981),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 1.5),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+
+          // "What's on your mind?" Clickable Prompt
+          Expanded(
+            child: InkWell(
+              onTap: () => CreateComposerModal.show(context),
+              child: const Text(
+                "What's on your mind?",
+                style: TextStyle(
+                  color: Color(0xFF94A3B8),
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w400,
+                ),
+              ),
+            ),
+          ),
+
+          // Gradient "Post" Button with Edit Icon
+          InkWell(
+            onTap: () => CreateComposerModal.show(context),
+            borderRadius: BorderRadius.circular(22),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF00C6FF), Color(0xFF8B5CF6)],
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                ),
+                borderRadius: BorderRadius.circular(22),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF00C6FF).withValues(alpha: 0.3),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.edit_note_rounded, color: Colors.white, size: 20),
+                  SizedBox(width: 5),
+                  Text(
+                    'Post',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 5. SOCIAL FEED POST CARD (Matches Exact Screenshot Styling)
+  // ---------------------------------------------------------------------------
+  Widget _buildPostCard({
+    required String postId,
+    required String authorId,
+    required String authorName,
+    required String authorAvatar,
+    required String timeAgo,
+    required String content,
+    required String imageUrl,
+    required int defaultLikes,
+    required int defaultComments,
+  }) {
+    final isLiked = _likedPosts[postId] ?? false;
+    final likesCount = _likeCounts[postId] ?? defaultLikes;
+    final comments = _postComments[postId] ?? [];
+    final commentsCount = comments.length > defaultComments ? comments.length : defaultComments;
+    final isConnected = _connectedAuthorIds.contains(authorId);
+    final isBoosted = _boostedPostIds.contains(postId);
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFE2E8F0), width: 0.9),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x06000000),
+            blurRadius: 10,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Author Header
+          Row(
+            children: [
+              // Avatar with Online Green Dot
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  CircleAvatar(
+                    radius: 19,
+                    backgroundImage: NetworkImage(authorAvatar),
+                    backgroundColor: const Color(0xFFE2E8F0),
+                  ),
+                  Positioned(
+                    bottom: 0,
+                    right: 0,
+                    child: Container(
+                      width: 9.5,
+                      height: 9.5,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF10B981),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 10),
+
+              // Name & Time + Privacy
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      authorName,
+                      style: const TextStyle(
+                        color: Color(0xFF0F172A),
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Text(
+                          timeAgo,
+                          style: const TextStyle(
+                            color: Color(0xFF64748B),
+                            fontSize: 11.5,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Text('•', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
+                        const SizedBox(width: 4),
+                        const Icon(Icons.public, size: 12, color: Color(0xFF64748B)),
+                        if (isBoosted) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEF3C7),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              'Sponsored',
+                              style: TextStyle(color: Color(0xFFD97706), fontSize: 9.5, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              // More options button
+              IconButton(
+                icon: const Icon(Icons.more_horiz, color: Color(0xFF64748B)),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                onPressed: () => _showPostOptionsSheet(context, authorName, content),
+              ),
+            ],
+          ),
+
+          // Post Text Content
+          const SizedBox(height: 12),
+          Text(
+            content,
+            style: const TextStyle(
+              color: Color(0xFF1E293B),
+              fontSize: 14.5,
+              height: 1.45,
+              fontWeight: FontWeight.w400,
+            ),
+          ),
+
+          // Post Media Image
+          if (imageUrl.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Image.network(
+                imageUrl,
+                width: double.infinity,
+                height: 215,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Container(
+                  height: 200,
+                  color: const Color(0xFFF1F5F9),
+                  child: const Center(child: Icon(Icons.broken_image, color: Colors.grey)),
+                ),
+              ),
+            ),
+          ],
+
+          // Post Action Buttons: Like, Comment, Connect, Boost
+          const SizedBox(height: 14),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                // Like / Heart
+                InkWell(
+                  onTap: () {
+                    setState(() {
+                      if (isLiked) {
+                        _likedPosts[postId] = false;
+                        _likeCounts[postId] = likesCount - 1;
+                      } else {
+                        _likedPosts[postId] = true;
+                        _likeCounts[postId] = likesCount + 1;
+                      }
+                    });
+                  },
+                  borderRadius: BorderRadius.circular(20),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                    child: Row(
+                      children: [
+                        Icon(
+                          isLiked ? Icons.favorite : Icons.favorite_border,
+                          color: isLiked ? Colors.redAccent : const Color(0xFFEF4444),
+                          size: 21,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          '$likesCount',
+                          style: const TextStyle(
+                            color: Color(0xFF475569),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+
+                // Comment Bubble
+                InkWell(
+                  onTap: () => _showCommentsSheet(context, postId, authorName),
+                  borderRadius: BorderRadius.circular(20),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.chat_bubble_outline_rounded,
+                          color: Color(0xFF64748B),
+                          size: 20,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          '$commentsCount',
+                          style: const TextStyle(
+                            color: Color(0xFF475569),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+
+                // Connect Pill Button
+                InkWell(
+                  onTap: () {
+                    setState(() {
+                      if (isConnected) {
+                        _connectedAuthorIds.remove(authorId);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Removed connection with $authorName'),
+                            duration: const Duration(seconds: 2),
+                          ),
+                        );
+                      } else {
+                        _connectedAuthorIds.add(authorId);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            backgroundColor: const Color(0xFF10B981),
+                            content: Row(
+                              children: [
+                                const Icon(Icons.check_circle, color: Colors.white, size: 18),
+                                const SizedBox(width: 8),
+                                Text('Connection request sent to $authorName!'),
+                              ],
+                            ),
+                            duration: const Duration(seconds: 2),
+                          ),
+                        );
+                      }
+                    });
+                  },
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6.5),
+                    decoration: BoxDecoration(
+                      color: isConnected ? const Color(0xFFDCFCE7) : const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: isConnected ? const Color(0xFF86EFAC) : const Color(0xFFBFDBFE),
+                        width: 0.9,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isConnected ? Icons.check_rounded : Icons.link_rounded,
+                          color: isConnected ? const Color(0xFF16A34A) : const Color(0xFF2563EB),
+                          size: 16,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          isConnected ? 'Connected' : 'Connect',
+                          style: TextStyle(
+                            color: isConnected ? const Color(0xFF16A34A) : const Color(0xFF2563EB),
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+
+                // Boost Pill Button (Matching Screen 1)
+                InkWell(
+                  onTap: () {
+                    if (isBoosted) {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const BoostAnalyticsScreen(),
+                        ),
+                      );
+                    } else {
+                      _showBoostPostModal(
+                        context,
+                        postId: postId,
+                        authorName: authorName,
+                        authorAvatar: authorAvatar,
+                        content: content,
+                        imageUrl: imageUrl,
+                      );
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: isBoosted
+                            ? [const Color(0xFF16A34A), const Color(0xFF15803D)]
+                            : [const Color(0xFF2563EB), const Color(0xFF1D4ED8)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: (isBoosted ? const Color(0xFF16A34A) : const Color(0xFF2563EB)).withValues(alpha: 0.28),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          isBoosted ? Icons.check_circle_rounded : Icons.rocket_launch_rounded,
+                          color: Colors.white,
+                          size: 15,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          isBoosted ? 'Boosted' : 'Boost Post',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // DYNAMIC POST CARD FOR POSTS RETURNED BY BACKEND API
+  // ---------------------------------------------------------------------------
+  Widget _buildApiPostCard(PostModel post) {
+    return _buildPostCard(
+      postId: post.id,
+      authorId: post.authorId,
+      authorName: post.channelName ?? post.authorName,
+      authorAvatar: post.authorAvatar,
+      timeAgo: _timeAgo(post.createdAt),
+      content: post.content,
+      imageUrl: post.imageUrl ?? '',
+      defaultLikes: post.likesCount,
+      defaultComments: post.commentsCount,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 6. INTERACTIVE BOOST MODAL
+  // ---------------------------------------------------------------------------
+  void _showBoostPostModal(
+    BuildContext context, {
+    required String postId,
+    required String authorName,
+    String? authorAvatar,
+    required String content,
+    String? imageUrl,
+  }) {
+    BoostPostWizardDialog.show(
+      context,
+      postId: postId,
+      authorName: authorName,
+      authorAvatar: authorAvatar,
+      postContent: content,
+      postImageUrl: imageUrl,
+      onBoostCompleted: () {
+        setState(() => _boostedPostIds.add(postId));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFF2563EB),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            content: const Row(
+              children: [
+                Icon(Icons.rocket_launch_rounded, color: Colors.white, size: 20),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '🚀 Post Boost Activated! Reaching 2,000+ targeted users!',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 7. COMMENTS BOTTOM SHEET
+  // ---------------------------------------------------------------------------
+  void _showCommentsSheet(BuildContext context, String postId, String authorName) {
+    final commentController = TextEditingController();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final comments = _postComments[postId] ?? [];
+
+            return Container(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.of(context).viewInsets.bottom,
+              ),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 12),
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFCBD5E1),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Comments (${comments.length})',
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 20),
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+
+                  // Comment list
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.45),
+                    child: comments.isEmpty
+                        ? const Center(
+                            child: Padding(
+                              padding: EdgeInsets.all(24.0),
+                              child: Text('No comments yet. Be the first to comment!', style: TextStyle(color: Colors.grey)),
+                            ),
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.all(16),
+                            shrinkWrap: true,
+                            itemCount: comments.length,
+                            separatorBuilder: (_, __) => const SizedBox(height: 14),
+                            itemBuilder: (context, index) {
+                              final item = comments[index];
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  CircleAvatar(
+                                    radius: 16,
+                                    backgroundImage: NetworkImage(item['avatar'] ?? 'https://i.pravatar.cc/150'),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF1F5F9),
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              Text(
+                                                item['author'] ?? 'User',
+                                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                                              ),
+                                              Text(
+                                                item['time'] ?? 'Just now',
+                                                style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            item['text'] ?? '',
+                                            style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                  ),
+
+                  // Add comment input row
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: commentController,
+                            decoration: InputDecoration(
+                              hintText: 'Write a comment on SkayHigh...',
+                              hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                              filled: true,
+                              fillColor: const Color(0xFFF1F5F9),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(22),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          style: IconButton.styleFrom(
+                            backgroundColor: const Color(0xFF2563EB),
+                            foregroundColor: Colors.white,
+                          ),
+                          icon: const Icon(Icons.send_rounded, size: 18),
+                          onPressed: () {
+                            final text = commentController.text.trim();
+                            if (text.isNotEmpty) {
+                              final appState = Provider.of<AppState>(context, listen: false);
+                              final author = appState.currentUser?.displayName ?? 'You';
+                              final avatar = 'https://i.pravatar.cc/150?u=${appState.currentUser?.userId ?? "me"}';
+                              setState(() {
+                                _postComments.putIfAbsent(postId, () => []);
+                                _postComments[postId]!.insert(0, {
+                                  'author': author,
+                                  'avatar': avatar,
+                                  'time': 'Just now',
+                                  'text': text,
+                                });
+                              });
+                              setModalState(() {});
+                              commentController.clear();
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    ).whenComplete(() => commentController.dispose());
+  }
+
+  // ---------------------------------------------------------------------------
+  // 8. POST MORE OPTIONS SHEET
+  // ---------------------------------------------------------------------------
+  void _showPostOptionsSheet(BuildContext context, String authorName, String content) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 10),
+              Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
+              const SizedBox(height: 10),
+              ListTile(
+                leading: const Icon(Icons.translate, color: Color(0xFF2563EB)),
+                title: const Text('Translate with SkayHigh AI'),
+                onTap: () {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('AI Translated: "জীবন শুধু গন্তব্যে পৌঁছানো নয়, পথ চলাকে উপভোগ করাই জীবন... 🌱"')),
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.bookmark_border, color: Color(0xFF475569)),
+                title: const Text('Save Post'),
+                onTap: () {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Post saved to your collection!')));
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.share_outlined, color: Color(0xFF475569)),
+                title: const Text('Share to Friends'),
+                onTap: () {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Share link copied to clipboard!')));
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.flag_outlined, color: Colors.redAccent),
+                title: const Text('Report Post', style: TextStyle(color: Colors.redAccent)),
+                onTap: () {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Report submitted. Thank you.')));
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 9. APP SHORTCUT MENU SHEET (...)
+  // ---------------------------------------------------------------------------
+  void _showAppMenuSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (_) {
+        return SafeArea(
+          child: Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.85,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: const [
+                    SkayHighAppLogo(size: 28, borderRadius: 7),
+                    SizedBox(width: 8),
+                    Text('SkayHigh Ecosystem Services', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(colors: [Color(0xFF2563EB), Color(0xFF0EA5E9)]),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.settings_outlined, color: Colors.white, size: 20),
+                  ),
+                  title: const Text('Settings & Privacy Control Hub ⚙️', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text('Security, Privacy, Notifications, Blocked Users & Data'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AppSettingsScreen()));
+                  },
+                ),
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(color: Color(0xFFEFF6FF), shape: BoxShape.circle),
+                    child: const Icon(Icons.record_voice_over, color: Color(0xFF2563EB), size: 20),
+                  ),
+                  title: const Text('Live AI Voice Translator Studio'),
+                  subtitle: const Text('Instant speech-to-speech calls & interpreter'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    widget.onNavigate?.call('translate');
+                  },
+                ),
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(colors: [Color(0xFF8B5CF6), Color(0xFF3B82F6)]),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.star_rounded, color: Colors.white, size: 20),
+                  ),
+                  title: const Text('CreatorHub & Leaderboard 🏆', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text('Global & Bangladesh Rankings, দেশীয় ট্রেন্ডিং টপিক'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CreatorHubScreen()));
+                  },
+                ),
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(color: Color(0xFFF3E8FF), shape: BoxShape.circle),
+                    child: const Icon(Icons.auto_awesome, color: Color(0xFFA855F7), size: 20),
+                  ),
+                  title: const Text('NEXORA Universe'),
+                  subtitle: const Text('Explore spaces, channels and communities'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NexoraUniverseScreen()));
+                  },
+                ),
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(color: Color(0xFFE0F2FE), shape: BoxShape.circle),
+                    child: const Icon(Icons.hub, color: Color(0xFF0284C7), size: 20),
+                  ),
+                  title: const Text('MeshConnect (Offline Mode)'),
+                  subtitle: const Text('Connect and chat without Internet via Bluetooth Mesh'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeshConnectShellScreen()));
+                  },
+                ),
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(color: Color(0xFFFEF3C7), shape: BoxShape.circle),
+                    child: const Icon(Icons.handshake_outlined, color: Color(0xFFD97706), size: 20),
+                  ),
+                  title: const Text('SecureDeal Escrow'),
+                  subtitle: const Text('100% safe marketplace and freelancing deals'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SecureDealShellScreen()));
+                  },
+                ),
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(colors: [Color(0xFF0284C7), Color(0xFF2563EB)]),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.groups_rounded, color: Colors.white, size: 20),
+                  ),
+                  title: const Text('SkayHigh Community Groups 👥', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text('Create & manage 10-15 groups per community'),
+                  trailing: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Text('10-15 Grp', style: TextStyle(color: Color(0xFF2563EB), fontSize: 11, fontWeight: FontWeight.bold)),
+                  ),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CommunityListScreen()));
+                  },
+                ),
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(color: Color(0xFFEFF6FF), shape: BoxShape.circle),
+                    child: const Icon(Icons.groups_rounded, color: Color(0xFF2563EB), size: 20),
+                  ),
+                  title: const Text('Groups & Communities'),
+                  subtitle: const Text('Join, share, and grow together'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const GroupsScreen()));
+                  },
+                ),
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(color: Color(0xFFFFF1F2), shape: BoxShape.circle),
+                    child: const Icon(Icons.flag_rounded, color: Color(0xFFE11D48), size: 20),
+                  ),
+                  title: const Text('Pages & Business'),
+                  subtitle: const Text('Create, manage, and grow your brand'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PagesScreen()));
+                  },
+                ),
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(colors: [Color(0xFF2563EB), Color(0xFF1D4ED8)]),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.rocket_launch_rounded, color: Colors.white, size: 20),
+                  ),
+                  title: const Text('SkayHigh Boost & Ad Center 🚀', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text('Manage wallet, active campaigns & performance'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BoostWalletScreen()));
+                  },
+                ),
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(color: Color(0xFFDCFCE7), shape: BoxShape.circle),
+                    child: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFF16A34A), size: 20),
+                  ),
+                  title: const Text('My Wallet & Earnings'),
+                  subtitle: const Text('Check balance, payouts, and recharge'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WalletIncomeScreen()));
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+  String _timeAgo(DateTime date) {
+    final diff = DateTime.now().difference(date);
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    return '${diff.inDays}d ago';
+  }
+}
+
+class HomeFeedDto {
+  final List<LiveStreamModel> liveNow;
+  final List<QuickVideoModel> trendingShorts;
+  final List<PostModel> followingPosts;
+  final List<PostModel> latestPosts;
+  final List<FullVideoModel> recommendedVideos;
+  final List<QuickVideoModel> forYouShorts;
+
+  HomeFeedDto({
+    this.liveNow = const [],
+    this.trendingShorts = const [],
+    this.followingPosts = const [],
+    this.latestPosts = const [],
+    this.recommendedVideos = const [],
+    this.forYouShorts = const [],
+  });
+
+  factory HomeFeedDto.fromJson(Map<String, dynamic> json) => HomeFeedDto(
+    liveNow: (json['liveNow'] as List<dynamic>?)?.map((x) => LiveStreamModel.fromJson(x as Map<String, dynamic>)).toList() ?? [],
+    trendingShorts: (json['trendingShorts'] as List<dynamic>?)?.map((x) => QuickVideoModel.fromJson(x as Map<String, dynamic>)).toList() ?? [],
+    followingPosts: (json['followingPosts'] as List<dynamic>?)?.map((x) => PostModel.fromJson(x as Map<String, dynamic>)).toList() ?? [],
+    latestPosts: (json['latestPosts'] as List<dynamic>?)?.map((x) => PostModel.fromJson(x as Map<String, dynamic>)).toList() ?? [],
+    recommendedVideos: (json['recommendedVideos'] as List<dynamic>?)?.map((x) => FullVideoModel.fromJson(x as Map<String, dynamic>)).toList() ?? [],
+    forYouShorts: (json['forYouShorts'] as List<dynamic>?)?.map((x) => QuickVideoModel.fromJson(x as Map<String, dynamic>)).toList() ?? [],
+  );
+}

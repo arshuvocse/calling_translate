@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
+import '../services/language_config.dart';
 import '../theme/app_theme.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -13,6 +14,8 @@ class AuthScreen extends StatefulWidget {
 
 class _AuthScreenState extends State<AuthScreen> {
   final displayName = TextEditingController();
+  final username = TextEditingController();
+  final phone = TextEditingController();
   final email = TextEditingController();
   final password = TextEditingController();
   var registerMode = false;
@@ -22,6 +25,8 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   void dispose() {
     displayName.dispose();
+    username.dispose();
+    phone.dispose();
     email.dispose();
     password.dispose();
     super.dispose();
@@ -51,40 +56,43 @@ class _AuthScreenState extends State<AuthScreen> {
                   constraints: const BoxConstraints(maxWidth: 420),
                   child: Column(
                     children: [
-                      // Cosmic App Logo & Title
+                      // Cosmic SkayHigh App Logo & Title
                       Container(
-                        width: 72,
-                        height: 72,
+                        width: 80,
+                        height: 80,
                         decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: AppTheme.purpleGradient,
+                          borderRadius: BorderRadius.circular(20),
                           boxShadow: [
                             BoxShadow(
-                              color: AppTheme.cosmicAccentPurple.withValues(alpha: 0.6),
-                              blurRadius: 24,
+                              color: const Color(0xFFE11D48).withValues(alpha: 0.45),
+                              blurRadius: 28,
                               spreadRadius: 4,
                             ),
                           ],
                         ),
-                        child: const Icon(
-                          Icons.auto_awesome,
-                          color: Colors.white,
-                          size: 36,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(20),
+                          child: Image.asset(
+                            'assets/images/app_icon.png',
+                            width: 80,
+                            height: 80,
+                            fit: BoxFit.cover,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 16),
                       const Text(
-                        'CONNECT',
+                        'SkayHigh',
                         style: TextStyle(
                           color: Colors.white,
-                          fontSize: 28,
+                          fontSize: 30,
                           fontWeight: FontWeight.bold,
-                          letterSpacing: 3.0,
+                          letterSpacing: 2.5,
                         ),
                       ),
                       const SizedBox(height: 4),
                       const Text(
-                        'One Universe. All Connections.',
+                        'Connect • Share • Grow Globally',
                         style: TextStyle(
                           color: Colors.white54,
                           fontSize: 13,
@@ -142,7 +150,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                             const SizedBox(height: 24),
 
-                            // Display Name (Register Mode Only)
+                            // Display Name & Handle (Register Mode Only)
                             if (registerMode) ...[
                               _buildTextField(
                                 controller: displayName,
@@ -150,14 +158,27 @@ class _AuthScreenState extends State<AuthScreen> {
                                 icon: Icons.person_outline,
                               ),
                               const SizedBox(height: 16),
+                              _buildTextField(
+                                controller: username,
+                                hint: 'Global @Username (e.g. @shuvo)',
+                                icon: Icons.alternate_email,
+                              ),
+                              const SizedBox(height: 16),
+                              _buildTextField(
+                                controller: phone,
+                                hint: 'Phone Number (Required e.g. +880 17XXXXXXXX)',
+                                icon: Icons.phone_android_rounded,
+                                keyboardType: TextInputType.phone,
+                              ),
+                              const SizedBox(height: 16),
                             ],
 
-                            // Email Field
+                            // Email or @Username Field
                             _buildTextField(
                               controller: email,
-                              hint: 'Email Address',
-                              icon: Icons.email_outlined,
-                              keyboardType: TextInputType.emailAddress,
+                              hint: registerMode ? 'Email Address' : 'Email or @Username',
+                              icon: registerMode ? Icons.email_outlined : Icons.account_circle_outlined,
+                              keyboardType: registerMode ? TextInputType.emailAddress : TextInputType.text,
                             ),
                             const SizedBox(height: 16),
 
@@ -360,17 +381,16 @@ class _AuthScreenState extends State<AuthScreen> {
           ),
           child: DropdownButtonHideUnderline(
             child: DropdownButton<String>(
-              value: value,
+              value: LanguageConfig.languages.any((l) => l.code == value) ? value : 'bn-BD',
               isExpanded: true,
               dropdownColor: AppTheme.cosmicCardBg,
               style: const TextStyle(color: Colors.white, fontSize: 12),
-              items: const [
-                DropdownMenuItem(value: 'bn-BD', child: Text('🇧🇩 Bangla')),
-                DropdownMenuItem(value: 'en-US', child: Text('🇺🇸 English')),
-                DropdownMenuItem(value: 'ar-SA', child: Text('🇸🇦 Arabic')),
-                DropdownMenuItem(value: 'es-ES', child: Text('🇪🇸 Spanish')),
-                DropdownMenuItem(value: 'hi-IN', child: Text('🇮🇳 Hindi')),
-              ],
+              items: LanguageConfig.languages.map((l) {
+                return DropdownMenuItem<String>(
+                  value: l.code,
+                  child: Text('${l.flagEmoji} ${l.displayName}'),
+                );
+              }).toList(),
               onChanged: (val) {
                 if (val != null) onChanged(val);
               },
@@ -383,10 +403,47 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _submit() async {
     final state = context.read<AppState>();
+    final emailText = email.text.trim();
+    final passwordText = password.text.trim();
+
     if (registerMode) {
-      await state.register(displayName.text.trim(), email.text.trim(), password.text.trim(), sourceLanguage, targetLanguage);
+      final nameText = displayName.text.trim();
+      final phoneText = phone.text.trim();
+      if (nameText.isEmpty) {
+        state.setErrorMessage('Please enter your display name.');
+        return;
+      }
+      if (phoneText.isEmpty || phoneText.length < 6) {
+        state.setErrorMessage('Please enter your phone number (at least 6 digits).');
+        return;
+      }
+      if (emailText.isEmpty || !emailText.contains('@')) {
+        state.setErrorMessage('Please enter a valid email address.');
+        return;
+      }
+      if (passwordText.length < 6) {
+        state.setErrorMessage('Password must be at least 6 characters.');
+        return;
+      }
+      await state.register(
+        nameText,
+        emailText,
+        passwordText,
+        sourceLanguage,
+        targetLanguage,
+        username: username.text.trim().isNotEmpty ? username.text.trim() : null,
+        phone: phoneText,
+      );
     } else {
-      await state.login(email.text.trim(), password.text.trim());
+      if (emailText.isEmpty) {
+        state.setErrorMessage('Please enter your email or @username.');
+        return;
+      }
+      if (passwordText.isEmpty) {
+        state.setErrorMessage('Please enter your password.');
+        return;
+      }
+      await state.login(emailText, passwordText);
     }
   }
 }

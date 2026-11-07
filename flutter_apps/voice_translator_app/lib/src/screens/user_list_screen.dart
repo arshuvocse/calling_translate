@@ -243,6 +243,7 @@ class _UserListScreenState extends State<UserListScreen> {
   }
 
   String? _stringValue(Map<Object?, Object?> map, String key) {
+    if (key.isEmpty) return null;
     final exact = map[key];
     if (exact != null) return exact.toString();
 

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -14,6 +13,9 @@ import '../app_state.dart';
 import '../call_audio_feedback.dart';
 import '../config.dart';
 import '../models.dart';
+import '../services/audio_playback_queue.dart';
+import '../services/client_vad.dart';
+import '../services/language_config.dart';
 
 class CallScreen extends StatefulWidget {
   const CallScreen.outgoing({
@@ -48,51 +50,113 @@ class CallScreen extends StatefulWidget {
   State<CallScreen> createState() => _CallScreenState();
 }
 
-class _CallScreenState extends State<CallScreen> {
+class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateMixin {
   static const _sampleRate = 16000;
   static const _channels = 1;
   static const _bytesPerSample = 2;
-  static const _chunkMilliseconds = 500;
+  static const _chunkMilliseconds = 800; // 800ms incremental chunks for real-time responsiveness
 
-  final player = AudioPlayer();
   final recorder = AudioRecorder();
   final audioBuffer = BytesBuilder(copy: false);
   final localRenderer = RTCVideoRenderer();
   final remoteRenderer = RTCVideoRenderer();
   final audioFeedback = CallAudioFeedback();
+  late final AudioPlaybackQueue playbackQueue;
+  final clientVad = ClientVad(energyThreshold: 0.012);
 
   signalr.HubConnection? hub;
   RTCPeerConnection? peerConnection;
   MediaStream? localStream;
   MediaStream? remoteStream;
   StreamSubscription<Uint8List>? audioSubscription;
+  Timer? _durationTimer;
 
   var sourceLanguage = 'bn-BD';
   var targetLanguage = 'en-US';
-  var status = 'ready';
-  var translatedText = '';
+  var status = 'ready'; // ready, incoming, ringing, connecting, live, ended
+  var translationState = 'idle'; // idle, listening, translating, speaking, error
+  var statusMessage = '';
+
+  var originalSubtitle = '';
+  var translatedSubtitle = '';
   String? callSessionId;
+  int _callDurationSeconds = 0;
+  int _longSequenceCounter = 0;
 
   bool isMuted = false;
+  bool isSpeakerOn = true;
   bool isCameraOn = true;
   bool isFrontCamera = true;
+  bool isLocalSpeaking = false;
+  bool isRemoteSpeaking = false;
 
-  bool get _live =>
-      status == 'ringing' || status == 'connecting' || status == 'live';
+  late final AnimationController _waveController;
+
+  bool get _live => status == 'live';
 
   @override
   void initState() {
     super.initState();
-    sourceLanguage =
-        widget.incomingSourceLanguage ??
-        widget.remoteUser.preferredSourceLanguage;
-    targetLanguage =
-        widget.incomingTargetLanguage ??
-        widget.remoteUser.preferredTargetLanguage;
+    playbackQueue = AudioPlaybackQueue();
+
+    // Echo guard: when translated speech is playing on speaker, suppress mic buffer echo
+    playbackQueue.isPlayingNotifier.addListener(() {
+      final isPlaying = playbackQueue.isPlayingNotifier.value;
+      clientVad.isAcousticEchoGuardActive = isPlaying;
+      if (mounted) {
+        setState(() {
+          isRemoteSpeaking = isPlaying;
+          if (isPlaying) {
+            translationState = 'speaking';
+          } else if (translationState == 'speaking') {
+            translationState = 'idle';
+          }
+        });
+      }
+    });
+
+    playbackQueue.currentSubtitleNotifier.addListener(() {
+      if (mounted) {
+        setState(() => translatedSubtitle = playbackQueue.currentSubtitleNotifier.value);
+      }
+    });
+
+    playbackQueue.currentOriginalSubtitleNotifier.addListener(() {
+      if (mounted) {
+        setState(() => originalSubtitle = playbackQueue.currentOriginalSubtitleNotifier.value);
+      }
+    });
+
+    _waveController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    )..repeat();
+
     callSessionId = widget.incomingCallSessionId;
+
     _initRenderers();
     if (widget.isIncoming) {
       status = 'incoming';
+    }
+  }
+
+  bool _languagesInitialized = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_languagesInitialized) {
+      _languagesInitialized = true;
+      final currentUser = context.read<AppState>().currentUser;
+      if (widget.isIncoming) {
+        sourceLanguage = widget.incomingTargetLanguage ?? currentUser?.preferredSourceLanguage ?? 'bn-BD';
+        targetLanguage = widget.incomingSourceLanguage ?? widget.remoteUser.preferredSourceLanguage;
+      } else {
+        sourceLanguage = currentUser?.preferredSourceLanguage ?? 'bn-BD';
+        targetLanguage = widget.remoteUser.preferredSourceLanguage.isNotEmpty
+            ? widget.remoteUser.preferredSourceLanguage
+            : (currentUser?.preferredTargetLanguage ?? 'en-US');
+      }
     }
   }
 
@@ -101,14 +165,32 @@ class _CallScreenState extends State<CallScreen> {
     await remoteRenderer.initialize();
   }
 
+  void _startDurationTimer() {
+    _durationTimer?.cancel();
+    _callDurationSeconds = 0;
+    _durationTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _live) {
+        setState(() => _callDurationSeconds++);
+      }
+    });
+  }
+
+  String _formatDuration(int seconds) {
+    final mins = (seconds ~/ 60).toString().padLeft(2, '0');
+    final secs = (seconds % 60).toString().padLeft(2, '0');
+    return '$mins:$secs';
+  }
+
   @override
   void dispose() {
+    _durationTimer?.cancel();
+    _waveController.dispose();
     _closeMedia();
+    playbackQueue.dispose();
     audioFeedback.dispose();
     localRenderer.dispose();
     remoteRenderer.dispose();
     recorder.dispose();
-    player.dispose();
     super.dispose();
   }
 
@@ -119,26 +201,11 @@ class _CallScreenState extends State<CallScreen> {
         : widget.remoteUser.displayName;
 
     return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        title: Row(
-          children: [
-            Icon(
-              widget.isVideo ? Icons.videocam : Icons.phone,
-              size: 20,
-              color: Colors.white,
-            ),
-            const SizedBox(width: 8),
-            Text(title),
-          ],
-        ),
-        backgroundColor: Colors.transparent,
-        foregroundColor: Colors.white,
-        elevation: 0,
-      ),
+      backgroundColor: const Color(0xFF020617),
       body: Stack(
+        fit: StackFit.expand,
         children: [
-          // Background / Fullscreen Video for Video Call
+          // 1. True Full-Screen Video Background for Video Calls
           if (widget.isVideo && status == 'live' && remoteStream != null)
             Positioned.fill(
               child: RTCVideoView(
@@ -147,316 +214,837 @@ class _CallScreenState extends State<CallScreen> {
               ),
             )
           else
-            Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFF123A5C),
-                    Color(0xFF0A7C86),
-                    Color(0xFFF4F8FB),
-                  ],
-                  stops: [0, 0.48, 1],
-                ),
-              ),
+            Positioned.fill(
+              child: _buildCosmicAudioBackground(),
             ),
 
-          // Main Call Overlay & Content
-          SafeArea(
-            child: Column(
+          // 2. Incoming Call Full-Screen Screen Overlay
+          if (status == 'incoming')
+            _buildFullScreenIncomingCallView(title)
+          else if (!widget.isVideo || status != 'live' || remoteStream == null)
+            // Audio Call / Ringing Full Screen Layout
+            _buildFullScreenAudioCallView(title)
+          else
+            // Active Full Screen Video Call Layout
+            _buildFullScreenVideoCallOverlay(title),
+        ],
+      ),
+    );
+  }
+
+  // Full Screen Incoming Call View (WhatsApp / Imo Style)
+  Widget _buildFullScreenIncomingCallView(String title) {
+    return SafeArea(
+      child: Column(
+        children: [
+          const SizedBox(height: 40),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.white10,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
+                Icon(
+                  widget.isVideo ? Icons.videocam_rounded : Icons.phone_in_talk_rounded,
+                  color: const Color(0xFF38BDF8),
+                  size: 16,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'Incoming ${widget.isVideo ? 'Video' : 'Voice'} Call',
+                  style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 30),
+
+          // Pulsing Avatar
+          AnimatedBuilder(
+            animation: _waveController,
+            builder: (context, _) {
+              final scale = 1.0 + (_waveController.value * 0.18);
+              return Transform.scale(
+                scale: scale,
+                child: Container(
+                  width: 140,
+                  height: 140,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: const Color(0xFF38BDF8), width: 3),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF38BDF8).withValues(alpha: 0.35),
+                        blurRadius: 28,
+                        spreadRadius: 4,
+                      ),
+                    ],
+                  ),
+                  child: ClipOval(
+                    child: Image.network(
+                      'https://i.pravatar.cc/300?u=${widget.remoteUser.id}',
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const Icon(Icons.person, size: 70, color: Colors.white),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 24),
+          Text(
+            title,
+            style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'SkayHigh Real-Time AI Live Translation Call',
+            style: TextStyle(color: Color(0xFF38BDF8), fontSize: 13, fontWeight: FontWeight.w500),
+          ),
+          const Spacer(),
+
+          // Floating Accept / Decline Action Buttons
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 40),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FloatingActionButton.large(
+                      heroTag: 'incomingRejectBtn',
+                      backgroundColor: const Color(0xFFEF4444),
+                      elevation: 8,
+                      onPressed: () => _runCallAction(_rejectIncomingCall),
+                      child: const Icon(Icons.call_end, color: Colors.white, size: 36),
+                    ),
+                    const SizedBox(height: 10),
+                    const Text('Decline', style: TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.bold)),
+                  ],
+                ),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FloatingActionButton.large(
+                      heroTag: 'incomingAcceptBtn',
+                      backgroundColor: const Color(0xFF10B981),
+                      elevation: 8,
+                      onPressed: () => _runCallAction(_acceptIncomingCall),
+                      child: Icon(widget.isVideo ? Icons.videocam : Icons.call, color: Colors.white, size: 36),
+                    ),
+                    const SizedBox(height: 10),
+                    const Text('Accept', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Full Screen Audio Call View (Cosmic Ambient Full Bleed)
+  Widget _buildFullScreenAudioCallView(String title) {
+    return SafeArea(
+      child: Column(
+        children: [
+          // Top Floating Header
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white, size: 32),
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+                const SizedBox(width: 8),
                 Expanded(
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _GlossPanel(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  width: 42,
-                                  height: 42,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    gradient: const LinearGradient(
-                                      colors: [
-                                        Color(0xFF13B7A8),
-                                        Color(0xFF276EF1),
-                                      ],
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: const Color(
-                                          0xFF13B7A8,
-                                        ).withValues(alpha: 0.26),
-                                        blurRadius: 16,
-                                      ),
-                                    ],
-                                  ),
-                                  child: const Icon(
-                                    Icons.graphic_eq,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    widget.isVideo
-                                        ? 'Live Translated Video Call'
-                                        : 'Live Translated Audio Call',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(fontWeight: FontWeight.w700),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              widget.isVideo
-                                  ? 'WebRTC streams video & audio. SignalR handles signaling and live speech translation.'
-                                  : 'WebRTC carries call audio. SignalR handles signaling and translated AI audio.',
-                            ),
-                          ],
-                        ),
+                      Text(
+                        title,
+                        style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                      const SizedBox(height: 16),
-                      _GlossPanel(
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: _LanguagePicker(
-                                label: 'You speak',
-                                value: sourceLanguage,
-                                onChanged: _live
-                                    ? null
-                                    : (v) => setState(() => sourceLanguage = v),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: _LanguagePicker(
-                                label: 'You hear translation',
-                                value: targetLanguage,
-                                onChanged: _live
-                                    ? null
-                                    : (v) => setState(() => targetLanguage = v),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      Center(
-                        child: Container(
-                          width: 160,
-                          height: 160,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                Colors.white.withValues(alpha: 0.92),
-                                Colors.white.withValues(alpha: 0.58),
-                              ],
-                            ),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.82),
-                              width: 1.4,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.18),
-                                blurRadius: 28,
-                                offset: const Offset(0, 16),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                _live
-                                    ? (widget.isVideo
-                                        ? Icons.videocam
-                                        : Icons.graphic_eq)
-                                    : Icons.call,
-                                size: 56,
-                                color: _live
-                                    ? const Color(0xFF008D7F)
-                                    : const Color(0xFF506272),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                status.toUpperCase(),
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleMedium
-                                    ?.copyWith(
-                                      color: const Color(0xFF153246),
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      _GlossPanel(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Translated text from remote speaker',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                            const SizedBox(height: 8),
-                            Container(
-                              constraints: const BoxConstraints(minHeight: 70),
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF7FBFC),
-                                border: Border.all(
-                                  color: const Color(0xFFDDE9EC),
-                                ),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                translatedText.isEmpty
-                                    ? 'Waiting for translated speech...'
-                                    : translatedText,
-                              ),
-                            ),
-                          ],
+                      Text(
+                        _live ? 'Live • ${_formatDuration(_callDurationSeconds)}' : status.toUpperCase(),
+                        style: TextStyle(
+                          color: _live ? const Color(0xFF34D399) : Colors.white60,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ],
                   ),
                 ),
-
-                // Local Camera Floating Preview Tile (PIP) for Video Calls
-                if (widget.isVideo && localStream != null && isCameraOn)
-                  Align(
-                    alignment: Alignment.bottomRight,
-                    child: Container(
-                      width: 110,
-                      height: 150,
-                      margin: const EdgeInsets.only(right: 16, bottom: 12),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.white, width: 2),
-                        boxShadow: const [
-                          BoxShadow(color: Colors.black26, blurRadius: 10),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: RTCVideoView(
-                          localRenderer,
-                          mirror: isFrontCamera,
-                          objectFit:
-                              RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                // Language Configuration Selector Pill
+                GestureDetector(
+                  onTap: () {
+                    showModalBottomSheet(
+                      context: context,
+                      backgroundColor: const Color(0xFF1E293B),
+                      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+                      builder: (_) => SafeArea(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _buildHeaderBanner(),
+                              const SizedBox(height: 12),
+                              _buildLanguageSelectorPanel(),
+                            ],
+                          ),
                         ),
                       ),
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: Colors.white12,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.white24),
                     ),
-                  ),
-
-                // Bottom Call Controls Bar
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 16,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.6),
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(24),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      // Mute Microphone Button
-                      if (_live)
-                        IconButton.filled(
-                          onPressed: _toggleMute,
-                          icon: Icon(isMuted ? Icons.mic_off : Icons.mic),
-                          style: IconButton.styleFrom(
-                            backgroundColor: isMuted
-                                ? Colors.redAccent
-                                : Colors.white24,
-                            foregroundColor: Colors.white,
-                          ),
-                        ),
-
-                      // Video Camera On/Off Toggle
-                      if (_live && widget.isVideo)
-                        IconButton.filled(
-                          onPressed: _toggleCamera,
-                          icon: Icon(
-                            isCameraOn ? Icons.videocam : Icons.videocam_off,
-                          ),
-                          style: IconButton.styleFrom(
-                            backgroundColor: isCameraOn
-                                ? Colors.white24
-                                : Colors.redAccent,
-                            foregroundColor: Colors.white,
-                          ),
-                        ),
-
-                      // Switch Camera Front/Rear Toggle
-                      if (_live && widget.isVideo)
-                        IconButton.filled(
-                          onPressed: _switchCamera,
-                          icon: const Icon(Icons.cameraswitch),
-                          style: IconButton.styleFrom(
-                            backgroundColor: Colors.white24,
-                            foregroundColor: Colors.white,
-                          ),
-                        ),
-
-                      // Call Main Action Button (Start / Accept / End)
-                      if (widget.isIncoming && status == 'incoming') ...[
-                        FloatingActionButton.extended(
-                          heroTag: 'acceptCall',
-                          onPressed: () => _runCallAction(_acceptIncomingCall),
-                          icon: const Icon(Icons.call),
-                          label: const Text('Accept'),
-                          backgroundColor: const Color(0xFF0C766F),
-                        ),
-                        FloatingActionButton.extended(
-                          heroTag: 'rejectCall',
-                          onPressed: () => _runCallAction(_rejectIncomingCall),
-                          icon: const Icon(Icons.call_end),
-                          label: const Text('Reject'),
-                          backgroundColor: Colors.redAccent,
-                        ),
-                      ] else ...[
-                        FloatingActionButton(
-                          heroTag: 'callAction',
-                          onPressed: _live
-                              ? () => _runCallAction(_endCall)
-                              : () => _runCallAction(_startOutgoingCall),
-                          backgroundColor: _live
-                              ? const Color(0xFFE94747)
-                              : const Color(0xFF0C766F),
-                          child: Icon(_live ? Icons.call_end : Icons.call),
-                        ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(LanguageConfig.resolve(sourceLanguage).flagEmoji, style: const TextStyle(fontSize: 14)),
+                        const Text(' ➔ ', style: TextStyle(color: Colors.white54, fontSize: 12)),
+                        Text(LanguageConfig.resolve(targetLanguage).flagEmoji, style: const TextStyle(fontSize: 14)),
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ],
             ),
           ),
+
+          const Spacer(),
+
+          // Centered Audio Visualizer with Pulsing Caller Avatar
+          _buildCenterVisualizer(),
+          const SizedBox(height: 20),
+
+          // Live Subtitle Indicator
+          _buildLiveStatusBadge(),
+          const SizedBox(height: 14),
+
+          // Real-Time Subtitles Card
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: _buildSubtitlesCard(),
+          ),
+
+          const Spacer(),
+
+          // Bottom Floating Controls
+          _buildControlsBar(),
+          const SizedBox(height: 12),
+        ],
+      ),
+    );
+  }
+
+  // Full Screen Video Call Overlay (Edge-to-Edge with floating PIP)
+  Widget _buildFullScreenVideoCallOverlay(String title) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // Top Floating Header Bar
+        Positioned(
+          top: MediaQuery.of(context).padding.top + 8,
+          left: 16,
+          right: 16,
+          child: Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        shadows: [Shadow(color: Colors.black, blurRadius: 4)],
+                      ),
+                    ),
+                    Text(
+                      'Live • ${_formatDuration(_callDurationSeconds)}',
+                      style: const TextStyle(
+                        color: Color(0xFF34D399),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        shadows: [Shadow(color: Colors.black, blurRadius: 4)],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.cameraswitch_rounded, color: Colors.white, size: 24),
+                onPressed: _switchCamera,
+              ),
+            ],
+          ),
+        ),
+
+        // Real-Time Translated Subtitle Floating Bubble (Lower Third)
+        Positioned(
+          left: 20,
+          right: 20,
+          bottom: 110,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.65),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFF38BDF8).withValues(alpha: 0.5)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.translate_rounded, color: Color(0xFF38BDF8), size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    translatedSubtitle.isNotEmpty
+                        ? translatedSubtitle
+                        : (originalSubtitle.isNotEmpty ? originalSubtitle : 'Live voice translation streaming...'),
+                    style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        // Local Camera PiP Tile (Bottom Right)
+        if (localStream != null && isCameraOn)
+          Positioned(
+            right: 16,
+            bottom: 170,
+            width: 105,
+            height: 145,
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFF38BDF8), width: 2),
+                boxShadow: const [
+                  BoxShadow(color: Colors.black54, blurRadius: 14, offset: Offset(0, 4)),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: RTCVideoView(
+                  localRenderer,
+                  mirror: isFrontCamera,
+                  objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                ),
+              ),
+            ),
+          ),
+
+        // Bottom Call Controls Bar
+        Positioned(
+          left: 16,
+          right: 16,
+          bottom: MediaQuery.of(context).padding.bottom + 12,
+          child: _buildControlsBar(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCosmicAudioBackground() {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: RadialGradient(
+          center: Alignment(0, -0.2),
+          radius: 1.2,
+          colors: [
+            Color(0xFF1E293B),
+            Color(0xFF0F172A),
+            Color(0xFF020617),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeaderBanner() {
+    final srcInfo = LanguageConfig.resolve(sourceLanguage);
+    final tgtInfo = LanguageConfig.resolve(targetLanguage);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E293B).withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFF334155)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.25),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF6366F1), Color(0xFF38BDF8)],
+              ),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(Icons.translate_rounded, color: Colors.white, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.isVideo
+                      ? 'Google Cloud Speech-to-Speech Video Call'
+                      : 'Google Cloud Speech-to-Speech Voice Call',
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${srcInfo.flagEmoji} ${srcInfo.displayName} ⇄ ${tgtInfo.flagEmoji} ${tgtInfo.displayName} (Real-Time Audio)',
+                  style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLanguageSelectorPanel() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E293B).withValues(alpha: 0.9),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFF38BDF8).withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _buildLanguageDropdown(
+              label: 'My Speaking Language',
+              value: sourceLanguage,
+              onChanged: (val) {
+                if (val != null) {
+                  setState(() => sourceLanguage = val);
+                  _syncLanguageUpdate();
+                }
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: IconButton(
+              icon: const Icon(Icons.swap_horiz_rounded, color: Color(0xFF38BDF8), size: 24),
+              onPressed: () {
+                setState(() {
+                  final tmp = sourceLanguage;
+                  sourceLanguage = targetLanguage;
+                  targetLanguage = tmp;
+                });
+                _syncLanguageUpdate();
+              },
+            ),
+          ),
+          Expanded(
+            child: _buildLanguageDropdown(
+              label: 'Target Translation',
+              value: targetLanguage,
+              onChanged: (val) {
+                if (val != null) {
+                  setState(() => targetLanguage = val);
+                  _syncLanguageUpdate();
+                }
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _syncLanguageUpdate() {
+    final id = callSessionId;
+    if (id != null && hub != null && _live) {
+      hub?.invoke('UpdateCallLanguages', args: <Object>[id, sourceLanguage, targetLanguage]);
+    }
+  }
+
+  Widget _buildLanguageDropdown({
+    required String label,
+    required String value,
+    required ValueChanged<String?> onChanged,
+  }) {
+    final items = LanguageConfig.languages.map((l) {
+      return DropdownMenuItem<String>(
+        value: l.code,
+        child: Text('${l.flagEmoji} ${l.displayName}'),
+      );
+    }).toList();
+
+    final resolved = LanguageConfig.resolve(value);
+    final currentVal = items.any((i) => i.value == resolved.code) ? resolved.code : 'bn-BD';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 4),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0F172A),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0xFF334155)),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: currentVal,
+              isExpanded: true,
+              dropdownColor: const Color(0xFF0F172A),
+              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+              icon: const Icon(Icons.arrow_drop_down, color: Color(0xFF94A3B8), size: 18),
+              items: items,
+              onChanged: onChanged,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCenterVisualizer() {
+    final isSpeakingNow = isLocalSpeaking || isRemoteSpeaking || translationState == 'speaking';
+
+    return Center(
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // Outer Pulsing Glow Wave Animation
+          if (isSpeakingNow)
+            AnimatedBuilder(
+              animation: _waveController,
+              builder: (context, child) {
+                final scale = 1.0 + (_waveController.value * 0.28);
+                final opacity = (1.0 - _waveController.value).clamp(0.0, 1.0) * 0.6;
+                return Container(
+                  width: 170 * scale,
+                  height: 170 * scale,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: const Color(0xFF06B6D4).withValues(alpha: opacity),
+                  ),
+                );
+              },
+            ),
+
+          // Central Speaker Visualizer Circle
+          Container(
+            width: 140,
+            height: 140,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: isSpeakingNow
+                    ? [const Color(0xFF06B6D4), const Color(0xFF3B82F6)]
+                    : [const Color(0xFF334155), const Color(0xFF1E293B)],
+              ),
+              border: Border.all(
+                color: isSpeakingNow ? const Color(0xFF67E8F9) : const Color(0xFF475569),
+                width: 3,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: isSpeakingNow ? const Color(0xFF06B6D4).withValues(alpha: 0.45) : Colors.black38,
+                  blurRadius: 24,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  widget.isVideo
+                      ? (isSpeakingNow ? Icons.graphic_eq_rounded : Icons.videocam_rounded)
+                      : (isSpeakingNow ? Icons.graphic_eq_rounded : Icons.phone_in_talk_rounded),
+                  size: 48,
+                  color: Colors.white,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  isSpeakingNow ? 'SPEAKING' : (_live ? 'LISTENING' : status.toUpperCase()),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLiveStatusBadge() {
+    IconData statusIcon = Icons.sensors;
+    Color statusColor = const Color(0xFF38BDF8);
+    String statusText = '✨ Gemini Live Translation Active';
+
+    if (translationState == 'translating') {
+      statusIcon = Icons.language_rounded;
+      statusColor = const Color(0xFFF59E0B);
+      statusText = '🌐 Gemini Live Translating...';
+    } else if (translationState == 'speaking' || isRemoteSpeaking) {
+      statusIcon = Icons.volume_up_rounded;
+      statusColor = const Color(0xFF10B981);
+      statusText = '🔊 Playing translated voice audio';
+    } else if (isLocalSpeaking) {
+      statusIcon = Icons.mic_rounded;
+      statusColor = const Color(0xFF06B6D4);
+      statusText = '🎙️ Listening to your speech stream...';
+    } else if (statusMessage.isNotEmpty) {
+      statusIcon = Icons.info_outline;
+      statusColor = const Color(0xFFE2E8F0);
+      statusText = statusMessage;
+    }
+
+    return Center(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 300),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          color: statusColor.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: statusColor.withValues(alpha: 0.4)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(statusIcon, color: statusColor, size: 16),
+            const SizedBox(width: 8),
+            Text(
+              statusText,
+              style: TextStyle(color: statusColor, fontWeight: FontWeight.bold, fontSize: 11),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSubtitlesCard() {
+    final srcInfo = LanguageConfig.resolve(sourceLanguage);
+    final tgtInfo = LanguageConfig.resolve(targetLanguage);
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E293B).withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFF334155)),
+        boxShadow: const [
+          BoxShadow(color: Colors.black26, blurRadius: 16, offset: Offset(0, 6)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Original Speech Subtitle Row
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF334155),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  'ORIGINAL (${srcInfo.code})',
+                  style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 9, fontWeight: FontWeight.bold),
+                ),
+              ),
+              const Spacer(),
+              if (isLocalSpeaking)
+                const Text(
+                  '🎙️ Spoken',
+                  style: TextStyle(color: Color(0xFF38BDF8), fontSize: 10, fontWeight: FontWeight.w600),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            originalSubtitle.isEmpty ? 'Waiting for speech input...' : originalSubtitle,
+            style: TextStyle(
+              color: originalSubtitle.isEmpty ? const Color(0xFF64748B) : Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const Divider(color: Color(0xFF334155), height: 24),
+
+          // Translated Speech Subtitle Row
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF059669), Color(0xFF10B981)],
+                  ),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  'TRANSLATED VOICE (${tgtInfo.code})',
+                  style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                ),
+              ),
+              const Spacer(),
+              if (isRemoteSpeaking)
+                const Text(
+                  '🔊 Playing',
+                  style: TextStyle(color: Color(0xFF34D399), fontSize: 10, fontWeight: FontWeight.w600),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            translatedSubtitle.isEmpty ? 'Translated voice audio will stream here...' : translatedSubtitle,
+            style: TextStyle(
+              color: translatedSubtitle.isEmpty ? const Color(0xFF64748B) : const Color(0xFF67E8F9),
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildControlsBar() {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0F172A).withValues(alpha: 0.95),
+        borderRadius: BorderRadius.circular(32),
+        border: Border.all(color: const Color(0xFF334155)),
+        boxShadow: const [
+          BoxShadow(color: Colors.black45, blurRadius: 20, offset: Offset(0, 8)),
+        ],
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          // Microphone Toggle
+          IconButton.filled(
+            onPressed: _toggleMute,
+            icon: Icon(isMuted ? Icons.mic_off_rounded : Icons.mic_rounded),
+            style: IconButton.styleFrom(
+              backgroundColor: isMuted ? const Color(0xFFEF4444) : const Color(0xFF1E293B),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.all(14),
+            ),
+          ),
+
+          // Speaker Audio Playback Toggle
+          IconButton.filled(
+            onPressed: _toggleSpeaker,
+            icon: Icon(isSpeakerOn ? Icons.volume_up_rounded : Icons.volume_off_rounded),
+            style: IconButton.styleFrom(
+              backgroundColor: isSpeakerOn ? const Color(0xFF1E293B) : const Color(0xFFEF4444),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.all(14),
+            ),
+          ),
+
+          // Video Camera Toggle (for video calls)
+          if (widget.isVideo)
+            IconButton.filled(
+              onPressed: _toggleCamera,
+              icon: Icon(isCameraOn ? Icons.videocam_rounded : Icons.videocam_off_rounded),
+              style: IconButton.styleFrom(
+                backgroundColor: isCameraOn ? const Color(0xFF1E293B) : const Color(0xFFEF4444),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.all(14),
+              ),
+            ),
+
+          // Switch Front/Rear Camera (for video calls)
+          if (widget.isVideo)
+            IconButton.filled(
+              onPressed: _switchCamera,
+              icon: const Icon(Icons.cameraswitch_rounded),
+              style: IconButton.styleFrom(
+                backgroundColor: const Color(0xFF1E293B),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.all(14),
+              ),
+            ),
+
+          // Main Call Action Button (Start / Accept / End)
+          if (widget.isIncoming && status == 'incoming') ...[
+            FloatingActionButton.extended(
+              heroTag: 'acceptCallBtn',
+              onPressed: () => _runCallAction(_acceptIncomingCall),
+              icon: const Icon(Icons.call, color: Colors.white),
+              label: const Text('Accept', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              backgroundColor: const Color(0xFF10B981),
+            ),
+            FloatingActionButton.extended(
+              heroTag: 'rejectCallBtn',
+              onPressed: () => _runCallAction(_rejectIncomingCall),
+              icon: const Icon(Icons.call_end, color: Colors.white),
+              label: const Text('Reject', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              backgroundColor: const Color(0xFFEF4444),
+            ),
+          ] else ...[
+            FloatingActionButton(
+              heroTag: 'mainCallActionBtn',
+              onPressed: _live ? () => _runCallAction(_endCall) : () => _runCallAction(_startOutgoingCall),
+              backgroundColor: _live ? const Color(0xFFEF4444) : const Color(0xFF10B981),
+              child: Icon(_live ? Icons.call_end_rounded : Icons.call_rounded, color: Colors.white, size: 28),
+            ),
+          ],
         ],
       ),
     );
@@ -473,7 +1061,11 @@ class _CallScreenState extends State<CallScreen> {
 
   Future<void> _startOutgoingCall() async {
     final state = context.read<AppState>();
-    final auth = state.currentUser!;
+    final auth = state.currentUser;
+    if (auth == null) {
+      _setStatus('Not authenticated');
+      return;
+    }
     _setStatus('connecting');
 
     await _connectHub(auth.token);
@@ -504,28 +1096,32 @@ class _CallScreenState extends State<CallScreen> {
     final id = callSessionId;
     if (id == null) return;
     final state = context.read<AppState>();
-    final auth = state.currentUser!;
+    final auth = state.currentUser;
+    if (auth == null) {
+      _setStatus('Not authenticated');
+      return;
+    }
     _setStatus('connecting');
 
     await _connectHub(auth.token);
     await _preparePeerConnection();
-    await hub!.invoke('AcceptCall', args: [id]);
+    await hub!.invoke('AcceptCall', args: <Object>[id]);
     await _startAudioStream(auth.userId);
   }
 
   Future<void> _rejectIncomingCall() async {
     final id = callSessionId;
     if (id == null) return;
-    await _connectHub(context.read<AppState>().currentUser!.token);
-    await hub!.invoke('RejectCall', args: [id]);
+    final token = context.read<AppState>().currentUser?.token;
+    if (token != null) {
+      await _connectHub(token);
+      await hub?.invoke('RejectCall', args: <Object>[id]);
+    }
     if (mounted) Navigator.of(context).pop();
   }
 
   String _friendlyError(Object error) {
     final message = error.toString().replaceFirst('Exception: ', '').trim();
-    if (message.contains('ModSecurity')) {
-      return 'Request blocked by hosting security (403 ModSecurity Action).';
-    }
     return message.isEmpty ? 'Call failed.' : message;
   }
 
@@ -587,15 +1183,102 @@ class _CallScreenState extends State<CallScreen> {
       );
     });
 
-    connection.on('TranslationReceived', (args) async {
+    // Subtitle event for speech recognition
+    connection.on('SpeechRecognized', (args) {
       final map = _firstMap(args);
       if (!_isCurrentCall(map)) return;
-      setState(
-        () => translatedText = _stringValue(map, 'translatedText') ?? '',
-      );
-      final audioBase64 = _stringValue(map, 'translatedAudioBase64');
-      if (audioBase64 != null && audioBase64.isNotEmpty) {
-        await player.play(BytesSource(base64Decode(audioBase64)));
+      final recognized = _stringValue(map, 'recognizedText') ?? '';
+      if (recognized.isNotEmpty && mounted) {
+        setState(() => originalSubtitle = recognized);
+      }
+    });
+
+    // Real-Time Speech-to-Speech translated audio chunk received
+    connection.on('TranslatedAudioChunk', (args) {
+      final map = _firstMap(args);
+      if (!_isCurrentCall(map)) return;
+
+      final audioBase64 = _stringValue(map, 'audioData') ?? _stringValue(map, 'audioBase64') ?? '';
+      final transText = _stringValue(map, 'subtitle') ?? _stringValue(map, 'translatedSubtitle') ?? '';
+      final srcText = _stringValue(map, 'originalSubtitle') ?? '';
+      final seq = _toInt(_value(map, 'sequence')) ?? 0;
+      final utteranceId = _stringValue(map, 'utteranceId') ?? '';
+      final srcLang = _stringValue(map, 'sourceLanguage') ?? '';
+      final tgtLang = _stringValue(map, 'targetLanguage') ?? '';
+
+      if (audioBase64.isNotEmpty) {
+        playbackQueue.enqueueChunk(AudioChunkItem(
+          utteranceId: utteranceId,
+          longSequence: seq,
+          audioBase64: audioBase64,
+          text: transText,
+          sourceText: srcText,
+          sourceLanguage: srcLang,
+          targetLanguage: tgtLang,
+        ));
+      }
+    });
+
+    // Backward-compatible TranslationReceived handler
+    connection.on('TranslationReceived', (args) {
+      final map = _firstMap(args);
+      if (!_isCurrentCall(map)) return;
+      final transText = _stringValue(map, 'translatedText') ?? '';
+      final audioBase64 = _stringValue(map, 'translatedAudioBase64') ?? '';
+      final srcText = _stringValue(map, 'sourceText') ?? '';
+
+      if (transText.isNotEmpty && mounted) {
+        setState(() => translatedSubtitle = transText);
+      }
+      if (srcText.isNotEmpty && mounted) {
+        setState(() => originalSubtitle = srcText);
+      }
+
+      if (audioBase64.isNotEmpty) {
+        playbackQueue.enqueueChunk(AudioChunkItem(
+          longSequence: 0,
+          audioBase64: audioBase64,
+          text: transText,
+          sourceText: srcText,
+        ));
+      }
+    });
+
+    // Translation status changed (translating, speaking, idle, error)
+    connection.on('TranslationStatusChanged', (args) {
+      final map = _firstMap(args);
+      if (!_isCurrentCall(map)) return;
+      final st = _stringValue(map, 'status') ?? 'idle';
+      final msg = _stringValue(map, 'message') ?? '';
+      if (mounted) {
+        setState(() {
+          translationState = st;
+          if (msg.isNotEmpty) statusMessage = msg;
+        });
+      }
+    });
+
+    connection.on('SpeechStarted', (args) {
+      if (mounted) setState(() => isRemoteSpeaking = true);
+    });
+
+    connection.on('SpeechEnded', (args) {
+      if (mounted) setState(() => isRemoteSpeaking = false);
+    });
+
+    // Interruption handling: instantly discard playing audio if remote user speaks again
+    connection.on('ClearAudioPlayback', (args) {
+      final map = _firstMap(args);
+      if (!_isCurrentCall(map)) return;
+      playbackQueue.clear();
+    });
+
+    connection.on('RemoteLanguageUpdated', (args) {
+      final map = _firstMap(args);
+      if (!_isCurrentCall(map)) return;
+      final newTgt = _stringValue(map, 'targetLanguage');
+      if (newTgt != null && mounted) {
+        setState(() => sourceLanguage = newTgt);
       }
     });
 
@@ -726,33 +1409,48 @@ class _CallScreenState extends State<CallScreen> {
       );
 
       audioSubscription = stream.listen((bytes) {
+        // Run Voice Activity Detection (VAD) & Echo Guard
+        final isSpeaking = clientVad.isSpeaking(bytes);
+        if (isSpeaking != isLocalSpeaking && mounted) {
+          setState(() => isLocalSpeaking = isSpeaking);
+          final id = callSessionId;
+          if (id != null && hub != null) {
+            if (isSpeaking) {
+              hub?.invoke('SpeechStarted', args: <Object>[id]);
+            } else {
+              hub?.invoke('SpeechEnded', args: <Object>[id]);
+            }
+          }
+        }
+
+        if (isMuted) return;
+
         audioBuffer.add(bytes);
-        final targetSize =
-            (_sampleRate *
-                    _channels *
-                    _bytesPerSample *
-                    _chunkMilliseconds /
-                    1000)
-                .round();
+        final targetSize = (_sampleRate * _channels * _bytesPerSample * _chunkMilliseconds / 1000).round();
+
         while (audioBuffer.length >= targetSize) {
           final allBytes = audioBuffer.takeBytes();
-          _sendAudioChunk(
-            userId,
-            Uint8List.sublistView(allBytes, 0, targetSize),
-          );
+          final chunk = Uint8List.sublistView(allBytes, 0, targetSize);
+
+          // Only send if speech energy is present or buffer has spoken data
+          if (clientVad.calculateRms(chunk) >= 0.008) {
+            _longSequenceCounter++;
+            _sendAudioChunk(userId, chunk, _longSequenceCounter);
+          }
+
           if (allBytes.length > targetSize) {
             audioBuffer.add(Uint8List.sublistView(allBytes, targetSize));
           }
         }
       });
     } catch (e) {
-      debugPrint('Audio translation recorder stream notice: $e');
+      debugPrint('Audio stream recorder notice: $e');
     }
   }
 
-  void _sendAudioChunk(String userId, Uint8List chunk) {
+  void _sendAudioChunk(String userId, Uint8List chunk, int seq) {
     final id = callSessionId;
-    if (id == null) return;
+    if (id == null || hub == null) return;
 
     hub?.invoke(
       'SendAudioChunk',
@@ -763,6 +1461,9 @@ class _CallScreenState extends State<CallScreen> {
           'sourceLanguage': sourceLanguage,
           'targetLanguage': targetLanguage,
           'audioBase64': base64Encode(chunk),
+          'sequence': seq,
+          'timestamp': DateTime.now().millisecondsSinceEpoch,
+          'audioFormat': 'pcm16',
         },
       ],
     );
@@ -775,6 +1476,16 @@ class _CallScreenState extends State<CallScreen> {
       track.enabled = !newMuteState;
     }
     setState(() => isMuted = newMuteState);
+    final id = callSessionId;
+    if (id != null && hub != null) {
+      hub?.invoke('MuteMicrophone', args: <Object>[id, newMuteState]);
+    }
+  }
+
+  void _toggleSpeaker() {
+    final newSpeakerState = !isSpeakerOn;
+    playbackQueue.setMuted(!newSpeakerState);
+    setState(() => isSpeakerOn = newSpeakerState);
   }
 
   void _toggleCamera() {
@@ -798,26 +1509,31 @@ class _CallScreenState extends State<CallScreen> {
   Future<void> _endCall() async {
     final id = callSessionId;
     if (id != null) {
-      await hub?.invoke('EndCall', args: [id]);
+      await hub?.invoke('EndCall', args: <Object>[id]);
     }
     await _closeMedia();
     if (mounted) _setStatus('ended');
   }
 
   Future<void> _closeMedia() async {
+    _durationTimer?.cancel();
     await audioSubscription?.cancel();
     audioSubscription = null;
     audioBuffer.clear();
+    playbackQueue.clear();
+
     try {
       if (await recorder.isRecording()) {
         await recorder.stop();
       }
     } catch (_) {}
+
     localStream?.getTracks().forEach((track) => track.stop());
     remoteStream?.getTracks().forEach((track) => track.stop());
     await peerConnection?.close();
     await hub?.stop();
     audioFeedback.stopRingingBeeps();
+
     localStream = null;
     remoteStream = null;
     peerConnection = null;
@@ -840,6 +1556,7 @@ class _CallScreenState extends State<CallScreen> {
     }
 
     if (!wasLive && nextStatus == 'live') {
+      _startDurationTimer();
       unawaited(audioFeedback.playConnected());
     }
   }
@@ -849,8 +1566,7 @@ class _CallScreenState extends State<CallScreen> {
   bool _isCurrentCall(Map<Object?, Object?> map) =>
       _stringValue(map, 'callSessionId') == callSessionId;
 
-  Map<Object?, Object?> _firstMap(List<Object?>? args) =>
-      _asMap(args?.firstOrNull);
+  Map<Object?, Object?> _firstMap(List<Object?>? args) => _asMap(args?.firstOrNull);
 
   Map<Object?, Object?> _asMap(Object? value) {
     if (value is Map) return Map<Object?, Object?>.from(value);
@@ -863,6 +1579,7 @@ class _CallScreenState extends State<CallScreen> {
   }
 
   Object? _value(Map<Object?, Object?> map, String key) {
+    if (key.isEmpty) return null;
     final exact = map[key];
     if (exact != null) return exact;
 
@@ -876,75 +1593,11 @@ class _CallScreenState extends State<CallScreen> {
         return entry.value;
       }
     }
-
     return null;
   }
 
   int? _toInt(Object? value) {
     if (value is int) return value;
     return int.tryParse(value?.toString() ?? '');
-  }
-}
-
-class _GlossPanel extends StatelessWidget {
-  const _GlossPanel({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.9),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.72)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.12),
-            blurRadius: 22,
-            offset: const Offset(0, 12),
-          ),
-        ],
-      ),
-      child: child,
-    );
-  }
-}
-
-class _LanguagePicker extends StatelessWidget {
-  const _LanguagePicker({
-    required this.label,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final String label;
-  final String value;
-  final ValueChanged<String>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return DropdownButtonFormField<String>(
-      value: value,
-      decoration: InputDecoration(
-        labelText: label,
-        border: const OutlineInputBorder(),
-      ),
-      items: const [
-        DropdownMenuItem(value: 'bn-BD', child: Text('🇧🇩 Bangla (BD)')),
-        DropdownMenuItem(value: 'en-US', child: Text('🇺🇸 English (US)')),
-        DropdownMenuItem(value: 'en-GB', child: Text('🇬🇧 English (UK)')),
-        DropdownMenuItem(value: 'ar-SA', child: Text('🇸🇦 Arabic (SA)')),
-        DropdownMenuItem(value: 'es-ES', child: Text('🇪🇸 Spanish (ES)')),
-        DropdownMenuItem(value: 'fr-FR', child: Text('🇫🇷 French (FR)')),
-        DropdownMenuItem(value: 'de-DE', child: Text('🇩🇪 German (DE)')),
-        DropdownMenuItem(value: 'ja-JP', child: Text('🇯🇵 Japanese (JP)')),
-        DropdownMenuItem(value: 'hi-IN', child: Text('🇮🇳 Hindi (IN)')),
-      ],
-      onChanged: (value) {
-        if (value != null) onChanged?.call(value);
-      },
-    );
   }
 }

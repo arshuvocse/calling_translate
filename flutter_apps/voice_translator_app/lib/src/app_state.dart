@@ -12,9 +12,21 @@ class AppState extends ChangeNotifier {
   final api = ApiClient();
   AuthUser? currentUser;
   List<AppUser> users = [];
+  List<RoomModel> rooms = [];
+  List<SpaceModel> spaces = [];
+  DashboardSummaryModel? galaxySummary;
+  ChannelModel? myChannel;
+  List<PostModel> channelPosts = [];
+  List<LiveStreamModel> liveStreams = [];
+  List<FullVideoModel> uploadedVideos = [];
   bool loading = false;
   bool initialized = false;
   String? error;
+
+  void addUploadedVideo(FullVideoModel video) {
+    uploadedVideos.insert(0, video);
+    notifyListeners();
+  }
 
   bool get isAuthenticated => currentUser != null;
 
@@ -27,12 +39,18 @@ class AppState extends ChangeNotifier {
       final savedAuth = preferences.getString(_authUserKey);
       if (savedAuth != null) {
         currentUser = AuthUser.fromJson(jsonDecode(savedAuth) as Map<String, dynamic>);
-        await loadUsers();
+        await _loadInitialAppData();
       }
     } catch (_) {
       await _clearSavedSession();
       currentUser = null;
       users = [];
+      rooms = [];
+      spaces = [];
+      galaxySummary = null;
+      myChannel = null;
+      channelPosts = [];
+      liveStreams = [];
     } finally {
       initialized = true;
       loading = false;
@@ -40,15 +58,25 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> login(String email, String password) async {
+  Future<void> _loadInitialAppData() async {
+    await loadUsers();
+    await loadRooms();
+    await loadSpaces();
+    await loadGalaxySummary();
+    await loadMyChannel();
+    await loadChannelPosts();
+    await loadLiveStreams();
+  }
+
+  Future<void> login(String emailOrUsername, String password) async {
     await _run(() async {
-      currentUser = await api.login(email, password);
+      currentUser = await api.login(emailOrUsername, password);
       await _saveSession(currentUser!);
-      await loadUsers();
+      await _loadInitialAppData();
     });
   }
 
-  Future<void> register(String displayName, String email, String password, String sourceLanguage, String targetLanguage) async {
+  Future<void> register(String displayName, String email, String password, String sourceLanguage, String targetLanguage, {String? username, String? phone}) async {
     await _run(() async {
       currentUser = await api.register(
         displayName: displayName,
@@ -56,9 +84,11 @@ class AppState extends ChangeNotifier {
         password: password,
         sourceLanguage: sourceLanguage,
         targetLanguage: targetLanguage,
+        username: username,
+        phone: phone,
       );
       await _saveSession(currentUser!);
-      await loadUsers();
+      await _loadInitialAppData();
     });
   }
 
@@ -69,17 +99,172 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> loadRooms() async {
+    final token = currentUser?.token;
+    if (token == null) return;
+    rooms = await api.fetchRooms(token);
+    notifyListeners();
+  }
+
+  Future<RoomModel?> createRoom(String name, String roomType) async {
+    final token = currentUser?.token;
+    if (token == null) return null;
+    final created = await api.createRoom(token, name, roomType);
+    if (created != null) {
+      rooms.insert(0, created);
+      notifyListeners();
+    }
+    return created;
+  }
+
+  Future<void> loadSpaces() async {
+    final token = currentUser?.token;
+    if (token == null) return;
+    spaces = await api.fetchSpaces(token);
+    notifyListeners();
+  }
+
+  Future<SpaceModel?> createSpace(String name, String category) async {
+    final token = currentUser?.token;
+    if (token == null) return null;
+    final created = await api.createSpace(token, name, category);
+    if (created != null) {
+      spaces.insert(0, created);
+      notifyListeners();
+    }
+    return created;
+  }
+
+  Future<SpaceModel?> joinSpace(String code) async {
+    final token = currentUser?.token;
+    if (token == null) return null;
+    final joined = await api.joinSpace(token, code);
+    if (joined != null) {
+      await loadSpaces();
+    }
+    return joined;
+  }
+
+  Future<void> loadGalaxySummary() async {
+    final token = currentUser?.token;
+    if (token == null) return;
+    galaxySummary = await api.fetchDashboardSummary(token);
+    notifyListeners();
+  }
+
+  Future<bool> likeVideo(String videoId, {bool? unlike}) async {
+    return await api.likeVideo(videoId, token: currentUser?.token, unlike: unlike);
+  }
+
+  Future<VideoCommentModel?> addVideoComment(String videoId, String commentText) async {
+    return await api.postVideoComment(videoId, commentText, currentUser?.userId, token: currentUser?.token);
+  }
+
+  Future<void> loadMyChannel() async {
+    final token = currentUser?.token;
+    if (token == null) return;
+    myChannel = await api.fetchMyChannel(token);
+    notifyListeners();
+  }
+
+  Future<ChannelModel?> createChannel({required String name, String? handle, String? description}) async {
+    final token = currentUser?.token;
+    if (token == null) return null;
+    final created = await api.createChannel(token, name: name, handle: handle, description: description);
+    if (created != null) {
+      myChannel = created;
+      notifyListeners();
+    }
+    return created;
+  }
+
+  Future<void> loadChannelPosts() async {
+    channelPosts = await api.fetchChannelPosts();
+    notifyListeners();
+  }
+
+  Future<PostModel?> publishChannelPost(String content, {String? imageUrl}) async {
+    final token = currentUser?.token;
+    if (token == null) return null;
+    final post = await api.createChannelPost(token, content, imageUrl: imageUrl, channelId: myChannel?.id);
+    if (post != null) {
+      channelPosts.insert(0, post);
+      notifyListeners();
+    }
+    return post;
+  }
+
+  Future<bool> likeChannelPost(String postId) async {
+    return await api.likeChannelPost(postId, token: currentUser?.token);
+  }
+
+  Future<void> loadLiveStreams() async {
+    liveStreams = await api.fetchLiveStreams();
+    notifyListeners();
+  }
+
+  Future<LiveStreamModel?> startLiveStream(String title, {String? category}) async {
+    final token = currentUser?.token;
+    if (token == null) return null;
+    final stream = await api.startLiveStream(token, title: title, category: category);
+    if (stream != null) {
+      liveStreams.insert(0, stream);
+      notifyListeners();
+    }
+    return stream;
+  }
+
+  Future<bool> endLiveStream(String streamId) async {
+    final token = currentUser?.token;
+    if (token == null) return false;
+    final success = await api.endLiveStream(token, streamId);
+    if (success) {
+      liveStreams.removeWhere((x) => x.id == streamId);
+      notifyListeners();
+    }
+    return success;
+  }
+
+  Future<List<PostCommentModel>> getPostComments(String postId) async {
+    return await api.fetchPostComments(postId);
+  }
+
+  Future<PostCommentModel?> addPostComment(String postId, String commentText) async {
+    final token = currentUser?.token;
+    if (token == null) return null;
+    return await api.addPostComment(token, postId, commentText);
+  }
+
+  Future<List<LiveChatMessageModel>> getLiveStreamChats(String streamId) async {
+    return await api.fetchLiveStreamChats(streamId);
+  }
+
+  Future<LiveChatMessageModel?> sendLiveStreamChat(String streamId, String message) async {
+    final token = currentUser?.token;
+    if (token == null) return null;
+    return await api.sendLiveStreamChat(token, streamId, message);
+  }
+
+  void setErrorMessage(String? msg) {
+    error = msg;
+    notifyListeners();
+  }
+
   Future<void> updateLanguagesAndRegion(String sourceLanguage, String targetLanguage) async {
-    if (currentUser == null) return;
-    currentUser = AuthUser(
-      userId: currentUser!.userId,
-      displayName: currentUser!.displayName,
-      email: currentUser!.email,
-      token: currentUser!.token,
+    final user = currentUser;
+    if (user == null) return;
+    final updatedUser = AuthUser(
+      userId: user.userId,
+      displayName: user.displayName,
+      email: user.email,
+      token: user.token,
+      username: user.username,
       preferredSourceLanguage: sourceLanguage,
       preferredTargetLanguage: targetLanguage,
     );
-    await _saveSession(currentUser!);
+    currentUser = updatedUser;
+    await _saveSession(updatedUser);
+    await api.updateProfile(updatedUser.token, sourceLanguage: sourceLanguage, targetLanguage: targetLanguage);
     notifyListeners();
   }
 
@@ -87,8 +272,15 @@ class AppState extends ChangeNotifier {
     await _clearSavedSession();
     currentUser = null;
     users = [];
+    rooms = [];
+    spaces = [];
+    galaxySummary = null;
+    myChannel = null;
+    channelPosts = [];
+    liveStreams = [];
     notifyListeners();
   }
+
 
   Future<void> _saveSession(AuthUser user) async {
     final preferences = await SharedPreferences.getInstance();

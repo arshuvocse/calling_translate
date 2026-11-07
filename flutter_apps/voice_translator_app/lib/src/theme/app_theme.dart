@@ -8,6 +8,7 @@ class AppTheme {
   static const Color cosmicAccentPurple = Color(0xFF7F32FF);
   static const Color cosmicAccentPink = Color(0xFFD946EF);
   static const Color cosmicGlowCyan = Color(0xFF06B6D4);
+  static const Color cosmicAccentCyan = Color(0xFF06B6D4);
   
   // Signal Light Colors (Chats)
   static const Color signalBackground = Color(0xFFF7F8FD);

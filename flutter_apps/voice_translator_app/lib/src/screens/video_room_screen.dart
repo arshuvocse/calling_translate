@@ -16,6 +16,7 @@ class VideoRoomScreen extends StatefulWidget {
 class _VideoRoomScreenState extends State<VideoRoomScreen> {
   bool _isCameraOn = true;
   bool _isMuted = false;
+  bool _isScreenSharing = false;
 
   @override
   Widget build(BuildContext context) {
@@ -153,15 +154,20 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                   ),
                   _buildControlBtn(
                     icon: Icons.screen_share_outlined,
-                    label: 'Screen Share',
-                    isActive: false,
-                    onTap: () {},
+                    label: _isScreenSharing ? 'Sharing' : 'Screen',
+                    isActive: _isScreenSharing,
+                    onTap: () {
+                      setState(() => _isScreenSharing = !_isScreenSharing);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(_isScreenSharing ? '💻 Screen sharing started' : 'Screen sharing stopped')),
+                      );
+                    },
                   ),
                   _buildControlBtn(
-                    icon: Icons.more_horiz,
-                    label: 'More',
-                    isActive: false,
-                    onTap: () {},
+                    icon: Icons.shield_outlined,
+                    label: 'Host',
+                    isActive: true,
+                    onTap: _openHostControlsModal,
                   ),
                 ],
               ),
@@ -234,4 +240,83 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       ),
     );
   }
+
+  void _openHostControlsModal() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF1E1B4B),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2))),
+            ),
+            const SizedBox(height: 16),
+            const Row(
+              children: [
+                Icon(Icons.shield, color: AppTheme.onlineGreen, size: 20),
+                SizedBox(width: 8),
+                Text('Video Meeting Host Controls', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(12)),
+              child: const Row(
+                children: [
+                  Icon(Icons.vpn_key_rounded, color: Colors.amberAccent, size: 18),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Meeting Code', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                        Text('MTG-VID88', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.copy_rounded, color: Colors.white70, size: 18),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.mic_off_rounded, color: Colors.redAccent),
+              title: const Text('Mute All Participants', style: TextStyle(color: Colors.white, fontSize: 14)),
+              onTap: () {
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('All participants muted by host')),
+                );
+              },
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.videocam_off_rounded, color: Colors.orangeAccent),
+              title: const Text('Turn Off All Cameras', style: TextStyle(color: Colors.white, fontSize: 14)),
+              onTap: () {
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('All participant cameras disabled')),
+                );
+              },
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.lock_outline_rounded, color: Color(0xFF818CF8)),
+              title: const Text('Lock Meeting Room', style: TextStyle(color: Colors.white, fontSize: 14)),
+              trailing: Switch(value: false, onChanged: (_) {}),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
+

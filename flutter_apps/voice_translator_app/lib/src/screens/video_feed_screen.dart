@@ -1,6 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
 import '../api_client.dart';
+import '../app_state.dart';
+import '../models.dart';
+import '../services/floating_video_manager.dart';
 import '../theme/app_theme.dart';
+import '../widgets/floating_mini_player_overlay.dart';
+import 'create_unified_post_screen.dart';
+import 'video_notifications_sheet.dart';
+import 'video_search_series_screen.dart';
+import 'creator_hub_screen.dart';
+import 'user_profile_screen.dart';
+import '../widgets/moodko_bird_logo.dart';
+import 'full_video_player_screen.dart';
 
 class VideoFeedScreen extends StatefulWidget {
   const VideoFeedScreen({super.key});
@@ -15,7 +28,136 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> with SingleTickerProv
   final ApiClient _apiClient = ApiClient();
   bool _isLoading = false;
 
-  final List<String> _subCategories = ['For You', 'Following', 'Trending', 'Education', 'Music'];
+  final Set<String> _followedChannels = {'Ahmad Tech TV', 'Bangla Natok Series', 'Independent Television'};
+  final Map<String, String> _channelBellSettings = {
+    'Ahmad Tech TV': 'ALL',
+    'Bangla Natok Series': 'ALL',
+    'Independent Television': 'ALL',
+  };
+  String _videoSearchQuery = '';
+  final TextEditingController _videoSearchController = TextEditingController();
+
+  void _toggleFollowChannel(String author) {
+    setState(() {
+      if (_followedChannels.contains(author)) {
+        _followedChannels.remove(author);
+        _channelBellSettings.remove(author);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unsubscribed from $author')),
+        );
+      } else {
+        _followedChannels.add(author);
+        _channelBellSettings[author] = 'ALL';
+        _syncBellPreference(author, 'ALL');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFF10B981),
+            content: Text('🔔 Subscribed to $author! You will automatically receive notifications for every new video.'),
+          ),
+        );
+      }
+    });
+  }
+
+  void _syncBellPreference(String author, String preference) {
+    try {
+      final appState = Provider.of<AppState>(context, listen: false);
+      final hash = author.hashCode.abs().toRadixString(16).padLeft(32, '0');
+      final formattedGuid = '${hash.substring(0,8)}-${hash.substring(8,12)}-${hash.substring(12,16)}-${hash.substring(16,20)}-${hash.substring(20,32)}';
+      _apiClient.setBellPreference(
+        channelId: formattedGuid,
+        bellPreference: preference,
+        token: appState.currentUser?.token,
+      );
+    } catch (_) {}
+  }
+
+  void _showBellNotificationSheet(String author) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF1E232F),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                child: Row(
+                  children: [
+                    const Icon(Icons.notifications_active, color: Colors.amber, size: 22),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '$author - Notifications',
+                        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.notifications_active, color: Colors.amber),
+                title: const Text('All (Every Video)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                subtitle: const Text('Automatically receive notifications whenever a new video is posted', style: TextStyle(color: Colors.white54, fontSize: 12)),
+                trailing: _channelBellSettings[author] == 'ALL' ? const Icon(Icons.check, color: Color(0xFF10B981)) : null,
+                onTap: () {
+                  setState(() => _channelBellSettings[author] = 'ALL');
+                  _syncBellPreference(author, 'ALL');
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(backgroundColor: const Color(0xFF10B981), content: Text('🔔 All video notifications enabled for $author!')),
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.notifications_none, color: Colors.white70),
+                title: const Text('Personalized', style: TextStyle(color: Colors.white)),
+                subtitle: const Text('Occasional notifications based on your activity and trending videos', style: TextStyle(color: Colors.white54, fontSize: 12)),
+                trailing: _channelBellSettings[author] == 'PERSONALIZED' ? const Icon(Icons.check, color: Color(0xFF10B981)) : null,
+                onTap: () {
+                  setState(() => _channelBellSettings[author] = 'PERSONALIZED');
+                  _syncBellPreference(author, 'PERSONALIZED');
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Notifications set to Personalized for $author')),
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.notifications_off_outlined, color: Colors.white54),
+                title: const Text('None', style: TextStyle(color: Colors.white)),
+                subtitle: const Text('Turn off all video notifications from this channel', style: TextStyle(color: Colors.white54, fontSize: 12)),
+                trailing: _channelBellSettings[author] == 'NONE' ? const Icon(Icons.check, color: Color(0xFF10B981)) : null,
+                onTap: () {
+                  setState(() => _channelBellSettings[author] = 'NONE');
+                  _syncBellPreference(author, 'NONE');
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('🔕 Notifications turned off for $author')),
+                  );
+                },
+              ),
+              const Divider(color: Colors.white10),
+              ListTile(
+                leading: const Icon(Icons.person_remove_outlined, color: Colors.redAccent),
+                title: const Text('Unsubscribe from Channel', style: TextStyle(color: Colors.redAccent)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _toggleFollowChannel(author);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+
+  final List<String> _subCategories = ['All', 'Trending', 'Drama', 'Series', 'Music', 'Gaming', 'News', 'Tech', 'Vlogs'];
 
   final List<Map<String, dynamic>> _quickVideos = [
     {
@@ -23,6 +165,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> with SingleTickerProv
       'author': 'Tanzin Ahmed',
       'views': '12.5K',
       'duration': '00:28',
+      'category': 'Vlogs',
       'avatar': 'https://i.pravatar.cc/150?img=1',
       'thumbnail': 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=600&q=80',
     },
@@ -31,6 +174,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> with SingleTickerProv
       'author': 'Rider Hridoy',
       'views': '22.1K',
       'duration': '00:45',
+      'category': 'Gaming',
       'avatar': 'https://i.pravatar.cc/150?img=2',
       'thumbnail': 'https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=600&q=80',
     },
@@ -39,6 +183,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> with SingleTickerProv
       'author': 'Travel With Shuvo',
       'views': '18.7K',
       'duration': '00:31',
+      'category': 'Vlogs',
       'avatar': 'https://i.pravatar.cc/150?img=3',
       'thumbnail': 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=600&q=80',
     },
@@ -47,35 +192,54 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> with SingleTickerProv
       'author': 'Nusrat Jahan',
       'views': '9.3K',
       'duration': '00:20',
+      'category': 'Music',
       'avatar': 'https://i.pravatar.cc/150?img=4',
       'thumbnail': 'https://images.unsplash.com/photo-1547153760-18fc86324498?auto=format&fit=crop&w=600&q=80',
     },
   ];
 
-  final List<Map<String, dynamic>> _storyVideos = [
-    {
-      'title': 'Road Trip to Cox\'s Bazar | Memories for Life 🌊',
-      'author': 'Travel With Shuvo',
-      'views': '24K views',
-      'duration': '05:12',
-      'thumbnail': 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80',
-    },
-    {
-      'title': 'How I Shoot My Videos 🎬 Complete Behind The Scenes',
-      'author': 'Creator Zone',
-      'views': '18K views',
-      'duration': '07:45',
-      'thumbnail': 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=800&q=80',
-    },
-  ];
-
   final List<Map<String, dynamic>> _fullVideos = [
+    {
+      'title': 'Duniya Takaar Golam | Episode 1',
+      'author': 'Drama Hub',
+      'views': '1.2M views',
+      'timeAgo': '3 days ago',
+      'duration': '18:42',
+      'category': 'Drama',
+      'thumbnail': 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80',
+      'avatar': 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+      'seriesName': 'Duniya Takaar Golam',
+      'episodeNumber': 1,
+      'isVerified': true,
+    },
+    {
+      'title': 'New Digital Banking Era Explained | ITV Special',
+      'author': 'Independent Television',
+      'views': '341K views',
+      'timeAgo': '3 days ago',
+      'duration': '14:20',
+      'category': 'News',
+      'thumbnail': 'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?auto=format&fit=crop&w=800&q=80',
+      'avatar': 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
+      'isVerified': true,
+    },
+    {
+      'title': 'Viral Trend Analysis & Celebrity Updates',
+      'author': 'Bangla News Plus',
+      'views': '215K views',
+      'timeAgo': '4 days ago',
+      'duration': '14:10',
+      'category': 'News',
+      'thumbnail': 'https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&w=800&q=80',
+      'avatar': 'https://i.pravatar.cc/150?img=12',
+    },
     {
       'title': 'Exploring the Most Beautiful Places on Earth 🌍',
       'author': 'Travel With Shuvo',
       'views': '125K views',
       'timeAgo': '2 days ago',
       'duration': '24:35',
+      'category': 'Vlogs',
       'thumbnail': 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=80',
     },
     {
@@ -84,22 +248,25 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> with SingleTickerProv
       'views': '98K views',
       'timeAgo': '5 days ago',
       'duration': '32:10',
+      'category': 'Trending',
       'thumbnail': 'https://images.unsplash.com/photo-1475721027785-f74eccf877e2?auto=format&fit=crop&w=800&q=80',
     },
     {
-      'title': 'iPhone 15 Pro Max Full Review in Bangla',
+      'title': 'iPhone 15 Pro Max Full Deep Review & Camera Test',
       'author': 'Tech Master',
       'views': '78K views',
       'timeAgo': '1 week ago',
       'duration': '18:42',
+      'category': 'Tech',
       'thumbnail': 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=800&q=80',
     },
     {
-      'title': 'Street Food Tour in Old Dhaka 🍱',
+      'title': 'Street Food Tour: Best Hidden Gems 🍱',
       'author': 'Food Explorer',
       'views': '65K views',
       'timeAgo': '1 week ago',
       'duration': '15:20',
+      'category': 'Vlogs',
       'thumbnail': 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80',
     },
   ];
@@ -107,7 +274,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> with SingleTickerProv
   @override
   void initState() {
     super.initState();
-    _mainTabController = TabController(length: 3, vsync: this);
+    _mainTabController = TabController(length: 4, vsync: this);
     _loadDynamicVideos();
   }
 
@@ -119,12 +286,12 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> with SingleTickerProv
         _quickVideos.clear();
         for (var item in fetched) {
           _quickVideos.add({
-            'title': item['title'] ?? 'Video',
-            'author': item['author'] ?? 'Creator',
-            'views': '${item['viewsCount'] ?? 1} views',
-            'duration': item['duration'] ?? '00:30',
-            'avatar': item['authorAvatar'] ?? 'https://i.pravatar.cc/150?img=3',
-            'thumbnail': item['thumbnailUrl'] ?? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=600&q=80',
+            'title': item.title,
+            'author': item.channelName ?? item.authorName,
+            'views': '${item.viewsCount} views',
+            'duration': item.duration,
+            'avatar': item.authorAvatar,
+            'thumbnail': item.thumbnailUrl,
           });
         }
       });
@@ -135,6 +302,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> with SingleTickerProv
   @override
   void dispose() {
     _mainTabController.dispose();
+    _videoSearchController.dispose();
     super.dispose();
   }
 
@@ -143,476 +311,624 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> with SingleTickerProv
     return Scaffold(
       backgroundColor: AppTheme.cosmicBackground,
       appBar: AppBar(
-        backgroundColor: AppTheme.cosmicCardBg,
+        backgroundColor: const Color(0xFF0F172A),
         elevation: 0,
-        title: const Text(
-          'Videos Hub',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 20),
+        titleSpacing: 8,
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SkayHighAppLogo(size: 26, borderRadius: 6),
+            const SizedBox(width: 6),
+            const Text(
+              'SkayHigh',
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14, letterSpacing: -0.5),
+            ),
+          ],
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.add_circle_outline, color: AppTheme.cosmicAccentPurple),
-            onPressed: () => _showCreateVideoDialog(context),
+            tooltip: 'Video Notifications',
+            icon: Stack(
+              children: [
+                const Icon(Icons.notifications_none_rounded, color: Colors.white, size: 24),
+                Positioned(
+                  top: 2,
+                  right: 2,
+                  child: Container(
+                    width: 7,
+                    height: 7,
+                    decoration: const BoxDecoration(color: Color(0xFFEF4444), shape: BoxShape.circle),
+                  ),
+                ),
+              ],
+            ),
+            onPressed: () => VideoNotificationsSheet.show(context),
           ),
           IconButton(
-            icon: const Icon(Icons.refresh, color: Colors.white70),
-            onPressed: _loadDynamicVideos,
-          ),
-        ],
-        bottom: TabBar(
-          controller: _mainTabController,
-          indicatorColor: AppTheme.cosmicAccentPurple,
-          indicatorWeight: 3,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white54,
-          labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-          tabs: const [
-            Tab(icon: Icon(Icons.bolt, size: 18), text: 'Quick (Shorts)'),
-            Tab(icon: Icon(Icons.menu_book_outlined, size: 18), text: 'Story (1-10m)'),
-            Tab(icon: Icon(Icons.ondemand_video, size: 18), text: 'Full Video'),
-          ],
-        ),
-      ),
-      body: Column(
-        children: [
-          // Subcategory Filter Pills
-          Container(
-            height: 48,
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              itemCount: _subCategories.length,
-              itemBuilder: (context, index) {
-                final isSelected = _subCategoryIndex == index;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(_subCategories[index]),
-                    selected: isSelected,
-                    selectedColor: AppTheme.cosmicAccentPurple,
-                    backgroundColor: AppTheme.cosmicCardBg,
-                    labelStyle: TextStyle(
-                      color: isSelected ? Colors.white : Colors.white60,
-                      fontSize: 12,
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      side: BorderSide(
-                        color: isSelected ? AppTheme.cosmicAccentPurple : AppTheme.cosmicCardBorder,
-                      ),
-                    ),
-                    onSelected: (selected) {
-                      if (selected) {
-                        setState(() => _subCategoryIndex = index);
-                      }
-                    },
-                  ),
-                );
-              },
+            tooltip: 'Search Videos & Series',
+            icon: const Icon(Icons.search_rounded, color: Colors.white, size: 24),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const VideoSearchSeriesScreen()),
             ),
           ),
-
-          // Tab Views
-          Expanded(
-            child: TabBarView(
-              controller: _mainTabController,
-              children: [
-                _buildQuickGrid(),
-                _buildStoryList(),
-                _buildFullVideoList(),
-              ],
+          IconButton(
+            tooltip: 'CreatorHub & Leaderboard 🏆',
+            icon: const Icon(Icons.leaderboard_rounded, color: Color(0xFFA855F7), size: 24),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const CreatorHubScreen()),
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  // Quick Videos Grid (TikTok / Reels style grid)
-  Widget _buildQuickGrid() {
-    return GridView.builder(
-      padding: const EdgeInsets.all(12),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        childAspectRatio: 0.72,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-      ),
-      itemCount: _quickVideos.length,
-      itemBuilder: (context, index) {
-        final video = _quickVideos[index];
-        return GestureDetector(
-          onTap: () => _openVideoPlayer(context, video),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              image: DecorationImage(
-                image: NetworkImage(video['thumbnail']),
-                fit: BoxFit.cover,
-              ),
-            ),
-            child: Stack(
-              children: [
-                // Dark Gradient overlay
-                Container(
+          IconButton(
+            tooltip: 'Post Video with Thumbnail',
+            icon: const Icon(Icons.video_call_rounded, color: Color(0xFF00C6FF), size: 26),
+            onPressed: () => _showCreateVideoDialog(context),
+          ),
+          Consumer<AppState>(
+            builder: (context, appState, _) {
+              final user = appState.currentUser;
+              return GestureDetector(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const UserProfileScreen()),
+                ),
+                child: Container(
+                  margin: const EdgeInsets.only(right: 12, left: 4),
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    gradient: LinearGradient(
-                      colors: [Colors.black.withOpacity(0.1), Colors.black.withOpacity(0.8)],
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                    ),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: const Color(0xFF38BDF8), width: 1.5),
+                  ),
+                  child: CircleAvatar(
+                    radius: 14,
+                    backgroundImage: NetworkImage('https://i.pravatar.cc/150?u=${user?.userId ?? "guest"}'),
                   ),
                 ),
-                // Duration Badge
-                Positioned(
-                  top: 8,
-                  left: 8,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withOpacity(0.6),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      video['duration'],
-                      style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ),
-                // Bottom Metadata
-                Positioned(
-                  bottom: 8,
-                  left: 8,
-                  right: 8,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        video['title'],
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 9,
-                            backgroundImage: NetworkImage(video['avatar']),
-                          ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              video['author'],
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(color: Colors.white70, fontSize: 10),
-                            ),
-                          ),
-                          const Icon(Icons.remove_red_eye, color: Colors.white60, size: 10),
-                          const SizedBox(width: 2),
-                          Text(
-                            video['views'],
-                            style: const TextStyle(color: Colors.white60, fontSize: 10),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+              );
+            },
           ),
-        );
-      },
+        ],
+      ),
+      body: Stack(
+        children: [
+          Column(
+            children: [
+              if (_isLoading) const LinearProgressIndicator(minHeight: 2, color: AppTheme.cosmicAccentPurple),
+
+              // Dedicated Video Search Bar (Context-aware search for Videos & Shorts)
+              Container(
+                margin: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                decoration: BoxDecoration(
+                  color: AppTheme.cosmicCardBg,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.white12),
+                ),
+                child: TextField(
+                  controller: _videoSearchController,
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF38BDF8), size: 20),
+                    hintText: 'Search videos, creators & channels...',
+                    hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+                    border: InputBorder.none,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                    suffixIcon: _videoSearchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear, color: Colors.white54, size: 16),
+                            onPressed: () {
+                              _videoSearchController.clear();
+                              setState(() => _videoSearchQuery = '');
+                            },
+                          )
+                        : null,
+                  ),
+                  onChanged: (val) => setState(() => _videoSearchQuery = val.trim().toLowerCase()),
+                ),
+              ),
+
+              // Subcategory Filter Pills (Category Filter Group)
+              Container(
+                height: 48,
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  itemCount: _subCategories.length,
+                  itemBuilder: (context, index) {
+                    final isSelected = _subCategoryIndex == index;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(_subCategories[index]),
+                        selected: isSelected,
+                        selectedColor: AppTheme.cosmicAccentPurple,
+                        backgroundColor: AppTheme.cosmicCardBg,
+                        labelStyle: TextStyle(
+                          color: isSelected ? Colors.white : Colors.white70,
+                          fontSize: 12,
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                          side: BorderSide(
+                            color: isSelected ? const Color(0xFF38BDF8) : AppTheme.cosmicCardBorder,
+                            width: isSelected ? 1.5 : 1,
+                          ),
+                        ),
+                        onSelected: (selected) {
+                          if (selected) {
+                            setState(() => _subCategoryIndex = index);
+                          }
+                        },
+                      ),
+                    );
+                  },
+                ),
+              ),
+
+              // Unified Stream Feed
+              Expanded(
+                child: _buildUnifiedVideoFeed(),
+              ),
+            ],
+          ),
+          const FloatingMiniPlayerOverlay(),
+        ],
+      ),
     );
   }
 
-  // Story Videos (Medium Length)
-  Widget _buildStoryList() {
-    return ListView.builder(
-      padding: const EdgeInsets.all(12),
-      itemCount: _storyVideos.length,
-      itemBuilder: (context, index) {
-        final video = _storyVideos[index];
-        return GestureDetector(
-          onTap: () => _openVideoPlayer(context, video),
-          child: Container(
-            margin: const EdgeInsets.only(bottom: 14),
-            decoration: BoxDecoration(
-              color: AppTheme.cosmicCardBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppTheme.cosmicCardBorder),
-            ),
+  // Unified Video Stream Feed matching YouTube / SkayHigh (Screen 1 & 2 design)
+  Widget _buildUnifiedVideoFeed() {
+    return Consumer<AppState>(
+      builder: (context, appState, _) {
+        final query = _videoSearchQuery.trim().toLowerCase();
+        final selectedCat = _subCategories[_subCategoryIndex];
+
+        // Filter uploaded videos
+        final uploaded = appState.uploadedVideos.where((v) {
+          if (query.isNotEmpty) {
+            final match = v.title.toLowerCase().contains(query) || v.authorName.toLowerCase().contains(query);
+            if (!match) return false;
+          }
+          if (selectedCat != 'All') {
+            final matchCat = v.category.toLowerCase() == selectedCat.toLowerCase() ||
+                v.title.toLowerCase().contains(selectedCat.toLowerCase());
+            if (!matchCat) return false;
+          }
+          return true;
+        }).toList();
+
+        // Filter quick videos / shorts
+        final filteredShorts = _quickVideos.where((video) {
+          if (query.isNotEmpty) {
+            final title = (video['title'] ?? '').toString().toLowerCase();
+            final author = (video['author'] ?? '').toString().toLowerCase();
+            if (!title.contains(query) && !author.contains(query)) return false;
+          }
+          if (selectedCat != 'All') {
+            final cat = (video['category'] ?? '').toString().toLowerCase();
+            final title = (video['title'] ?? '').toString().toLowerCase();
+            if (cat != selectedCat.toLowerCase() && !title.contains(selectedCat.toLowerCase())) {
+              return false;
+            }
+          }
+          return true;
+        }).toList();
+
+        // Filter full videos
+        final filteredFullVideos = _fullVideos.where((video) {
+          if (query.isNotEmpty) {
+            final title = (video['title'] ?? '').toString().toLowerCase();
+            final author = (video['author'] ?? '').toString().toLowerCase();
+            if (!title.contains(query) && !author.contains(query)) return false;
+          }
+          if (selectedCat != 'All') {
+            final cat = (video['category'] ?? '').toString().toLowerCase();
+            final title = (video['title'] ?? '').toString().toLowerCase();
+            if (cat != selectedCat.toLowerCase() && !title.contains(selectedCat.toLowerCase())) {
+              return false;
+            }
+          }
+          return true;
+        }).toList();
+
+        if (uploaded.isEmpty && filteredShorts.isEmpty && filteredFullVideos.isEmpty) {
+          return Center(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Stack(
-                  children: [
-                    ClipRRect(
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-                      child: Image.network(
-                        video['thumbnail'],
-                        height: 180,
-                        width: double.infinity,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                    Positioned(
-                      bottom: 8,
-                      right: 8,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.7),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          video['duration'],
-                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ),
-                    const Positioned.fill(
-                      child: Center(
-                        child: CircleAvatar(
-                          backgroundColor: Colors.black54,
-                          child: Icon(Icons.play_arrow, color: Colors.white, size: 28),
-                        ),
+                const Icon(Icons.videocam_off_outlined, color: Colors.white38, size: 48),
+                const SizedBox(height: 12),
+                Text(
+                  query.isNotEmpty
+                      ? 'No videos found matching "$query"'
+                      : 'No videos found in "$selectedCat"',
+                  style: const TextStyle(color: Colors.white60, fontSize: 14),
+                ),
+              ],
+            ),
+          );
+        }
+
+        return ListView(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          children: [
+            // User Uploaded Videos (if any)
+            if (uploaded.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                child: Row(
+                  children: const [
+                    Icon(Icons.video_library_rounded, color: Color(0xFF00C6FF), size: 16),
+                    SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Your Video Uploads',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: Color(0xFF00C6FF), fontWeight: FontWeight.bold, fontSize: 13),
                       ),
                     ),
                   ],
                 ),
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+              ),
+              ...uploaded.map((vid) => _buildYoutubeStyleVideoCard(
+                    title: vid.title,
+                    author: vid.authorName,
+                    avatar: vid.authorAvatar,
+                    views: '${vid.viewsCount} views',
+                    timeAgo: 'Just now',
+                    duration: vid.duration,
+                    thumbnail: vid.thumbnailUrl,
+                    isVerified: true,
+                    onTap: () {
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => FullVideoPlayerScreen(video: vid)));
+                    },
+                  )),
+              const Divider(color: Colors.white12, height: 20),
+            ],
+
+            // Trending Shorts Horizontal Tray (when in All or Vlogs/Gaming)
+            if (filteredShorts.isNotEmpty && (selectedCat == 'All' || selectedCat == 'Trending' || selectedCat == 'Vlogs' || selectedCat == 'Gaming')) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                child: Row(
+                  children: const [
+                    Icon(Icons.bolt_rounded, color: Color(0xFFEF4444), size: 18),
+                    SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Trending Shorts & Quick Clips',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 220,
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  itemCount: filteredShorts.length,
+                  itemBuilder: (context, index) {
+                    final video = filteredShorts[index];
+                    return GestureDetector(
+                      onTap: () => _openVideoPlayer(context, video),
+                      child: Container(
+                        width: 140,
+                        margin: const EdgeInsets.only(right: 10),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          image: DecorationImage(
+                            image: NetworkImage(video['thumbnail']),
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        child: Stack(
                           children: [
-                            Text(
-                              video['title'],
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                            Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(16),
+                                gradient: LinearGradient(
+                                  colors: [Colors.transparent, Colors.black.withValues(alpha: 0.85)],
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                ),
+                              ),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${video['author']} • ${video['views']}',
-                              style: const TextStyle(color: Colors.white54, fontSize: 11),
+                            Positioned(
+                              top: 8,
+                              left: 8,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.65),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  video['duration'],
+                                  style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              bottom: 8,
+                              left: 8,
+                              right: 8,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    video['title'],
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Row(
+                                    children: [
+                                      CircleAvatar(radius: 7, backgroundImage: NetworkImage(video['avatar'])),
+                                      const SizedBox(width: 4),
+                                      Expanded(
+                                        child: Text(
+                                          video['author'],
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(color: Colors.white70, fontSize: 9.5),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ),
                       ),
-                      const Icon(Icons.more_vert, color: Colors.white54),
-                    ],
-                  ),
+                    );
+                  },
                 ),
-              ],
-            ),
-          ),
+              ),
+              const SizedBox(height: 16),
+              const Divider(color: Colors.white12, height: 1),
+              const SizedBox(height: 12),
+            ],
+
+            // Main Video Cards (YouTube 16:9 Style)
+            ...filteredFullVideos.map((video) {
+              return _buildYoutubeStyleVideoCard(
+                title: video['title']?.toString() ?? '',
+                author: video['author']?.toString() ?? '',
+                avatar: video['avatar']?.toString() ?? 'https://i.pravatar.cc/150',
+                views: video['views']?.toString() ?? '',
+                timeAgo: video['timeAgo']?.toString() ?? 'Recently',
+                duration: video['duration']?.toString() ?? '15:00',
+                thumbnail: video['thumbnail']?.toString() ?? '',
+                isVerified: video['isVerified'] == true,
+                onTap: () => _openVideoPlayer(context, video),
+              );
+            }),
+          ],
         );
       },
     );
   }
 
-  // Full Video List (YouTube style)
-  Widget _buildFullVideoList() {
-    return ListView.builder(
-      padding: const EdgeInsets.all(12),
-      itemCount: _fullVideos.length,
-      itemBuilder: (context, index) {
-        final video = _fullVideos[index];
-        return GestureDetector(
-          onTap: () => _openVideoPlayer(context, video),
-          child: Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: AppTheme.cosmicCardBg,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppTheme.cosmicCardBorder),
-            ),
-            child: Row(
-              children: [
-                Stack(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: Image.network(
-                        video['thumbnail'],
-                        width: 120,
-                        height: 75,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                    Positioned(
-                      bottom: 4,
-                      right: 4,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.8),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          video['duration'],
-                          style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        video['title'],
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        video['author'],
-                        style: const TextStyle(color: Colors.white60, fontSize: 11),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${video['views']} • ${video['timeAgo']}',
-                        style: const TextStyle(color: Colors.white38, fontSize: 10),
-                      ),
-                    ],
+  Widget _buildYoutubeStyleVideoCard({
+    required String title,
+    required String author,
+    required String avatar,
+    required String views,
+    required String timeAgo,
+    required String duration,
+    required String thumbnail,
+    bool isVerified = false,
+    required VoidCallback onTap,
+  }) {
+    final isLive = duration.toUpperCase() == 'LIVE';
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 16:9 Thumbnail Container
+            AspectRatio(
+              aspectRatio: 16 / 9,
+              child: Stack(
+                children: [
+                  Image.network(
+                    thumbnail,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(color: const Color(0xFF1E293B)),
                   ),
-                ),
-              ],
+                  // Automatic TV Watermark Bug (Corner branding badge with avatar & name)
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.white24, width: 0.8),
+                        boxShadow: const [
+                          BoxShadow(color: Colors.black45, blurRadius: 4),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 5,
+                            height: 5,
+                            margin: const EdgeInsets.only(right: 4.5),
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFEF4444),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Image.network(
+                              avatar,
+                              width: 15,
+                              height: 15,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const Icon(Icons.tv_rounded, color: Colors.white, size: 12),
+                            ),
+                          ),
+                          const SizedBox(width: 4.5),
+                          Text(
+                            author,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.2,
+                              shadows: [Shadow(color: Colors.black, blurRadius: 2)],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    bottom: 8,
+                    right: 8,
+                    child: Container(
+                      padding: EdgeInsets.symmetric(horizontal: isLive ? 8 : 6, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: isLive ? const Color(0xFFEF4444) : Colors.black87,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        duration,
+                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        );
-      },
+            const SizedBox(height: 10),
+
+            // Video Details Row below thumbnail
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CircleAvatar(
+                    radius: 18,
+                    backgroundImage: NetworkImage(avatar),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            height: 1.3,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            Text(
+                              author,
+                              style: const TextStyle(color: Colors.white70, fontSize: 12),
+                            ),
+                            if (isVerified)
+                              const Icon(Icons.verified, color: Color(0xFF00C6FF), size: 13),
+
+                            // YouTube-style Subscribe Button & Dynamic Bell Icon (Req 1)
+                            if (!_followedChannels.contains(author))
+                              GestureDetector(
+                                onTap: () => _toggleFollowChannel(author),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFEF4444),
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: const Text('Subscribe', style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.bold)),
+                                ),
+                              )
+                            else ...[
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                                decoration: BoxDecoration(
+                                  color: Colors.white12,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Text('Subscribed', style: TextStyle(color: Colors.white70, fontSize: 10.5, fontWeight: FontWeight.bold)),
+                              ),
+                              // YouTube-Style Notification Bell Icon (🔔)
+                              GestureDetector(
+                                onTap: () => _showBellNotificationSheet(author),
+                                child: Container(
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white10,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Colors.white24, width: 0.8),
+                                  ),
+                                  child: Icon(
+                                    _channelBellSettings[author] == 'NONE'
+                                        ? Icons.notifications_off_outlined
+                                        : Icons.notifications_active,
+                                    color: _channelBellSettings[author] == 'NONE' ? Colors.white54 : Colors.amber,
+                                    size: 14,
+                                  ),
+                                ),
+                              ),
+                            ],
+
+                            const Text('•', style: TextStyle(color: Colors.white38, fontSize: 12)),
+                            Text(
+                              views,
+                              style: const TextStyle(color: Colors.white54, fontSize: 12),
+                            ),
+                            const Text('•', style: TextStyle(color: Colors.white38, fontSize: 12)),
+                            Text(
+                              timeAgo,
+                              style: const TextStyle(color: Colors.white38, fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.more_vert, color: Colors.white60, size: 20),
+                    onPressed: () {},
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
   void _showCreateVideoDialog(BuildContext context) {
-    final titleController = TextEditingController();
-    final descController = TextEditingController();
-    String selectedType = 'Quick';
-    String selectedCategory = 'For You';
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppTheme.cosmicCardBg,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 20,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
-          ),
-          child: StatefulBuilder(
-            builder: (context, setModalState) {
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)))),
-                  const SizedBox(height: 16),
-                  const Text('Create & Upload Video', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 16),
-
-                  // Video Type Selector
-                  const Text('Choose Video Type:', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: ['Quick', 'Story', 'Full'].map((t) {
-                      final isSelected = selectedType == t;
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(t),
-                          selected: isSelected,
-                          selectedColor: AppTheme.cosmicAccentPurple,
-                          backgroundColor: Colors.white10,
-                          labelStyle: TextStyle(color: isSelected ? Colors.white : Colors.white60),
-                          onSelected: (_) => setModalState(() => selectedType = t),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 12),
-
-                  // Title Field
-                  TextField(
-                    controller: titleController,
-                    style: const TextStyle(color: Colors.white),
-                    decoration: InputDecoration(
-                      hintText: 'Video Title...',
-                      hintStyle: const TextStyle(color: Colors.white38),
-                      filled: true,
-                      fillColor: Colors.white.withOpacity(0.05),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Description Field
-                  TextField(
-                    controller: descController,
-                    maxLines: 2,
-                    style: const TextStyle(color: Colors.white),
-                    decoration: InputDecoration(
-                      hintText: 'Description (optional)...',
-                      hintStyle: const TextStyle(color: Colors.white38),
-                      filled: true,
-                      fillColor: Colors.white.withOpacity(0.05),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Submit Button
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: () async {
-                        if (titleController.text.trim().isEmpty) return;
-                        Navigator.pop(ctx);
-                        final success = await _apiClient.createVideo(
-                          title: titleController.text.trim(),
-                          description: descController.text.trim(),
-                          videoType: selectedType,
-                          category: selectedCategory,
-                        );
-                        if (success) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Video published dynamically to API!')),
-                          );
-                          _loadDynamicVideos();
-                        }
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.cosmicAccentPurple,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      child: const Text('Publish Video', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-        );
-      },
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const CreateUnifiedPostScreen(initialTabIndex: 1)),
     );
   }
 
@@ -624,6 +940,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> with SingleTickerProv
     );
   }
 }
+
 
 // Video Player & Details Screen
 class VideoPlayerScreen extends StatelessWidget {
@@ -665,6 +982,70 @@ class VideoPlayerScreen extends StatelessWidget {
                     child: IconButton(
                       icon: const Icon(Icons.arrow_back, color: Colors.white),
                       onPressed: () => Navigator.pop(context),
+                    ),
+                  ),
+                  Positioned(
+                    top: 10,
+                    right: 10,
+                    child: InkWell(
+                      onTap: () {
+                        final vModel = FullVideoModel(
+                          id: video['id']?.toString() ?? 'vid-${video['title'].hashCode.abs()}',
+                          authorId: video['authorId']?.toString() ?? 'creator-1',
+                          authorName: video['author']?.toString() ?? 'Creator',
+                          authorAvatar: video['avatar']?.toString() ?? 'https://i.pravatar.cc/150?img=3',
+                          channelName: video['author']?.toString(),
+                          title: video['title']?.toString() ?? 'Video Stream',
+                          category: 'Entertainment',
+                          videoUrl: video['videoUrl']?.toString() ?? 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+                          thumbnailUrl: video['thumbnail'] ?? '',
+                          duration: video['duration'] ?? '10:00',
+                          viewsCount: 1500,
+                          likesCount: 320,
+                          commentsCount: 42,
+                          sharesCount: 18,
+                          createdAt: DateTime.now(),
+                        );
+                        FloatingVideoManager.instance.playVideo(vModel, isMinimized: true);
+                        Navigator.pop(context);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            backgroundColor: Color(0xFF2563EB),
+                            duration: Duration(seconds: 2),
+                            content: Text('Floating Video Player Activated'),
+                          ),
+                        );
+                      },
+                      borderRadius: BorderRadius.circular(20),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.75),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: const Color(0xFF38BDF8).withValues(alpha: 0.6), width: 1.2),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFF38BDF8).withValues(alpha: 0.25),
+                              blurRadius: 8,
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: const [
+                            Icon(Icons.picture_in_picture_alt_rounded, color: Color(0xFF38BDF8), size: 16),
+                            SizedBox(width: 5),
+                            Text(
+                              'Pop-up',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                   const Positioned(
@@ -729,7 +1110,7 @@ class VideoPlayerScreen extends StatelessWidget {
                                 style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
                               ),
                               const Text(
-                                '125K Followers',
+                                '125K Subscribers',
                                 style: TextStyle(color: Colors.white38, fontSize: 11),
                               ),
                             ],
@@ -738,20 +1119,68 @@ class VideoPlayerScreen extends StatelessWidget {
                         ElevatedButton(
                           onPressed: () {},
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.cosmicAccentPurple,
+                            backgroundColor: const Color(0xFFDC2626),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
                           ),
-                          child: const Text('Follow', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                          child: const Text('Subscribe', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                         ),
                       ],
                     ),
                     const SizedBox(height: 16),
 
-                    // Action Buttons (Like, Share, Save)
+                    // Action Buttons (Like, Pop-up, Share, Download, Save)
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceAround,
                       children: [
-                        _buildActionButton(Icons.thumb_up_alt_outlined, '8.7K'),
+                        _buildActionButton(
+                          Icons.picture_in_picture_alt_rounded,
+                          'Pop-up',
+                          isHighlighted: true,
+                          onTap: () {
+                            final vModel = FullVideoModel(
+                              id: video['id']?.toString() ?? 'vid-${video['title'].hashCode.abs()}',
+                              authorId: video['authorId']?.toString() ?? 'creator-1',
+                              authorName: video['author']?.toString() ?? 'Creator',
+                              authorAvatar: video['avatar']?.toString() ?? 'https://i.pravatar.cc/150?img=3',
+                              channelName: video['author']?.toString(),
+                              title: video['title']?.toString() ?? 'Video Stream',
+                              category: 'Entertainment',
+                              videoUrl: video['videoUrl']?.toString() ?? 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+                              thumbnailUrl: video['thumbnail'] ?? '',
+                              duration: video['duration'] ?? '10:00',
+                              viewsCount: 1500,
+                              likesCount: 320,
+                              commentsCount: 42,
+                              sharesCount: 18,
+                              createdAt: DateTime.now(),
+                            );
+                            FloatingVideoManager.instance.playVideo(vModel, isMinimized: true);
+                            Navigator.pop(context);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                backgroundColor: Color(0xFF2563EB),
+                                duration: Duration(seconds: 2),
+                                content: Text('Floating Video Player Activated'),
+                              ),
+                            );
+                          },
+                        ),
+                        _buildActionButton(
+                          Icons.thumb_up_alt_outlined,
+                          'Like',
+                          onTap: () async {
+                            final videoId = video['id']?.toString();
+                            if (videoId != null) {
+                              final appState = Provider.of<AppState>(context, listen: false);
+                              final ok = await appState.likeVideo(videoId);
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(ok ? 'Liked video!' : 'Like registered locally.')),
+                                );
+                              }
+                            }
+                          },
+                        ),
                         _buildActionButton(Icons.share_outlined, 'Share'),
                         _buildActionButton(Icons.download_outlined, 'Download'),
                         _buildActionButton(Icons.bookmark_outline, 'Save'),
@@ -776,14 +1205,46 @@ class VideoPlayerScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildActionButton(IconData icon, String label) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, color: Colors.white70, size: 20),
-        const SizedBox(height: 4),
-        Text(label, style: const TextStyle(color: Colors.white60, fontSize: 10)),
-      ],
+  Widget _buildActionButton(IconData icon, String label, {VoidCallback? onTap, bool isHighlighted = false}) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: isHighlighted ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6) : null,
+        decoration: isHighlighted
+            ? BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF2563EB), Color(0xFF7C3AED)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF2563EB).withValues(alpha: 0.35),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              )
+            : null,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: isHighlighted ? Colors.white : Colors.white70, size: 20),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: TextStyle(
+                color: isHighlighted ? Colors.white : Colors.white60,
+                fontSize: 10,
+                fontWeight: isHighlighted ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
+
+

@@ -1,0 +1,330 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+
+class StoryViewerScreen extends StatefulWidget {
+  final String authorName;
+  final String authorAvatar;
+  final List<String> storyImages;
+  final String? musicTitle;
+  final String? musicArtist;
+
+  const StoryViewerScreen({
+    super.key,
+    this.authorName = 'Ahmad Hossain',
+    this.authorAvatar = 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80',
+    this.storyImages = const [
+      'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1519046904884-53103b34b206?auto=format&fit=crop&w=800&q=80',
+      'https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?auto=format&fit=crop&w=800&q=80',
+    ],
+    this.musicTitle,
+    this.musicArtist,
+  });
+
+  @override
+  State<StoryViewerScreen> createState() => _StoryViewerScreenState();
+}
+
+class _StoryViewerScreenState extends State<StoryViewerScreen> with SingleTickerProviderStateMixin {
+  int _currentIndex = 0;
+  double _percent = 0.0;
+  Timer? _timer;
+  bool _isPaused = false;
+  final TextEditingController _replyController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _startStoryTimer();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _replyController.dispose();
+    super.dispose();
+  }
+
+  void _startStoryTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(milliseconds: 50), (timer) {
+      if (!_isPaused && mounted) {
+        setState(() {
+          _percent += 0.01;
+          if (_percent >= 1.0) {
+            _percent = 0.0;
+            if (_currentIndex < widget.storyImages.length - 1) {
+              _currentIndex++;
+            } else {
+              _timer?.cancel();
+              Navigator.pop(context);
+            }
+          }
+        });
+      }
+    });
+  }
+
+  void _previousStory() {
+    setState(() {
+      _percent = 0.0;
+      if (_currentIndex > 0) {
+        _currentIndex--;
+      }
+    });
+  }
+
+  void _nextStory() {
+    setState(() {
+      _percent = 0.0;
+      if (_currentIndex < widget.storyImages.length - 1) {
+        _currentIndex++;
+      } else {
+        _timer?.cancel();
+        Navigator.pop(context);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final currentImage = widget.storyImages[_currentIndex];
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: GestureDetector(
+        onTapDown: (_) => setState(() => _isPaused = true),
+        onTapUp: (_) => setState(() => _isPaused = false),
+        onTapCancel: () => setState(() => _isPaused = false),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Background Story Image
+            Image.network(
+              currentImage,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Container(color: Colors.black),
+            ),
+
+            // Subtle Gradient Shadow at Top and Bottom
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.black.withValues(alpha: 0.6),
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.7),
+                    ],
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0.0, 0.4, 0.85],
+                  ),
+                ),
+              ),
+            ),
+
+            // Left & Right Tap Navigators
+            Positioned(
+              left: 0,
+              top: 100,
+              bottom: 100,
+              width: MediaQuery.of(context).size.width * 0.35,
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: _previousStory,
+              ),
+            ),
+            Positioned(
+              right: 0,
+              top: 100,
+              bottom: 100,
+              width: MediaQuery.of(context).size.width * 0.35,
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: _nextStory,
+              ),
+            ),
+
+            // Top Segmented Progress Bar & Creator Bar
+            SafeArea(
+              child: Column(
+                children: [
+                  // Segmented Indicators
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    child: Row(
+                      children: List.generate(widget.storyImages.length, (index) {
+                        double val = 0.0;
+                        if (index < _currentIndex) {
+                          val = 1.0;
+                        } else if (index == _currentIndex) {
+                          val = _percent;
+                        }
+                        return Expanded(
+                          child: Container(
+                            height: 3,
+                            margin: const EdgeInsets.symmetric(horizontal: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.white24,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                            child: FractionallySizedBox(
+                              alignment: Alignment.centerLeft,
+                              widthFactor: val.clamp(0.0, 1.0),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  ),
+
+                  // Creator Header Bar (Screen #7)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 18,
+                          backgroundImage: NetworkImage(widget.authorAvatar),
+                        ),
+                        const SizedBox(width: 10),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.authorName,
+                              style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                            ),
+                            const Text('2h ago', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                          ],
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          icon: const Icon(Icons.close, color: Colors.white, size: 24),
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Optional Attached Song Banner (Facebook / Instagram Style)
+                  if (widget.musicTitle != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.6),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: Colors.white24, width: 0.8),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.music_note_rounded, color: Color(0xFF6366F1), size: 16),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                '${widget.musicTitle!} • ${widget.musicArtist ?? "Music"}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF10B981).withValues(alpha: 0.25),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Text('Playing 🎵', style: TextStyle(color: Color(0xFF10B981), fontSize: 9, fontWeight: FontWeight.bold)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+
+            // Bottom Reply Bar matching Screen #7
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 24,
+              child: SafeArea(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _replyController,
+                        style: const TextStyle(color: Colors.white, fontSize: 13),
+                        decoration: InputDecoration(
+                          hintText: 'Send message...',
+                          hintStyle: const TextStyle(color: Colors.white54, fontSize: 13),
+                          filled: true,
+                          fillColor: Colors.black54,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: Colors.white24)),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        ),
+                        onSubmitted: (val) {
+                          if (val.trim().isNotEmpty) {
+                            _replyController.clear();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Reply sent!')),
+                            );
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      decoration: const BoxDecoration(
+                        color: Colors.black54,
+                        shape: BoxShape.circle,
+                      ),
+                      child: IconButton(
+                        icon: const Icon(Icons.favorite, color: Colors.redAccent, size: 24),
+                        onPressed: () {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Liked story! ❤️')),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Container(
+                      decoration: const BoxDecoration(
+                        color: Colors.black54,
+                        shape: BoxShape.circle,
+                      ),
+                      child: IconButton(
+                        icon: const Icon(Icons.send_rounded, color: Colors.white, size: 22),
+                        onPressed: () {
+                          if (_replyController.text.trim().isNotEmpty) {
+                            _replyController.clear();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Reply sent!')),
+                            );
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

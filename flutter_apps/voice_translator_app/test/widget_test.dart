@@ -24,7 +24,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('AI Voice Translator'), findsOneWidget);
+    expect(find.text('SkayHigh'), findsOneWidget);
+    expect(find.text('Connect • Share • Grow Globally'), findsOneWidget);
     expect(find.text('Login'), findsWidgets);
   });
 }

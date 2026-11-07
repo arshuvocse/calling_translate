@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/orbital_wheel_widget.dart';
+import 'mesh/mesh_nearby_radar_screen.dart';
+import 'active_rooms_screen.dart';
 
 class GalaxyHomeScreen extends StatelessWidget {
   final Function(String route, {dynamic args})? onNavigate;
@@ -71,9 +73,17 @@ class GalaxyHomeScreen extends StatelessWidget {
                   if (nodeName == 'Signal') {
                     onNavigate?.call('signal');
                   } else if (nodeName == 'Rooms') {
-                    onNavigate?.call('voice_room');
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const ActiveRoomsScreen()),
+                    );
                   } else if (nodeName == 'Spaces') {
                     onNavigate?.call('space');
+                  } else if (nodeName == 'Nearby') {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const MeshNearbyRadarScreen()),
+                    );
                   } else {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(content: Text('Opening $nodeName...')),

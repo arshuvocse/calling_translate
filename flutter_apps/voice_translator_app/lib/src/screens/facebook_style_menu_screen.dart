@@ -23,6 +23,7 @@ import 'settings/account_security_screen.dart';
 import 'settings/followers_following_screen.dart';
 import 'settings/help_support_screen.dart';
 import 'settings/privacy_settings_screen.dart';
+import 'settings/security_audit_dashboard_screen.dart';
 import 'shorts_feed_screen.dart';
 import 'signal_chat_list_screen.dart';
 import 'user_profile_screen.dart';
@@ -237,6 +238,13 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
         'fullTitle': 'Nexora Planetary Communities',
         'iconWidget': _buildNexoraIcon(),
         'onTap': () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NexoraUniverseScreen())),
+      },
+      {
+        'id': 'security_armor',
+        'title': 'Security Armor',
+        'fullTitle': 'Military-Grade Security & Anti-Hack Armor',
+        'iconWidget': _buildSecurityArmorIcon(),
+        'onTap': () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SecurityAuditDashboardScreen())),
       },
       {
         'id': 'dark_mode',
@@ -483,6 +491,9 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
                   }),
                   _buildSubMenuItem(Icons.shield_outlined, 'Account Security & 2FA', () {
                     Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountSecurityScreen()));
+                  }),
+                  _buildSubMenuItem(Icons.security_rounded, 'Security & Anti-Hack Armor', () {
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const SecurityAuditDashboardScreen()));
                   }),
                   _buildSubMenuItem(Icons.fingerprint_rounded, 'Chat Lock & Biometrics', () => _showChatLockVaultSheet(context)),
                   _buildSubMenuItem(Icons.timer_outlined, 'Your Time on SkayHigh', () => _showScreenTimeSheet(context)),
@@ -1349,6 +1360,21 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
       ),
       child: const Center(
         child: Icon(Icons.dark_mode_rounded, color: Colors.amberAccent, size: 16),
+      ),
+    );
+  }
+
+  // 26. Security Armor 🛡️
+  Widget _buildSecurityArmorIcon() {
+    return Container(
+      width: 26,
+      height: 26,
+      decoration: BoxDecoration(
+        color: const Color(0xFFECFDF5),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: const Center(
+        child: Icon(Icons.shield_rounded, color: Color(0xFF059669), size: 18),
       ),
     );
   }

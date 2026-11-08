@@ -40,6 +40,18 @@ builder.Services.AddSwaggerGen(options =>
 
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddScoped<LiveTranslationProcessor>();
+builder.Services.AddSingleton<FinancialSecurityManager>();
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowAll", policy =>
+    {
+        policy.SetIsOriginAllowed(_ => true)
+              .AllowAnyHeader()
+              .AllowAnyMethod()
+              .AllowCredentials();
+    });
+});
 
 var jwtKey = builder.Configuration["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key is missing.");
 builder.Services
@@ -74,15 +86,30 @@ var app = builder.Build();
 
 if (builder.Configuration.GetValue("Database:InitializeOnStartup", true))
 {
-    using var scope = app.Services.CreateScope();
-    var initializer = scope.ServiceProvider.GetRequiredService<DatabaseInitializer>();
-    await initializer.InitializeAsync();
+    try
+    {
+        using var scope = app.Services.CreateScope();
+        var initializer = scope.ServiceProvider.GetRequiredService<DatabaseInitializer>();
+        await initializer.InitializeAsync();
+    }
+    catch (Exception ex)
+    {
+        var logger = app.Services.GetRequiredService<ILogger<Program>>();
+        logger.LogError(ex, "Database initialization failed. App will continue without DB initialization.");
+    }
 }
 
+app.UseCors("AllowAll");
+app.UseMiddleware<VoiceTranslator.Api.Middleware.SecurityHeadersMiddleware>();
+app.UseMiddleware<VoiceTranslator.Api.Middleware.RateLimitingAndAntiTamperMiddleware>();
+app.UseMiddleware<VoiceTranslator.Api.Middleware.CorrelationIdMiddleware>();
 app.UseSwagger();
 app.UseSwaggerUI();
 
-app.UseHttpsRedirection();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
 
 app.UseAuthentication();
 app.UseAuthorization();

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../kyc/kyc_intro_landing_screen.dart';
+import 'security_audit_dashboard_screen.dart';
 
 class AccountSecurityScreen extends StatefulWidget {
   const AccountSecurityScreen({super.key});
@@ -232,6 +233,58 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          // HIGH-GRADE ANTI-HACK ARMOR BANNER
+          InkWell(
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SecurityAuditDashboardScreen())),
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              margin: const EdgeInsets.only(bottom: 16),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF0F172A), Color(0xFF1E3A8A)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFF10B981), width: 1.2),
+                boxShadow: const [
+                  BoxShadow(color: Color(0x1F000000), blurRadius: 10, offset: Offset(0, 3)),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF10B981).withValues(alpha: 0.18),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.shield_rounded, color: Color(0xFF34D399), size: 28),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: const [
+                        Text(
+                          'Anti-Hack Defense Armor',
+                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                        ),
+                        SizedBox(height: 3),
+                        Text(
+                          'AES-256-GCM Vault • Anti-Reentrancy Guard • Hardware Biometrics',
+                          style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11.5),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.arrow_forward_ios_rounded, color: Color(0xFF34D399), size: 16),
+                ],
+              ),
+            ),
+          ),
+
           const Text(
             'Login & Security',
             style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),

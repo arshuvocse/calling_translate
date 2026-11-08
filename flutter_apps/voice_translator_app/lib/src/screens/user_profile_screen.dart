@@ -19,6 +19,7 @@ import 'profile/detailed_about_screen.dart';
 import 'profile/edit_profile_screen.dart';
 import 'profile/social_links_screen.dart';
 import 'settings/followers_following_screen.dart';
+import 'call_screen.dart';
 
 class UserProfileScreen extends StatefulWidget {
   final String? userId;
@@ -658,6 +659,26 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                       ),
                     ),
                     const SizedBox(width: 8),
+
+                    if (!isMe) ...[
+                      // Voice / Video Call Quick Button
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF1F5F9),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: IconButton(
+                          padding: EdgeInsets.zero,
+                          tooltip: 'Call User',
+                          icon: const Icon(Icons.phone_in_talk_rounded, size: 19, color: Color(0xFF10B981)),
+                          onPressed: () => _showCallPicker(context, details),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
 
                     // Connect / Add Friend Icon Button
                     Container(
@@ -3197,6 +3218,94 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
   }
 
+  void _showCallPicker(BuildContext context, UserProfileDetails details) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
+                const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.phone_forwarded_rounded, color: Color(0xFF10B981)),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Call ${details.name.isNotEmpty ? details.name : "User"}',
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(color: Color(0xFFDCFCE7), shape: BoxShape.circle),
+                    child: const Icon(Icons.phone_rounded, color: Color(0xFF10B981), size: 22),
+                  ),
+                  title: const Text('Voice Call (Speech-to-Speech)', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text('Full-screen live voice translation with visualizer', style: TextStyle(fontSize: 12, color: Colors.black54)),
+                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Colors.black38),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    final remoteUser = AppUser(
+                      id: widget.userId ?? 'user-${details.name.hashCode.abs()}',
+                      displayName: details.name.isNotEmpty ? details.name : 'Creator',
+                      email: '${details.name.replaceAll(' ', '').toLowerCase()}@skayhigh.net',
+                      preferredSourceLanguage: 'bn-BD',
+                      preferredTargetLanguage: 'en-US',
+                    );
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        fullscreenDialog: true,
+                        builder: (_) => CallScreen.outgoing(remoteUser: remoteUser, isVideo: false),
+                      ),
+                    );
+                  },
+                ),
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(color: Color(0xFFDBEAFE), shape: BoxShape.circle),
+                    child: const Icon(Icons.videocam_rounded, color: Color(0xFF2563EB), size: 22),
+                  ),
+                  title: const Text('Video Call (Full-Screen HD)', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text('Live camera video call with real-time subtitles', style: TextStyle(fontSize: 12, color: Colors.black54)),
+                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Colors.black38),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    final remoteUser = AppUser(
+                      id: widget.userId ?? 'user-${details.name.hashCode.abs()}',
+                      displayName: details.name.isNotEmpty ? details.name : 'Creator',
+                      email: '${details.name.replaceAll(' ', '').toLowerCase()}@skayhigh.net',
+                      preferredSourceLanguage: 'bn-BD',
+                      preferredTargetLanguage: 'en-US',
+                    );
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        fullscreenDialog: true,
+                        builder: (_) => CallScreen.outgoing(remoteUser: remoteUser, isVideo: true),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _showProfileActionsSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
@@ -3210,6 +3319,27 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               const SizedBox(height: 10),
               Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
               const SizedBox(height: 10),
+              if (_profileDetails != null) ...[
+                ListTile(
+                  leading: const Icon(Icons.phone_rounded, color: Color(0xFF10B981)),
+                  title: const Text('Voice Call', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: const Text('Live speech translator voice call', style: TextStyle(fontSize: 12, color: Colors.black54)),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _showCallPicker(context, _profileDetails!);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.videocam_rounded, color: Color(0xFF2563EB)),
+                  title: const Text('Video Call', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: const Text('Live HD video call with subtitles', style: TextStyle(fontSize: 12, color: Colors.black54)),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _showCallPicker(context, _profileDetails!);
+                  },
+                ),
+                const Divider(),
+              ],
               ListTile(
                 leading: const Icon(Icons.block_outlined, color: Colors.redAccent),
                 title: const Text('Block User', style: TextStyle(color: Colors.redAccent)),

@@ -24,11 +24,11 @@ class _VideoSearchSeriesScreenState extends State<VideoSearchSeriesScreen> {
 
   DramaSeriesModel? _dramaSeries;
   final List<String> _recentSearches = [
-    'দুনিয়া টাকার গোলাম',
-    'দুনিয়া টাকার গোলাম পর্ব ৬',
-    'দুনিয়া টাকার গোলাম নাটক',
-    'ব্যাচেলর পয়েন্ট',
-    'Bangla New Natok 2026',
+    'Money Rules the World',
+    'Money Rules the World Episode 6',
+    'Money Rules the World Drama',
+    'Bachelor Point Season 4',
+    'Action Thriller Series 2026',
   ];
 
   @override
@@ -39,8 +39,8 @@ class _VideoSearchSeriesScreenState extends State<VideoSearchSeriesScreen> {
       _performSearch(widget.initialQuery!);
     } else {
       // Default to search drama series matching user mockup
-      _searchController.text = 'দুনিয়া টাকার গোলাম';
-      _performSearch('দুনিয়া টাকার গোলাম');
+      _searchController.text = 'Money Rules the World';
+      _performSearch('Money Rules the World');
     }
   }
 
@@ -73,7 +73,7 @@ class _VideoSearchSeriesScreenState extends State<VideoSearchSeriesScreen> {
 
         setState(() {
           _dramaSeries = DramaSeriesModel(
-            seriesName: 'দুনিয়া টাকার গোলাম',
+            seriesName: 'Money Rules the World',
             bannerUrl: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=1200&q=80',
             creatorName: 'Drama Hub',
             creatorAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
@@ -92,16 +92,16 @@ class _VideoSearchSeriesScreenState extends State<VideoSearchSeriesScreen> {
     const creatorAvatar = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80';
 
     final episodesData = [
-      {'ep': 'পর্ব ১', 'dur': '16:42', 'views': '1.2M', 'time': '3 days ago', 'thumb': 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80'},
-      {'ep': 'পর্ব ২', 'dur': '17:56', 'views': '980K', 'time': '3 days ago', 'thumb': 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80'},
-      {'ep': 'পর্ব ৩', 'dur': '15:32', 'views': '856K', 'time': '4 days ago', 'thumb': 'https://images.unsplash.com/photo-1475721027785-f74eccf877e2?auto=format&fit=crop&w=800&q=80'},
-      {'ep': 'পর্ব ৪', 'dur': '15:20', 'views': '742K', 'time': '4 days ago', 'thumb': 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=800&q=80'},
-      {'ep': 'পর্ব ৫', 'dur': '18:10', 'views': '680K', 'time': '5 days ago', 'thumb': 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80'},
-      {'ep': 'পর্ব ৬', 'dur': '17:40', 'views': '610K', 'time': '6 days ago', 'thumb': 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=80'},
-      {'ep': 'পর্ব ৭', 'dur': '16:15', 'views': '590K', 'time': '1 week ago', 'thumb': 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80'},
-      {'ep': 'পর্ব ৮', 'dur': '18:05', 'views': '540K', 'time': '1 week ago', 'thumb': 'https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&w=800&q=80'},
-      {'ep': 'পর্ব ৯', 'dur': '19:20', 'views': '510K', 'time': '2 weeks ago', 'thumb': 'https://images.unsplash.com/photo-1524712245354-2c4e5e7121c0?auto=format&fit=crop&w=800&q=80'},
-      {'ep': 'পর্ব ১০', 'dur': '22:45', 'views': '890K', 'time': '2 weeks ago', 'thumb': 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80'},
+      {'ep': 'Episode 1', 'dur': '16:42', 'views': '1.2M', 'time': '3 days ago', 'thumb': 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80'},
+      {'ep': 'Episode 2', 'dur': '17:56', 'views': '980K', 'time': '3 days ago', 'thumb': 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80'},
+      {'ep': 'Episode 3', 'dur': '15:32', 'views': '856K', 'time': '4 days ago', 'thumb': 'https://images.unsplash.com/photo-1475721027785-f74eccf877e2?auto=format&fit=crop&w=800&q=80'},
+      {'ep': 'Episode 4', 'dur': '15:20', 'views': '742K', 'time': '4 days ago', 'thumb': 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=800&q=80'},
+      {'ep': 'Episode 5', 'dur': '18:10', 'views': '680K', 'time': '5 days ago', 'thumb': 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80'},
+      {'ep': 'Episode 6', 'dur': '17:40', 'views': '610K', 'time': '6 days ago', 'thumb': 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=80'},
+      {'ep': 'Episode 7', 'dur': '16:15', 'views': '590K', 'time': '1 week ago', 'thumb': 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80'},
+      {'ep': 'Episode 8', 'dur': '18:05', 'views': '540K', 'time': '1 week ago', 'thumb': 'https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&w=800&q=80'},
+      {'ep': 'Episode 9', 'dur': '19:20', 'views': '510K', 'time': '2 weeks ago', 'thumb': 'https://images.unsplash.com/photo-1524712245354-2c4e5e7121c0?auto=format&fit=crop&w=800&q=80'},
+      {'ep': 'Episode 10', 'dur': '22:45', 'views': '890K', 'time': '2 weeks ago', 'thumb': 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80'},
     ];
 
     return List.generate(episodesData.length, (i) {
@@ -112,8 +112,8 @@ class _VideoSearchSeriesScreenState extends State<VideoSearchSeriesScreen> {
         authorName: creatorName,
         authorAvatar: creatorAvatar,
         channelName: creatorName,
-        title: 'দুনিয়া টাকার গোলাম | ${item['ep']}',
-        description: 'দুনিয়া টাকার গোলাম নাটকের ${item['ep']}। সম্পূর্ণ নাটকটি পরিবারের সবাইকে নিয়ে উপভোগ করুন।',
+        title: 'Money Rules the World | ${item['ep']}',
+        description: 'Official ${item['ep']} of Money Rules the World drama series. Stream in 4K Ultra HD on SkayHigh.',
         category: 'Drama',
         videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
         thumbnailUrl: item['thumb']!,
@@ -123,7 +123,7 @@ class _VideoSearchSeriesScreenState extends State<VideoSearchSeriesScreen> {
         commentsCount: 1200,
         sharesCount: 850,
         createdAt: DateTime.now().subtract(Duration(days: i + 1)),
-        seriesName: 'দুনিয়া টাকার গোলাম',
+        seriesName: 'Money Rules the World',
         episodeNumber: i + 1,
         episodeLabel: item['ep'],
       );
@@ -141,8 +141,8 @@ class _VideoSearchSeriesScreenState extends State<VideoSearchSeriesScreen> {
         authorName: creatorName,
         authorAvatar: creatorAvatar,
         channelName: creatorName,
-        title: 'দুনিয়া টাকার গোলাম | Behind the Scenes',
-        description: 'নাটকের শুটিংয়ের পর্দার পেছনের মজার মজার দৃশ্য।',
+        title: 'Money Rules the World | Behind the Scenes',
+        description: 'Exclusive backstage access and bloopers from the cast.',
         category: 'Drama',
         videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4',
         thumbnailUrl: 'https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&w=800&q=80',
@@ -159,8 +159,8 @@ class _VideoSearchSeriesScreenState extends State<VideoSearchSeriesScreen> {
         authorName: creatorName,
         authorAvatar: creatorAvatar,
         channelName: creatorName,
-        title: 'দুনিয়া টাকার গোলাম | Official Trailer',
-        description: 'দুনিয়া টাকার গোলাম নাটকের মেগা ট্রেলার।',
+        title: 'Money Rules the World | Official Trailer',
+        description: 'Official blockbuster trailer of Money Rules the World.',
         category: 'Drama',
         videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4',
         thumbnailUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80',
@@ -235,7 +235,7 @@ class _VideoSearchSeriesScreenState extends State<VideoSearchSeriesScreen> {
                   autofocus: false,
                   style: const TextStyle(color: Colors.white, fontSize: 14),
                   decoration: const InputDecoration(
-                    hintText: 'নাটক বা পর্বের নাম লিখুন...',
+                    hintText: 'Search series or episode title...',
                     hintStyle: TextStyle(color: Colors.white38, fontSize: 13),
                     border: InputBorder.none,
                     isDense: true,
@@ -261,9 +261,9 @@ class _VideoSearchSeriesScreenState extends State<VideoSearchSeriesScreen> {
             tooltip: 'Voice Search',
             onPressed: () {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('ভয়েস সার্চ সক্রিয়: "দুনিয়া টাকার গোলাম"')),
+                const SnackBar(content: Text('Voice search active: "Money Rules the World"')),
               );
-              _performSearch('দুনিয়া টাকার গোলাম');
+              _performSearch('Money Rules the World');
             },
           ),
         ],
@@ -311,7 +311,7 @@ class _VideoSearchSeriesScreenState extends State<VideoSearchSeriesScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'সকল পর্ব (${_dramaSeries!.episodes.length} Episodes)',
+                        'All Episodes (${_dramaSeries!.episodes.length} Episodes)',
                         style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
                       ),
                       TextButton.icon(
@@ -599,7 +599,7 @@ class _VideoSearchSeriesScreenState extends State<VideoSearchSeriesScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('জনপ্রিয় অনুসন্ধানসমূহ (Trending Video Searches)', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
+        const Text('Trending Video Searches', style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold)),
         const SizedBox(height: 12),
         ..._recentSearches.map((s) {
           return ListTile(

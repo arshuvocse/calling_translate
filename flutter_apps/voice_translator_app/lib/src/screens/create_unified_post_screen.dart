@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -32,10 +33,100 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
   final TextEditingController _pollOption2 = TextEditingController();
   final TextEditingController _locationController = TextEditingController();
   String _selectedPrivacy = 'Public';
-  final String _selectedFilter = 'Original';
+  String _selectedFilterGroup = 'All';
+  String _selectedFilter = 'Original';
   String? _postAttachedImageUrl;
+  String? _postAttachedVideoUrl;
   bool _showPollFields = false;
   bool _showLocationField = false;
+
+  static const Map<String, List<String>> _filterGroups = {
+    'All': [
+      'Original',
+      'Fair & Lovely ✨',
+      'Natural Glow',
+      'Cyberpunk 🎬',
+      'Teal & Orange',
+      'Golden Hour 🌅',
+      'Vivid Pop 🌈',
+      'Vintage 90s',
+      'Noir B&W',
+    ],
+    '✨ Beauty & Fair': [
+      'Original',
+      'Fair & Lovely ✨',
+      'Natural Glow',
+      'Soft Porcelain',
+    ],
+    '🎬 Cinematic': [
+      'Original',
+      'Cyberpunk 🎬',
+      'Teal & Orange',
+      'Noir B&W',
+    ],
+    '🌅 Warm & Sunset': [
+      'Original',
+      'Golden Hour 🌅',
+      'Warm Sunset',
+    ],
+    '🌈 Vibrant & Retro': [
+      'Original',
+      'Vivid Pop 🌈',
+      'Vintage 90s',
+    ],
+  };
+
+  ColorFilter _getColorFilterForName(String name) {
+    if (name.contains('Fair') || name.contains('Glow') || name.contains('Porcelain')) {
+      return const ColorFilter.matrix(<double>[
+        1.12, 0.04, 0.02, 0, 14,
+        0.02, 1.10, 0.03, 0, 12,
+        0.02, 0.04, 1.12, 0, 14,
+        0,    0,    0,    1, 0,
+      ]);
+    }
+    if (name.contains('Cyberpunk') || name.contains('Teal')) {
+      return const ColorFilter.matrix(<double>[
+        1.20, -0.05, 0.15, 0, 0,
+        0.00, 1.05,  0.10, 0, 0,
+        0.10, 0.15,  1.30, 0, 10,
+        0,    0,     0,    1, 0,
+      ]);
+    }
+    if (name.contains('Golden') || name.contains('Warm')) {
+      return const ColorFilter.matrix(<double>[
+        1.18, 0.08, 0.00, 0, 12,
+        0.04, 1.06, 0.00, 0, 6,
+        0.00, 0.00, 0.88, 0, 0,
+        0,    0,    0,    1, 0,
+      ]);
+    }
+    if (name.contains('Vivid')) {
+      return const ColorFilter.matrix(<double>[
+        1.25, -0.08, -0.08, 0, 4,
+        -0.08, 1.25, -0.08, 0, 4,
+        -0.08, -0.08, 1.25, 0, 4,
+        0,     0,     0,    1, 0,
+      ]);
+    }
+    if (name.contains('Vintage')) {
+      return const ColorFilter.matrix(<double>[
+        0.393, 0.769, 0.189, 0, 0,
+        0.349, 0.686, 0.168, 0, 0,
+        0.272, 0.534, 0.131, 0, 0,
+        0,     0,     0,     1, 0,
+      ]);
+    }
+    if (name.contains('Noir')) {
+      return const ColorFilter.matrix(<double>[
+        0.33, 0.59, 0.11, 0, 0,
+        0.33, 0.59, 0.11, 0, 0,
+        0.33, 0.59, 0.11, 0, 0,
+        0,    0,    0,    1, 0,
+      ]);
+    }
+    return const ColorFilter.mode(Colors.transparent, BlendMode.dst);
+  }
 
   // Mode 2: Video Post (YouTube Style) Controllers
   final TextEditingController _videoTitleController = TextEditingController();
@@ -49,7 +140,7 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
   String? _thumbnailUrl;
   bool _allowComments = true;
   bool _allowDuet = true;
-  bool _isDramaSeries = true;
+  bool _isDramaSeries = false;
   bool _isPublishing = false;
   bool _hasCustomThumbnail = false;
 
@@ -100,9 +191,9 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
   // ---------------------------------------------------------------------------
   Future<void> _publishNormalPost() async {
     final text = _postContentController.text.trim();
-    if (text.isEmpty && _postAttachedImageUrl == null) {
+    if (text.isEmpty && _postAttachedImageUrl == null && _postAttachedVideoUrl == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please write something or attach media to post.')),
+        const SnackBar(content: Text('Please write something or attach photo/video to post.')),
       );
       return;
     }
@@ -114,12 +205,35 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
     if (token != null) {
       await _api.createPost(
         token,
-        content: text,
+        content: text.isEmpty ? 'Shared a video post' : text,
         imageUrl: _postAttachedImageUrl,
+        mediaUrlsJson: _postAttachedVideoUrl != null ? jsonEncode([_postAttachedVideoUrl]) : null,
+        postType: _postAttachedVideoUrl != null ? 'video' : 'normal',
         privacy: _selectedPrivacy,
         filterConfig: _selectedFilter,
         locationName: _locationController.text.trim().isNotEmpty ? _locationController.text.trim() : null,
       );
+    }
+
+    if (_postAttachedVideoUrl != null) {
+      final newVideo = FullVideoModel(
+        id: 'normal-vid-${DateTime.now().millisecondsSinceEpoch}',
+        authorId: appState.currentUser?.userId ?? 'me',
+        authorName: appState.currentUser?.displayName ?? 'Md Babu Sarder',
+        authorAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80',
+        title: text.isNotEmpty ? text : 'Direct Video Post',
+        description: text,
+        category: 'Vlog',
+        videoUrl: _postAttachedVideoUrl!,
+        thumbnailUrl: _postAttachedImageUrl ?? 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80',
+        duration: '01:15',
+        viewsCount: 1,
+        likesCount: 0,
+        commentsCount: 0,
+        sharesCount: 0,
+        createdAt: DateTime.now(),
+      );
+      appState.addUploadedVideo(newVideo);
     }
 
     if (mounted) {
@@ -542,19 +656,69 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
           ),
           const SizedBox(height: 12),
 
-          // Attached Image Preview if available
-          if (_postAttachedImageUrl != null)
+          // Attached Image or Direct Video Preview if available
+          if (_postAttachedImageUrl != null || _postAttachedVideoUrl != null)
             Stack(
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(14),
-                  child: Image.network(_postAttachedImageUrl!, height: 180, width: double.infinity, fit: BoxFit.cover),
+                  child: ColorFiltered(
+                    colorFilter: _getColorFilterForName(_selectedFilter),
+                    child: Image.network(
+                      _postAttachedImageUrl ?? 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80',
+                      height: 185,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                ),
+                if (_postAttachedVideoUrl != null)
+                  Positioned(
+                    top: 10,
+                    left: 10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF10B981),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: const [
+                          Icon(Icons.videocam_rounded, color: Colors.white, size: 14),
+                          SizedBox(width: 5),
+                          Text(
+                            'Original Video Attached (No Thumbnail Needed)',
+                            style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                Positioned(
+                  bottom: 10,
+                  left: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.black87,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFF38BDF8), width: 0.8),
+                    ),
+                    child: Text(
+                      'Filter: $_selectedFilter',
+                      style: const TextStyle(color: Color(0xFF38BDF8), fontSize: 10.5, fontWeight: FontWeight.bold),
+                    ),
+                  ),
                 ),
                 Positioned(
                   top: 8,
                   right: 8,
                   child: GestureDetector(
-                    onTap: () => setState(() => _postAttachedImageUrl = null),
+                    onTap: () => setState(() {
+                      _postAttachedImageUrl = null;
+                      _postAttachedVideoUrl = null;
+                    }),
                     child: Container(
                       padding: const EdgeInsets.all(6),
                       decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
@@ -596,6 +760,10 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
           ],
           const SizedBox(height: 16),
 
+          // Filter Group & Visual Filter Studio (Req 8)
+          _buildFilterGroupStudio(),
+          const SizedBox(height: 16),
+
           // Attachments Row (Photo, Video, Live, Poll)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -604,48 +772,65 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: Colors.white10),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _buildAttachmentAction(
-                  icon: Icons.image_rounded,
-                  iconColor: const Color(0xFF10B981),
-                  label: 'Photo',
-                  onTap: () {
-                    setState(() {
-                      _postAttachedImageUrl = _thumbnailPresets[1];
-                    });
-                  },
-                ),
-                _buildAttachmentAction(
-                  icon: Icons.videocam_rounded,
-                  iconColor: const Color(0xFF38BDF8),
-                  label: 'Video',
-                  onTap: () => _tabController.animateTo(1),
-                ),
-                _buildAttachmentAction(
-                  icon: Icons.sensors_rounded,
-                  iconColor: const Color(0xFFEF4444),
-                  label: 'Live',
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Live Broadcast Studio launching...')),
-                    );
-                  },
-                ),
-                _buildAttachmentAction(
-                  icon: Icons.poll_rounded,
-                  iconColor: const Color(0xFFF59E0B),
-                  label: 'Poll',
-                  onTap: () => setState(() => _showPollFields = !_showPollFields),
-                ),
-                _buildAttachmentAction(
-                  icon: Icons.location_on_rounded,
-                  iconColor: const Color(0xFFEC4899),
-                  label: 'Location',
-                  onTap: () => setState(() => _showLocationField = !_showLocationField),
-                ),
-              ],
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: Row(
+                children: [
+                  _buildAttachmentAction(
+                    icon: Icons.image_rounded,
+                    iconColor: const Color(0xFF10B981),
+                    label: 'Photo',
+                    onTap: () {
+                      setState(() {
+                        _postAttachedImageUrl = _thumbnailPresets[1];
+                      });
+                    },
+                  ),
+                  const SizedBox(width: 14),
+                  _buildAttachmentAction(
+                    icon: Icons.videocam_rounded,
+                    iconColor: const Color(0xFF38BDF8),
+                    label: 'Direct Video',
+                    onTap: () {
+                      setState(() {
+                        _postAttachedVideoUrl = 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4';
+                      });
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          backgroundColor: Color(0xFF10B981),
+                          content: Text('Original video attached! You can post it directly without any custom thumbnail.'),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(width: 14),
+                  _buildAttachmentAction(
+                    icon: Icons.sensors_rounded,
+                    iconColor: const Color(0xFFEF4444),
+                    label: 'Live',
+                    onTap: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Live Broadcast Studio launching...')),
+                      );
+                    },
+                  ),
+                  const SizedBox(width: 14),
+                  _buildAttachmentAction(
+                    icon: Icons.poll_rounded,
+                    iconColor: const Color(0xFFF59E0B),
+                    label: 'Poll',
+                    onTap: () => setState(() => _showPollFields = !_showPollFields),
+                  ),
+                  const SizedBox(width: 14),
+                  _buildAttachmentAction(
+                    icon: Icons.location_on_rounded,
+                    iconColor: const Color(0xFFEC4899),
+                    label: 'Location',
+                    onTap: () => setState(() => _showLocationField = !_showLocationField),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 16),
@@ -710,106 +895,147 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // 1. Video Thumbnail Card with "Edit Thumbnail" Overlay (Matching Screen 8)
+          // 1. Video Preview & Optional Thumbnail Selector (Req 7: Post Video As-Is without mandatory thumbnail)
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFF064E3B).withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.6)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.check_circle_rounded, color: Color(0xFF10B981), size: 18),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Normal Video Mode: Thumbnail is optional! You can post your video directly as it is.',
+                    style: TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                if (_hasCustomThumbnail)
+                  TextButton(
+                    onPressed: () {
+                      setState(() {
+                        _hasCustomThumbnail = false;
+                        _thumbnailUrl = null;
+                      });
+                    },
+                    child: const Text('Use Original Video', style: TextStyle(color: Color(0xFF34D399), fontSize: 11, fontWeight: FontWeight.bold)),
+                  ),
+              ],
+            ),
+          ),
           GestureDetector(
             onTap: _showThumbnailPickerModal,
-            child: Container(
-              height: 200,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: _hasCustomThumbnail ? const Color(0xFF38BDF8) : Colors.white24,
-                  width: 1.5,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: ColorFiltered(
+                colorFilter: _getColorFilterForName(_selectedFilter),
+                child: Container(
+                  height: 200,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: _hasCustomThumbnail ? const Color(0xFF38BDF8) : Colors.white24,
+                      width: 1.5,
+                    ),
+                    image: DecorationImage(
+                      image: NetworkImage(
+                        (_hasCustomThumbnail && _thumbnailUrl != null)
+                            ? _thumbnailUrl!
+                            : 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80',
+                      ),
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  child: Stack(
+                    children: [
+                      Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          gradient: LinearGradient(
+                            colors: [Colors.black.withValues(alpha: 0.2), Colors.black.withValues(alpha: 0.6)],
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        top: 12,
+                        left: 12,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: _hasCustomThumbnail ? const Color(0xFF2563EB) : const Color(0xFF10B981),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _hasCustomThumbnail ? Icons.image_rounded : Icons.videocam_rounded,
+                                color: Colors.white,
+                                size: 13,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                _hasCustomThumbnail ? 'Custom Thumbnail' : 'Original Video Frame (No Thumbnail)',
+                                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: Colors.black87.withValues(alpha: 0.8),
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(color: const Color(0xFF00C6FF), width: 1.2),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(_hasCustomThumbnail ? Icons.edit : Icons.add_photo_alternate_rounded, color: const Color(0xFF00C6FF), size: 16),
+                              const SizedBox(width: 8),
+                              Text(
+                                _hasCustomThumbnail ? 'Change Thumbnail' : 'Add Custom Thumbnail (Optional)',
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        bottom: 10,
+                        left: 12,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(6)),
+                          child: Text('Filter: $_selectedFilter', style: const TextStyle(color: Color(0xFF38BDF8), fontSize: 11, fontWeight: FontWeight.bold)),
+                        ),
+                      ),
+                      Positioned(
+                        bottom: 10,
+                        right: 12,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(6)),
+                          child: const Text('18:42', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                image: DecorationImage(
-                  image: NetworkImage(
-                    (_hasCustomThumbnail && _thumbnailUrl != null)
-                        ? _thumbnailUrl!
-                        : 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80',
-                  ),
-                  fit: BoxFit.cover,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.4),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Stack(
-                children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(16),
-                      gradient: LinearGradient(
-                        colors: [Colors.black.withValues(alpha: 0.2), Colors.black.withValues(alpha: 0.6)],
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 12,
-                    left: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: _hasCustomThumbnail ? const Color(0xFF2563EB) : const Color(0xFF10B981),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            _hasCustomThumbnail ? Icons.image_rounded : Icons.videocam_rounded,
-                            color: Colors.white,
-                            size: 13,
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            _hasCustomThumbnail ? 'Custom Thumbnail' : 'Original Video Frame (Default)',
-                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.black87.withValues(alpha: 0.8),
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: const Color(0xFF00C6FF), width: 1.2),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(_hasCustomThumbnail ? Icons.edit : Icons.add_photo_alternate_rounded, color: const Color(0xFF00C6FF), size: 16),
-                          const SizedBox(width: 8),
-                          Text(
-                            _hasCustomThumbnail ? 'Change Thumbnail' : 'Add Custom Thumbnail (Optional)',
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 10,
-                    right: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(6)),
-                      child: const Text('18:42', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
-                    ),
-                  ),
-                ],
               ),
             ),
           ),
+          const SizedBox(height: 14),
+          _buildFilterGroupStudio(),
           const SizedBox(height: 16),
 
           // 2. Video Title Field
@@ -966,6 +1192,126 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
             ),
           ),
           const SizedBox(height: 20),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterGroupStudio() {
+    final activeFilters = _filterGroups[_selectedFilterGroup] ?? _filterGroups['All']!;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E293B),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF38BDF8).withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.auto_fix_high_rounded, color: Color(0xFF38BDF8), size: 16),
+              const SizedBox(width: 6),
+              const Expanded(
+                child: Text(
+                  'Filter Group & Visual Effects',
+                  style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF2563EB).withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  _selectedFilter,
+                  style: const TextStyle(color: Color(0xFF38BDF8), fontSize: 10.5, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          // 1. Filter Group Category Pills
+          SizedBox(
+            height: 32,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: _filterGroups.keys.map((group) {
+                final isSelectedGroup = _selectedFilterGroup == group;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        _selectedFilterGroup = group;
+                        final list = _filterGroups[group]!;
+                        if (!list.contains(_selectedFilter) && list.length > 1) {
+                          _selectedFilter = list[1];
+                        }
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                      decoration: BoxDecoration(
+                        gradient: isSelectedGroup
+                            ? const LinearGradient(colors: [Color(0xFF7C3AED), Color(0xFF2563EB)])
+                            : null,
+                        color: isSelectedGroup ? null : const Color(0xFF0F172A),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: isSelectedGroup ? const Color(0xFF38BDF8) : Colors.white24,
+                        ),
+                      ),
+                      child: Text(
+                        group,
+                        style: TextStyle(
+                          color: isSelectedGroup ? Colors.white : Colors.white70,
+                          fontSize: 11,
+                          fontWeight: isSelectedGroup ? FontWeight.bold : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 10),
+          // 2. Individual Visual Filter Presets inside selected Filter Group
+          SizedBox(
+            height: 36,
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              itemCount: activeFilters.length,
+              itemBuilder: (context, idx) {
+                final filterName = activeFilters[idx];
+                final isSel = _selectedFilter == filterName;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(filterName),
+                    selected: isSel,
+                    onSelected: (_) => setState(() => _selectedFilter = filterName),
+                    selectedColor: const Color(0xFF0284C7),
+                    backgroundColor: const Color(0xFF0F172A),
+                    labelStyle: TextStyle(
+                      color: isSel ? Colors.white : Colors.white70,
+                      fontSize: 11.5,
+                      fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: isSel ? const Color(0xFF38BDF8) : Colors.white12),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
         ],
       ),
     );

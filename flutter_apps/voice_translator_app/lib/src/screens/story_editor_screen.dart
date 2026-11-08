@@ -54,29 +54,29 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> with SingleTicker
   static const List<StorySongItem> _curatedSongs = [
     StorySongItem(
       id: 'song-1',
-      title: 'Mon Amar (মন আমার)',
+      title: 'Mon Amar (Heart & Soul)',
       artist: 'Arijit Singh • Romantic Hit',
       duration: '0:15 / 3:45',
       albumArt: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=200&q=80',
-      genre: 'Bengali Romantic',
+      genre: 'Global Melodic',
       isTrending: true,
     ),
     StorySongItem(
       id: 'song-2',
-      title: 'Shada Shada Kala Kala (সাদা সাদা কালা কালা)',
-      artist: 'Hawa Movie • Folk Fusion',
+      title: 'Shada Shada (Black & White Beats)',
+      artist: 'Hawa Band • Folk Fusion',
       duration: '0:15 / 4:10',
       albumArt: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=200&q=80',
-      genre: 'Bengali Folk',
+      genre: 'World Folk',
       isTrending: true,
     ),
     StorySongItem(
       id: 'song-3',
-      title: 'Ami Banglay Gaan Gai (আমি বাংলায় গান গাই)',
-      artist: 'Pratul Mukhopadhyay • Classic',
+      title: 'Global Anthem (Voices of Unity)',
+      artist: 'International Symphony • Classic',
       duration: '0:15 / 3:20',
       albumArt: 'https://images.unsplash.com/photo-1465847899084-d164df4dedc6?auto=format&fit=crop&w=200&q=80',
-      genre: 'Bengali Patriotic',
+      genre: 'Inspirational',
       isTrending: true,
     ),
     StorySongItem(
@@ -616,7 +616,7 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> with SingleTicker
                       ),
                       icon: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
                       label: Text(
-                        _attachedSong != null ? 'গান সহ স্টোরি পোস্ট করুন' : 'স্টোরিতে শেয়ার করুন',
+                        _attachedSong != null ? 'Share Story with Music' : 'Share to Story',
                         style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
                       ),
                       onPressed: () {
@@ -636,14 +636,14 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> with SingleTicker
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             backgroundColor: const Color(0xFF10B981),
-                            content: Text('✅ আপনার স্টোরি সফলভাবে পাবলিশ হয়েছে! ($songName)'),
+                            content: Text('✅ Your story was published successfully! ($songName)'),
                           ),
                         );
                         Navigator.pushReplacement(
                           context,
                           MaterialPageRoute(
                             builder: (_) => StoryViewerScreen(
-                              authorName: 'You (আপনার স্টোরি)',
+                              authorName: 'You (Your Story)',
                               storyImages: [_currentBgImage],
                               musicTitle: _attachedSong?.title,
                               musicArtist: _attachedSong?.artist,

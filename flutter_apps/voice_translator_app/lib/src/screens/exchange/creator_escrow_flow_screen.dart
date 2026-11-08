@@ -356,19 +356,19 @@ class _CreatorEscrowFlowScreenState extends State<CreatorEscrowFlowScreen> {
   String _getStepTitle(int step) {
     switch (step) {
       case 1:
-        return 'Creator Wallet (ওয়ালেট)';
+        return 'Creator Wallet';
       case 2:
-        return 'Exchange Center (এক্সচেঞ্জ)';
+        return 'Exchange Center';
       case 3:
-        return 'Fee Preview (ফি ও রেট)';
+        return 'Fee & Rate Preview';
       case 4:
         return 'Smart Agent Marketplace';
       case 5:
         return 'Secure Escrow Protection';
       case 6:
-        return 'Instant Receive (টাকা গ্রহণ)';
+        return 'Instant Payout';
       case 7:
-        return 'Settlement (অর্ডার সম্পন্ন)';
+        return 'Order Settlement';
       default:
         return 'Galaxy Escrow';
     }

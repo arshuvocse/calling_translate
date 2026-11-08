@@ -254,15 +254,15 @@ class _MarketPlaceHomeScreenState extends State<MarketPlaceHomeScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('নিরাপদ ডিল ও এসক্রো সুরক্ষা 🛡️', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
-                              Text('মাঠ পর্যায়ে পণ্য হাতে পেয়ে টাকা রিলিজ করুন, প্রতারণা শূন্য!', style: TextStyle(color: Colors.white70, fontSize: 10.5)),
+                              Text('Secure Deal & Escrow Protection 🛡️', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+                              Text('Verify physical items before releasing funds. Zero fraud guaranteed!', style: TextStyle(color: Colors.white70, fontSize: 10.5)),
                             ],
                           ),
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                           decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-                          child: const Text('ডিল দেখুন', style: TextStyle(color: Color(0xFF047857), fontSize: 11, fontWeight: FontWeight.bold)),
+                          child: const Text('View Deals', style: TextStyle(color: Color(0xFF047857), fontSize: 11, fontWeight: FontWeight.bold)),
                         ),
                       ],
                     ),
@@ -447,7 +447,7 @@ class _MarketPlaceHomeScreenState extends State<MarketPlaceHomeScreen> {
                                             Icon(Icons.shield_rounded, color: Colors.white, size: 10),
                                             SizedBox(width: 2),
                                             Text(
-                                              'ডিল',
+                                              'DEAL',
                                               style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
                                             ),
                                           ],

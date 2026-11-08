@@ -94,7 +94,7 @@ class _SecureDealShellScreenState extends State<SecureDealShellScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.support_agent_rounded, color: Color(0xFF10B981)),
-            tooltip: 'P2P Agent Profile (লেনদেন এজেন্ট)',
+            tooltip: 'P2P Escrow Agent Profile',
             onPressed: () {
               Navigator.push(
                 context,
@@ -543,15 +543,15 @@ class _SecureDealShellScreenState extends State<SecureDealShellScreen> {
                 children: [
                   Icon(Icons.add_card, color: Color(0xFF10B981), size: 24),
                   SizedBox(width: 8),
-                  Text('ওয়ালেটে টাকা লোড করুন (Add Money)', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
+                  Text('Deposit Funds to Escrow Wallet', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
                 ],
               ),
               const SizedBox(height: 6),
-              const Text('ডিল ও এসক্রো সিকিউরিটির জন্য নিজের ওয়ালেটে ব্যালেন্স রিচার্জ করুন', style: TextStyle(color: Colors.white60, fontSize: 12)),
+              const Text('Add funds to your secure wallet for smart deals and escrow protection', style: TextStyle(color: Colors.white60, fontSize: 12)),
               const SizedBox(height: 16),
 
               // Method Chips
-              const Text('পেমেন্ট মেথড নির্বাচন করুন:', style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold)),
+              const Text('Select Payment Method:', style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
               Wrap(
                 spacing: 8,
@@ -570,7 +570,7 @@ class _SecureDealShellScreenState extends State<SecureDealShellScreen> {
               const SizedBox(height: 14),
 
               // Amount Input
-              const Text('টাকার পরিমাণ (BDT):', style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold)),
+              const Text('Deposit Amount (BDT):', style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold)),
               const SizedBox(height: 6),
               TextField(
                 controller: amountCtrl,
@@ -605,7 +605,7 @@ class _SecureDealShellScreenState extends State<SecureDealShellScreen> {
                 controller: refCtrl,
                 style: const TextStyle(color: Colors.white, fontSize: 13),
                 decoration: InputDecoration(
-                  hintText: 'Transaction ID / Reference (ঐচ্ছিক)',
+                  hintText: 'Transaction ID / Reference (Optional)',
                   hintStyle: const TextStyle(color: Colors.white38, fontSize: 12),
                   filled: true,
                   fillColor: const Color(0xFF2B3245),
@@ -624,7 +624,7 @@ class _SecureDealShellScreenState extends State<SecureDealShellScreen> {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   ),
                   icon: const Icon(Icons.check_circle_outline, color: Colors.white),
-                  label: const Text('ডিপোজিট সম্পন্ন করুন', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                  label: const Text('Complete Deposit', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
                   onPressed: () {
                     final amount = double.tryParse(amountCtrl.text.trim()) ?? 0;
                     if (amount > 0) {
@@ -637,7 +637,7 @@ class _SecureDealShellScreenState extends State<SecureDealShellScreen> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           backgroundColor: const Color(0xFF10B981),
-                          content: Text('✅ ৳${amount.toStringAsFixed(0)} সফলভাবে ওয়ালেটে যুক্ত হয়েছে!'),
+                          content: Text('✅ ৳${amount.toStringAsFixed(0)} deposited to escrow wallet successfully!'),
                         ),
                       );
                     }

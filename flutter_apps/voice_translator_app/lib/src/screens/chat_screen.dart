@@ -10,6 +10,7 @@ import '../models.dart';
 import '../services/language_config.dart';
 import '../services/offline_messaging_queue.dart';
 import '../theme/app_theme.dart';
+import 'call_screen.dart';
 import 'user_profile_screen.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -31,6 +32,60 @@ class _ChatScreenState extends State<ChatScreen> {
   signalr.HubConnection? hub;
   var loading = true;
   var sending = false;
+  bool _isChatLocked = false;
+
+  Future<void> _loadChatLockState() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList('skayhigh_locked_chats') ?? [];
+      if (mounted) {
+        setState(() => _isChatLocked = list.contains(widget.remoteUser.id));
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _toggleChatLockDirectly() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList('skayhigh_locked_chats') ?? [];
+      final id = widget.remoteUser.id;
+      final set = list.toSet();
+      if (!mounted) return;
+      if (set.contains(id)) {
+        set.remove(id);
+        setState(() => _isChatLocked = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('🔓 Chat with ${widget.remoteUser.displayName} unlocked.')),
+        );
+      } else {
+        set.add(id);
+        setState(() => _isChatLocked = true);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFF10B981),
+            content: Text('🔒 Chat with ${widget.remoteUser.displayName} locked in Locked Chats folder.'),
+          ),
+        );
+      }
+      await prefs.setStringList('skayhigh_locked_chats', set.toList());
+    } catch (_) {}
+  }
+
+  void _startFullScreenCall(bool isVideo) {
+    if (widget.onStartCall != null) {
+      widget.onStartCall!(widget.remoteUser, isVideo);
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => CallScreen.outgoing(
+          remoteUser: widget.remoteUser,
+          isVideo: isVideo,
+        ),
+      ),
+    );
+  }
 
   void _showChatOptionsMenu() {
     showModalBottomSheet(
@@ -165,6 +220,7 @@ class _ChatScreenState extends State<ChatScreen> {
   void initState() {
     super.initState();
     textController.addListener(_onTextChanged);
+    unawaited(_loadChatLockState());
     unawaited(_connectAndLoad());
   }
 
@@ -255,12 +311,23 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.phone_outlined, color: AppTheme.signalTextPrimary),
-            onPressed: () => widget.onStartCall?.call(widget.remoteUser, false),
+            tooltip: _isChatLocked ? 'Unlock Chat' : 'Lock Chat (WhatsApp Style)',
+            icon: Icon(
+              _isChatLocked ? Icons.lock_rounded : Icons.lock_open_rounded,
+              color: _isChatLocked ? const Color(0xFF6366F1) : AppTheme.signalTextPrimary,
+              size: 20,
+            ),
+            onPressed: _toggleChatLockDirectly,
           ),
           IconButton(
+            tooltip: 'Full-Screen Voice Call',
+            icon: const Icon(Icons.phone_outlined, color: AppTheme.signalTextPrimary),
+            onPressed: () => _startFullScreenCall(false),
+          ),
+          IconButton(
+            tooltip: 'Full-Screen Video Call',
             icon: const Icon(Icons.videocam_outlined, color: AppTheme.signalTextPrimary),
-            onPressed: () => widget.onStartCall?.call(widget.remoteUser, true),
+            onPressed: () => _startFullScreenCall(true),
           ),
           IconButton(
             icon: const Icon(Icons.more_vert, color: AppTheme.signalTextPrimary),

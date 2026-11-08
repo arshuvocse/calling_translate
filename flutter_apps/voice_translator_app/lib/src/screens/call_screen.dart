@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
@@ -135,8 +136,15 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     callSessionId = widget.incomingCallSessionId;
 
     _initRenderers();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     if (widget.isIncoming) {
       status = 'incoming';
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && status == 'ready') {
+          _runCallAction(_startOutgoingCall);
+        }
+      });
     }
   }
 
@@ -183,6 +191,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
 
   @override
   void dispose() {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _durationTimer?.cancel();
     _waveController.dispose();
     _closeMedia();
@@ -206,10 +215,18 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
         fit: StackFit.expand,
         children: [
           // 1. True Full-Screen Video Background for Video Calls
-          if (widget.isVideo && status == 'live' && remoteStream != null)
+          if ((widget.isVideo || isCameraOn) && remoteStream != null)
             Positioned.fill(
               child: RTCVideoView(
                 remoteRenderer,
+                objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+              ),
+            )
+          else if ((widget.isVideo || isCameraOn) && localStream != null)
+            Positioned.fill(
+              child: RTCVideoView(
+                localRenderer,
+                mirror: isFrontCamera,
                 objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
               ),
             )
@@ -221,12 +238,12 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           // 2. Incoming Call Full-Screen Screen Overlay
           if (status == 'incoming')
             _buildFullScreenIncomingCallView(title)
-          else if (!widget.isVideo || status != 'live' || remoteStream == null)
-            // Audio Call / Ringing Full Screen Layout
-            _buildFullScreenAudioCallView(title)
-          else
+          else if (widget.isVideo || isCameraOn)
             // Active Full Screen Video Call Layout
-            _buildFullScreenVideoCallOverlay(title),
+            _buildFullScreenVideoCallOverlay(title)
+          else
+            // Audio Call / Ringing Full Screen Layout
+            _buildFullScreenAudioCallView(title),
         ],
       ),
     );

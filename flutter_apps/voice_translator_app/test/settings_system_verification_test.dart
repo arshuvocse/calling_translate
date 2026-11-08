@@ -218,8 +218,9 @@ void main() {
     await tester.pumpWidget(_wrap(const FollowersFollowingScreen()));
     await tester.pump();
 
-    expect(find.text('Followers & Following'), findsOneWidget);
-    expect(find.text('Manage Followers'), findsOneWidget);
+    expect(find.text('Supporters & Supporting'), findsOneWidget);
+    expect(find.textContaining('Supporters'), findsWidgets);
+    expect(find.textContaining('Supporting'), findsWidgets);
   });
 
   testWidgets('AccountSecurityScreen and PrivacySettingsScreen render correctly', (tester) async {

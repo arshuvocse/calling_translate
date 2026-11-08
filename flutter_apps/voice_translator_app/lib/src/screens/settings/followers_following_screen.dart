@@ -121,12 +121,12 @@ class _FollowersFollowingScreenState extends State<FollowersFollowingScreen> wit
           backgroundColor: Colors.white,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: Text(
-            'Unfollow ${user.name}?',
+            'Stop Supporting ${user.name}?',
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Color(0xFF0F172A)),
           ),
-          content: Text(
-            'Their posts will no longer appear in your feed.',
-            style: const TextStyle(fontSize: 14, color: Color(0xFF64748B)),
+          content: const Text(
+            'Their posts and videos will no longer be prioritized in your support feed.',
+            style: TextStyle(fontSize: 14, color: Color(0xFF64748B)),
           ),
           actions: [
             TextButton(
@@ -146,14 +146,14 @@ class _FollowersFollowingScreenState extends State<FollowersFollowingScreen> wit
                 });
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('Unfollowed ${user.name}'),
+                    content: Text('Stopped supporting ${user.name}'),
                     behavior: SnackBarBehavior.floating,
                     backgroundColor: const Color(0xFF0F172A),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                 );
               },
-              child: const Text('Unfollow', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              child: const Text('Stop Supporting', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
             ),
           ],
         ),
@@ -167,9 +167,9 @@ class _FollowersFollowingScreenState extends State<FollowersFollowingScreen> wit
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Following ${user.name}'),
+          content: Text('Supporting ${user.name}! 🔔'),
           behavior: SnackBarBehavior.floating,
-          backgroundColor: const Color(0xFF2563EB),
+          backgroundColor: const Color(0xFFDC2626),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         ),
       );
@@ -183,11 +183,11 @@ class _FollowersFollowingScreenState extends State<FollowersFollowingScreen> wit
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
-          'Remove ${user.name}?',
+          'Remove supporter ${user.name}?',
           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Color(0xFF0F172A)),
         ),
         content: Text(
-          'SkayHigh won\'t notify ${user.name} that they were removed from your followers.',
+          'SkayHigh won\'t notify ${user.name} that they were removed from your supporters.',
           style: const TextStyle(fontSize: 14, color: Color(0xFF64748B), height: 1.4),
         ),
         actions: [
@@ -207,7 +207,7 @@ class _FollowersFollowingScreenState extends State<FollowersFollowingScreen> wit
               });
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
-                  content: Text('${user.name} removed from your followers'),
+                  content: Text('${user.name} removed from your supporters'),
                   behavior: SnackBarBehavior.floating,
                   backgroundColor: const Color(0xFF0F172A),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -310,7 +310,7 @@ class _FollowersFollowingScreenState extends State<FollowersFollowingScreen> wit
           onPressed: () => Navigator.pop(context),
         ),
         title: const Text(
-          'Followers & Following',
+          'Supporters & Supporting',
           style: TextStyle(
             color: Color(0xFF0F172A),
             fontSize: 18,
@@ -335,8 +335,8 @@ class _FollowersFollowingScreenState extends State<FollowersFollowingScreen> wit
               unselectedLabelColor: const Color(0xFF64748B),
               labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
               tabs: [
-                Tab(text: '${_followers.length} Followers'),
-                Tab(text: '${_following.length} Following'),
+                Tab(text: '${_followers.length} Supporters'),
+                Tab(text: '${_following.length} Supporting'),
               ],
             ),
           ),
@@ -352,7 +352,7 @@ class _FollowersFollowingScreenState extends State<FollowersFollowingScreen> wit
               controller: _searchController,
               onChanged: (val) => setState(() => _searchQuery = val),
               decoration: InputDecoration(
-                hintText: _tabController.index == 0 ? 'Search followers' : 'Search following',
+                hintText: _tabController.index == 0 ? 'Search supporters' : 'Search supporting accounts',
                 hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
                 prefixIcon: const Icon(Icons.search, color: Color(0xFF94A3B8), size: 20),
                 filled: true,
@@ -396,7 +396,7 @@ class _FollowersFollowingScreenState extends State<FollowersFollowingScreen> wit
                 onPressed: _openManageFollowersSheet,
                 icon: const Icon(Icons.manage_accounts_outlined, color: Color(0xFF0F172A), size: 18),
                 label: const Text(
-                  'Manage Followers',
+                  'Manage Supporters',
                   style: TextStyle(
                     color: Color(0xFF0F172A),
                     fontWeight: FontWeight.bold,
@@ -433,7 +433,7 @@ class _FollowersFollowingScreenState extends State<FollowersFollowingScreen> wit
             ),
             const SizedBox(height: 12),
             Text(
-              isFollowersTab ? 'No followers found' : 'No following accounts found',
+              isFollowersTab ? 'No supporters found' : 'Not supporting any accounts yet',
               style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: Color(0xFF0F172A)),
             ),
           ],
@@ -510,7 +510,7 @@ class _FollowersFollowingScreenState extends State<FollowersFollowingScreen> wit
               ],
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: user.isFollowing ? const Color(0xFFF1F5F9) : const Color(0xFF2563EB),
+                  backgroundColor: user.isFollowing ? const Color(0xFFF1F5F9) : const Color(0xFFDC2626),
                   foregroundColor: user.isFollowing ? const Color(0xFF334155) : Colors.white,
                   elevation: 0,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -518,7 +518,7 @@ class _FollowersFollowingScreenState extends State<FollowersFollowingScreen> wit
                 ),
                 onPressed: () => _toggleFollowUser(user),
                 child: Text(
-                  user.isFollowing ? 'Following' : 'Follow',
+                  user.isFollowing ? 'Supporting' : 'Support',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 12,

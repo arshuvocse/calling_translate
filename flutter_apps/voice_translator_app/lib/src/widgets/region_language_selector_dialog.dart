@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/global_countries_data.dart';
 import '../theme/app_theme.dart';
 
 class RegionLanguageOption {
@@ -20,86 +21,14 @@ class RegionLanguageSelectorDialog extends StatefulWidget {
   final String currentTargetLang;
   final Function(String sourceLang, String targetLang) onSave;
 
-  static const List<RegionLanguageOption> regions = [
-    // Asia & Middle East
-    RegionLanguageOption(code: 'bn-BD', name: 'Bengali (BD)', flag: '🇧🇩', nativeName: 'বাংলা (বাংলাদেশ)'),
-    RegionLanguageOption(code: 'hi-IN', name: 'Hindi (IN)', flag: '🇮🇳', nativeName: 'हिन्दी (भारत)'),
-    RegionLanguageOption(code: 'ur-PK', name: 'Urdu (PK)', flag: '🇵🇰', nativeName: 'اردو (پاکستان)'),
-    RegionLanguageOption(code: 'ne-NP', name: 'Nepali (NP)', flag: '🇳🇵', nativeName: 'नेपाली (नेपाल)'),
-    RegionLanguageOption(code: 'si-LK', name: 'Sinhala (LK)', flag: '🇱🇰', nativeName: 'සිංහල (ශ්‍රී ලංකා)'),
-    RegionLanguageOption(code: 'dz-BT', name: 'Dzongkha (BT)', flag: '🇧🇹', nativeName: 'རྫོང་ཁ (འབྲུག)'),
-    RegionLanguageOption(code: 'dv-MV', name: 'Dhivehi (MV)', flag: '🇲🇻', nativeName: 'ދިވެހި (ދިވެހިރާއްޖެ)'),
-    RegionLanguageOption(code: 'ar-SA', name: 'Arabic (SA)', flag: '🇸🇦', nativeName: 'العربية (السعودية)'),
-    RegionLanguageOption(code: 'ar-AE', name: 'Arabic (UAE)', flag: '🇦🇪', nativeName: 'العربية (الإمارات)'),
-    RegionLanguageOption(code: 'ar-QA', name: 'Arabic (QA)', flag: '🇶🇦', nativeName: 'العربية (قطر)'),
-    RegionLanguageOption(code: 'ar-KW', name: 'Arabic (KW)', flag: '🇰🇼', nativeName: 'العربية (الكويت)'),
-    RegionLanguageOption(code: 'ar-OM', name: 'Arabic (OM)', flag: '🇴🇲', nativeName: 'العربية (عمان)'),
-    RegionLanguageOption(code: 'ar-BH', name: 'Arabic (BH)', flag: '🇧🇭', nativeName: 'العربية (البحرين)'),
-    RegionLanguageOption(code: 'ar-EG', name: 'Arabic (EG)', flag: '🇪🇬', nativeName: 'العربية (مصر)'),
-    RegionLanguageOption(code: 'ar-JO', name: 'Arabic (JO)', flag: '🇯🇴', nativeName: 'العربية (الأردن)'),
-    RegionLanguageOption(code: 'ar-LB', name: 'Arabic (LB)', flag: '🇱🇧', nativeName: 'العربية (لبنان)'),
-    RegionLanguageOption(code: 'ar-IQ', name: 'Arabic (IQ)', flag: '🇮🇶', nativeName: 'العربية (العراق)'),
-    RegionLanguageOption(code: 'fa-IR', name: 'Persian (IR)', flag: '🇮🇷', nativeName: 'فارسی (ایران)'),
-    RegionLanguageOption(code: 'he-IL', name: 'Hebrew (IL)', flag: '🇮🇱', nativeName: 'עברית (ישראל)'),
-    RegionLanguageOption(code: 'tr-TR', name: 'Turkish (TR)', flag: '🇹🇷', nativeName: 'Türkçe (Türkiye)'),
-    RegionLanguageOption(code: 'ja-JP', name: 'Japanese (JP)', flag: '🇯🇵', nativeName: '日本語 (日本)'),
-    RegionLanguageOption(code: 'zh-CN', name: 'Chinese (CN)', flag: '🇨🇳', nativeName: '中文 (简体)'),
-    RegionLanguageOption(code: 'ko-KR', name: 'Korean (KR)', flag: '🇰🇷', nativeName: '한국어 (대한민국)'),
-    RegionLanguageOption(code: 'id-ID', name: 'Indonesian (ID)', flag: '🇮🇩', nativeName: 'Bahasa Indonesia'),
-    RegionLanguageOption(code: 'ms-MY', name: 'Malay (MY)', flag: '🇲🇾', nativeName: 'Bahasa Melayu'),
-    RegionLanguageOption(code: 'en-SG', name: 'English (SG)', flag: '🇸🇬', nativeName: 'English (Singapore)'),
-    RegionLanguageOption(code: 'th-TH', name: 'Thai (TH)', flag: '🇹🇭', nativeName: 'ไทย (ประเทศไทย)'),
-    RegionLanguageOption(code: 'vi-VN', name: 'Vietnamese (VN)', flag: '🇻🇳', nativeName: 'Tiếng Việt'),
-    RegionLanguageOption(code: 'fil-PH', name: 'Filipino (PH)', flag: '🇵🇭', nativeName: 'Filipino (Pilipinas)'),
-    RegionLanguageOption(code: 'ta-IN', name: 'Tamil (IN)', flag: '🇮🇳', nativeName: 'தமிழ் (இந்தியா)'),
-
-    // Americas
-    RegionLanguageOption(code: 'en-US', name: 'English (US)', flag: '🇺🇸', nativeName: 'English (United States)'),
-    RegionLanguageOption(code: 'en-CA', name: 'English (CA)', flag: '🇨🇦', nativeName: 'English (Canada)'),
-    RegionLanguageOption(code: 'fr-CA', name: 'French (CA)', flag: '🇨🇦', nativeName: 'Français (Canada)'),
-    RegionLanguageOption(code: 'es-MX', name: 'Spanish (MX)', flag: '🇲🇽', nativeName: 'Español (México)'),
-    RegionLanguageOption(code: 'pt-BR', name: 'Portuguese (BR)', flag: '🇧🇷', nativeName: 'Português (Brasil)'),
-    RegionLanguageOption(code: 'es-AR', name: 'Spanish (AR)', flag: '🇦🇷', nativeName: 'Español (Argentina)'),
-    RegionLanguageOption(code: 'es-CO', name: 'Spanish (CO)', flag: '🇨🇴', nativeName: 'Español (Colombia)'),
-    RegionLanguageOption(code: 'es-CL', name: 'Spanish (CL)', flag: '🇨🇱', nativeName: 'Español (Chile)'),
-    RegionLanguageOption(code: 'es-PE', name: 'Spanish (PE)', flag: '🇵🇪', nativeName: 'Español (Perú)'),
-    RegionLanguageOption(code: 'es-VE', name: 'Spanish (VE)', flag: '🇻🇪', nativeName: 'Español (Venezuela)'),
-
-    // Europe
-    RegionLanguageOption(code: 'en-GB', name: 'English (UK)', flag: '🇬🇧', nativeName: 'English (United Kingdom)'),
-    RegionLanguageOption(code: 'de-DE', name: 'German (DE)', flag: '🇩🇪', nativeName: 'Deutsch (Deutschland)'),
-    RegionLanguageOption(code: 'fr-FR', name: 'French (FR)', flag: '🇫🇷', nativeName: 'Français (France)'),
-    RegionLanguageOption(code: 'es-ES', name: 'Spanish (ES)', flag: '🇪🇸', nativeName: 'Español (España)'),
-    RegionLanguageOption(code: 'it-IT', name: 'Italian (IT)', flag: '🇮🇹', nativeName: 'Italiano (Italia)'),
-    RegionLanguageOption(code: 'pt-PT', name: 'Portuguese (PT)', flag: '🇵🇹', nativeName: 'Português (Portugal)'),
-    RegionLanguageOption(code: 'ru-RU', name: 'Russian (RU)', flag: '🇷🇺', nativeName: 'Русский (Россия)'),
-    RegionLanguageOption(code: 'nl-NL', name: 'Dutch (NL)', flag: '🇳🇱', nativeName: 'Nederlands (Nederland)'),
-    RegionLanguageOption(code: 'sv-SE', name: 'Swedish (SE)', flag: '🇸🇪', nativeName: 'Svenska (Sverige)'),
-    RegionLanguageOption(code: 'no-NO', name: 'Norwegian (NO)', flag: '🇳🇴', nativeName: 'Norsk (Norge)'),
-    RegionLanguageOption(code: 'da-DK', name: 'Danish (DK)', flag: '🇩🇰', nativeName: 'Dansk (Danmark)'),
-    RegionLanguageOption(code: 'fi-FI', name: 'Finnish (FI)', flag: '🇫🇮', nativeName: 'Suomi (Suomi)'),
-    RegionLanguageOption(code: 'pl-PL', name: 'Polish (PL)', flag: '🇵🇱', nativeName: 'Polski (Polska)'),
-    RegionLanguageOption(code: 'ro-RO', name: 'Romanian (RO)', flag: '🇷🇴', nativeName: 'Română (România)'),
-    RegionLanguageOption(code: 'cs-CZ', name: 'Czech (CZ)', flag: '🇨🇿', nativeName: 'Čeština (Česko)'),
-    RegionLanguageOption(code: 'hu-HU', name: 'Hungarian (HU)', flag: '🇭🇺', nativeName: 'Magyar (Magyarország)'),
-    RegionLanguageOption(code: 'el-GR', name: 'Greek (GR)', flag: '🇬🇷', nativeName: 'Ελληνικά (Ελλάδα)'),
-    RegionLanguageOption(code: 'uk-UA', name: 'Ukrainian (UA)', flag: '🇺🇦', nativeName: 'Українська (Україна)'),
-    RegionLanguageOption(code: 'en-IE', name: 'English (IE)', flag: '🇮🇪', nativeName: 'English (Ireland)'),
-    RegionLanguageOption(code: 'de-AT', name: 'German (AT)', flag: '🇦🇹', nativeName: 'Deutsch (Österreich)'),
-    RegionLanguageOption(code: 'de-CH', name: 'German (CH)', flag: '🇨🇭', nativeName: 'Deutsch (Schweiz)'),
-
-    // Oceania
-    RegionLanguageOption(code: 'en-AU', name: 'English (AU)', flag: '🇦🇺', nativeName: 'English (Australia)'),
-    RegionLanguageOption(code: 'en-NZ', name: 'English (NZ)', flag: '🇳🇿', nativeName: 'English (New Zealand)'),
-
-    // Africa
-    RegionLanguageOption(code: 'en-ZA', name: 'English (ZA)', flag: '🇿🇦', nativeName: 'English (South Africa)'),
-    RegionLanguageOption(code: 'en-NG', name: 'English (NG)', flag: '🇳🇬', nativeName: 'English (Nigeria)'),
-    RegionLanguageOption(code: 'en-GH', name: 'English (GH)', flag: '🇬🇭', nativeName: 'English (Ghana)'),
-    RegionLanguageOption(code: 'am-ET', name: 'Amharic (ET)', flag: '🇪🇹', nativeName: 'አማርኛ (ኢትዮጵያ)'),
-    RegionLanguageOption(code: 'sw-KE', name: 'Swahili (KE)', flag: '🇰🇪', nativeName: 'Kiswahili (Kenya)'),
-    RegionLanguageOption(code: 'ar-MA', name: 'Arabic (MA)', flag: '🇲🇦', nativeName: 'العربية (المغرب)'),
-  ];
+  static final List<RegionLanguageOption> regions = GlobalCountriesData.allCountries.map((c) {
+    return RegionLanguageOption(
+      code: c.defaultLanguageCode,
+      name: '${c.name} (${c.code})',
+      flag: c.flag,
+      nativeName: '${c.name} • ${c.dialCode} [${c.currency}]',
+    );
+  }).toList();
 
   const RegionLanguageSelectorDialog({
     super.key,
@@ -145,7 +74,7 @@ class _RegionLanguageSelectorDialogState extends State<RegionLanguageSelectorDia
                   const SizedBox(width: 8),
                   const Expanded(
                     child: Text(
-                      'Global Region & Language (50+ Countries)',
+                      'Global Region & Language (193 Countries 🌍)',
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.signalTextPrimary),
                     ),
                   ),
@@ -155,7 +84,7 @@ class _RegionLanguageSelectorDialogState extends State<RegionLanguageSelectorDia
                       color: const Color(0xFFEFF6FF),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Text('50+ Countries', style: TextStyle(color: Color(0xFF1E60F4), fontSize: 10, fontWeight: FontWeight.bold)),
+                    child: const Text('193 Countries', style: TextStyle(color: Color(0xFF1E60F4), fontSize: 10, fontWeight: FontWeight.bold)),
                   ),
                 ],
               ),

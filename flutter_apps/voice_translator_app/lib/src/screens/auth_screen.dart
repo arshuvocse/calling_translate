@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
+import '../services/global_countries_data.dart';
 import '../services/language_config.dart';
 import '../theme/app_theme.dart';
 
@@ -21,6 +22,7 @@ class _AuthScreenState extends State<AuthScreen> {
   var registerMode = false;
   var sourceLanguage = 'bn-BD';
   var targetLanguage = 'en-US';
+  CountryInfo _selectedCountry = GlobalCountriesData.findByCode('BD');
 
   @override
   void dispose() {
@@ -30,6 +32,156 @@ class _AuthScreenState extends State<AuthScreen> {
     email.dispose();
     password.dispose();
     super.dispose();
+  }
+
+  void _showCountryPickerBottomSheet() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF0F172A),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        String query = '';
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final filtered = GlobalCountriesData.allCountries.where((c) {
+              if (query.isEmpty) return true;
+              final q = query.toLowerCase();
+              return c.name.toLowerCase().contains(q) ||
+                  c.code.toLowerCase().contains(q) ||
+                  c.dialCode.toLowerCase().contains(q) ||
+                  c.region.toLowerCase().contains(q);
+            }).toList();
+
+            return Container(
+              height: MediaQuery.of(context).size.height * 0.82,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.white24,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.public, color: Color(0xFF38BDF8), size: 22),
+                          const SizedBox(width: 8),
+                          const Text(
+                            'Select Country (193 Countries 🌍)',
+                            style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, color: Colors.white70, size: 20),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1E293B),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.white12),
+                    ),
+                    child: TextField(
+                      autofocus: false,
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search, color: Color(0xFF38BDF8), size: 20),
+                        hintText: 'Search 193 countries or dial code (+880, +1, +44)...',
+                        hintStyle: TextStyle(color: Colors.white38, fontSize: 12),
+                        border: InputBorder.none,
+                        contentPadding: EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      onChanged: (val) {
+                        setModalState(() => query = val.trim());
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: ListView.separated(
+                      itemCount: filtered.length,
+                      separatorBuilder: (_, __) => const Divider(color: Colors.white10, height: 1),
+                      itemBuilder: (context, index) {
+                        final country = filtered[index];
+                        final isSelected = _selectedCountry.code == country.code;
+                        return ListTile(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          leading: Text(country.flag, style: const TextStyle(fontSize: 24)),
+                          title: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  country.name,
+                                  style: TextStyle(
+                                    color: isSelected ? const Color(0xFF38BDF8) : Colors.white,
+                                    fontSize: 13.5,
+                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? const Color(0xFF2563EB)
+                                      : const Color(0xFF1E293B),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  country.dialCode,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          subtitle: Text(
+                            '${country.region} • ${country.currency} • ${country.defaultLanguageCode}',
+                            style: const TextStyle(color: Colors.white54, fontSize: 10.5),
+                          ),
+                          trailing: isSelected
+                              ? const Icon(Icons.check_circle_rounded, color: Color(0xFF38BDF8), size: 20)
+                              : null,
+                          onTap: () {
+                            setState(() {
+                              _selectedCountry = country;
+                              if (LanguageConfig.languages.any((l) => l.code == country.defaultLanguageCode)) {
+                                sourceLanguage = country.defaultLanguageCode;
+                              }
+                            });
+                            Navigator.pop(ctx);
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   @override
@@ -164,9 +316,45 @@ class _AuthScreenState extends State<AuthScreen> {
                                 icon: Icons.alternate_email,
                               ),
                               const SizedBox(height: 16),
+                              // 193 Countries Selector Tile (Item 12)
+                              InkWell(
+                                onTap: _showCountryPickerBottomSheet,
+                                borderRadius: BorderRadius.circular(16),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF0D0A22),
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(color: const Color(0xFF38BDF8).withValues(alpha: 0.5)),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Text(_selectedCountry.flag, style: const TextStyle(fontSize: 22)),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              '${_selectedCountry.name} (${_selectedCountry.dialCode})',
+                                              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+                                            ),
+                                            const Text(
+                                              '193 Countries Supported • Tap to change',
+                                              style: TextStyle(color: Colors.white54, fontSize: 10.5),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const Icon(Icons.arrow_drop_down, color: Color(0xFF38BDF8), size: 22),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 16),
                               _buildTextField(
                                 controller: phone,
-                                hint: 'Phone Number (Required e.g. +880 17XXXXXXXX)',
+                                hint: 'Phone Number (${_selectedCountry.dialCode} XXXXXXXXX)',
                                 icon: Icons.phone_android_rounded,
                                 keyboardType: TextInputType.phone,
                               ),
@@ -425,6 +613,7 @@ class _AuthScreenState extends State<AuthScreen> {
         state.setErrorMessage('Password must be at least 6 characters.');
         return;
       }
+      final fullPhone = phoneText.startsWith('+') ? phoneText : '${_selectedCountry.dialCode}$phoneText';
       await state.register(
         nameText,
         emailText,
@@ -432,7 +621,7 @@ class _AuthScreenState extends State<AuthScreen> {
         sourceLanguage,
         targetLanguage,
         username: username.text.trim().isNotEmpty ? username.text.trim() : null,
-        phone: phoneText,
+        phone: fullPhone,
       );
     } else {
       if (emailText.isEmpty) {

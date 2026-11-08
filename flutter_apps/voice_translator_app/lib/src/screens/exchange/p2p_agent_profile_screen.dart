@@ -202,12 +202,12 @@ class P2pAgentProfileScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '১০০% নিরাপদ এসক্রো ডিপোজিট গ্যারান্টি',
+                          '100% Secure Escrow Deposit Guarantee',
                           style: TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
                         ),
                         SizedBox(height: 3),
                         Text(
-                          'এই এজেন্টের \$5,000 USDT (৳৬,০০,০০০) সিকিউরিটি জামানত SkayHigh স্মার্ট এসক্রো ভল্টে লক করা রয়েছে। আপনার লেনদেন সম্পূর্ণ সুরক্ষিত।',
+                          'This agent holds \$5,000 USDT in collateral security locked inside SkayHigh Smart Escrow Vault. Your exchange orders are fully protected.',
                           style: TextStyle(color: Colors.white70, fontSize: 11, height: 1.3),
                         ),
                       ],
@@ -221,7 +221,7 @@ class P2pAgentProfileScreen extends StatelessWidget {
 
             // 3. 30-Day Performance Metrics Grid
             const Text(
-              '৩০ দিনের ট্রেডিং পরিসংখ্যান (30d Performance)',
+              '30-Day Trading Performance Metrics',
               style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 10),
@@ -279,7 +279,7 @@ class P2pAgentProfileScreen extends StatelessWidget {
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'লাইভ রেট ও লিকুইডিটি (Rates & Limits)',
+                          'Live Exchange Rates & Liquidity Limits',
                           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -358,7 +358,7 @@ class P2pAgentProfileScreen extends StatelessWidget {
 
             // 5. Payment Methods Supported
             const Text(
-              'সাপোর্টেড পেমেন্ট মেথড (Payment Methods)',
+              'Supported Payment Methods',
               style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 10),
@@ -384,11 +384,11 @@ class P2pAgentProfileScreen extends StatelessWidget {
 
             // 6. Recent Trader Reviews
             const Text(
-              'গ্রাহকদের রিভিউ (Customer Feedback)',
+              'Verified Customer Reviews & Feedback',
               style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 10),
-            _buildReviewCard('Rakib Hasan', '5.0', 'অসাধারণ সার্ভিস! ২ মিনিটের ভেতর bKash পেমেন্ট কনফার্ম করেছে। Recommended!'),
+            _buildReviewCard('Rakib Hasan', '5.0', 'Outstanding service! Confirmed payout and escrow release in under 2 minutes. Recommended!'),
             const SizedBox(height: 8),
             _buildReviewCard('Tanvir Ahmed', '5.0', 'Trusted agent, fast release and honest rate. Will trade again.'),
 
@@ -427,7 +427,7 @@ class P2pAgentProfileScreen extends StatelessWidget {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                   ),
                   icon: const Icon(Icons.swap_horiz, color: Colors.white, size: 20),
-                  label: const Text('লেনদেন শুরু করুন', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  label: const Text('Start P2P Exchange', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                   onPressed: () {
                     Navigator.push(
                       context,

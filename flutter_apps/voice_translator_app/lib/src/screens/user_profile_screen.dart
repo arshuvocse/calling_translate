@@ -18,6 +18,7 @@ import 'profile/contact_basic_info_screen.dart';
 import 'profile/detailed_about_screen.dart';
 import 'profile/edit_profile_screen.dart';
 import 'profile/social_links_screen.dart';
+import 'settings/followers_following_screen.dart';
 
 class UserProfileScreen extends StatefulWidget {
   final String? userId;
@@ -413,6 +414,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           // Spacing for overlapping avatar
           const SizedBox(height: 52),
 
+          // CIRCULAR SOCIAL ICONS ROW (Item 9 & Screenshot media_1794168249304_648d4998.jpg)
+          _buildCircularSocialIconsBar(details, isMe, context),
+          const SizedBox(height: 10),
+
           // User Details: Name, Verified Badge, Category, Bio, Location (Screen 1 exact)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -473,28 +478,40 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-
-                // PUBLIC SOCIAL MEDIA PERSONA LINKS (Facebook, Twitter/X, Instagram, YouTube, WhatsApp)
-                _buildPublicSocialPersonaCard(details, isMe, context),
                 const SizedBox(height: 14),
 
-                // 3 Stats Metrics matching Screen 1 (Subscribed, Subscribers, Friends)
+                // 3 Stats Metrics matching User Requirement (Supporting, Supporters, Friends)
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
                     _buildFbHeaderStat(
-                      icon: Icons.subscriptions_rounded,
+                      icon: Icons.volunteer_activism_rounded,
                       color: const Color(0xFF7C3AED),
                       count: _formatCount(details.subscribedCount),
-                      label: 'Subscribed',
+                      label: 'Supporting',
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const FollowersFollowingScreen(initialTabIndex: 1),
+                          ),
+                        );
+                      },
                     ),
                     Container(width: 1, height: 32, color: const Color(0xFFE2E8F0)),
                     _buildFbHeaderStat(
                       icon: Icons.people_alt_rounded,
                       color: const Color(0xFF2563EB),
                       count: _formatCount(details.subscribersCount),
-                      label: 'Subscribers',
+                      label: 'Supporters',
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const FollowersFollowingScreen(initialTabIndex: 0),
+                          ),
+                        );
+                      },
                     ),
                     Container(width: 1, height: 32, color: const Color(0xFFE2E8F0)),
                     _buildFbHeaderStat(
@@ -502,16 +519,24 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                       color: const Color(0xFF10B981),
                       count: _formatCount(details.friendsCount),
                       label: 'Friends',
+                      onTap: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('${details.friendsCount} Friends connected on SkayHigh!'),
+                            duration: const Duration(seconds: 2),
+                          ),
+                        );
+                      },
                     ),
                   ],
                 ),
                 const SizedBox(height: 14),
 
-                // Action Buttons Row: Edit Profile / Message, Connect, Dropdown
+                // Action Buttons Row: Support / Message / Connect / Dropdown
                 Row(
                   children: [
                     if (!isMe) ...[
-                      // Subscribe / Subscribed Toggle Button (YouTube Style)
+                      // Support / Supporting Toggle Button (User Request: Support replaces Follow/Subscribe)
                       InkWell(
                         onTap: () async {
                           setState(() {
@@ -532,8 +557,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                                 backgroundColor: _isSubscribed ? const Color(0xFFDC2626) : const Color(0xFF334155),
                                 content: Text(
                                   _isSubscribed
-                                      ? 'Subscribed! 🔔 You will receive notifications for all new posts and videos.'
-                                      : 'Unsubscribed from channel.',
+                                      ? 'Supporting! 🔔 You will receive notifications for all new posts and videos.'
+                                      : 'Stopped supporting creator.',
                                 ),
                               ),
                             );
@@ -542,7 +567,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                         borderRadius: BorderRadius.circular(20),
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 200),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                           decoration: BoxDecoration(
                             color: _isSubscribed ? const Color(0xFFE2E8F0) : const Color(0xFFDC2626),
                             borderRadius: BorderRadius.circular(20),
@@ -551,16 +576,16 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
-                                _isSubscribed ? Icons.notifications_active_rounded : Icons.subscriptions_rounded,
+                                _isSubscribed ? Icons.notifications_active_rounded : Icons.volunteer_activism_rounded,
                                 color: _isSubscribed ? const Color(0xFF334155) : Colors.white,
-                                size: 14,
+                                size: 15,
                               ),
-                              const SizedBox(width: 4),
+                              const SizedBox(width: 5),
                               Text(
-                                _isSubscribed ? 'Subscribed' : 'Subscribe',
+                                _isSubscribed ? 'Supporting' : 'Support',
                                 style: TextStyle(
                                   color: _isSubscribed ? const Color(0xFF334155) : Colors.white,
-                                  fontSize: 12,
+                                  fontSize: 12.5,
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
@@ -683,6 +708,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
                 // Galaxy Level Card
                 _buildGalaxyLevelCard(),
+
+                const SizedBox(height: 12),
+
+                // PUBLIC SOCIAL MEDIA PERSONA LINKS (Item 9: Facebook, Twitter/X, Instagram, YouTube, WhatsApp)
+                _buildPublicSocialPersonaCard(details, isMe, context),
               ],
             ),
           ),
@@ -697,27 +727,166 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     required Color color,
     required String count,
     required String label,
+    VoidCallback? onTap,
   }) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: color, size: 16),
-            const SizedBox(width: 4),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: color, size: 16),
+                const SizedBox(width: 4),
+                Text(
+                  count,
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFF0F172A)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 2),
             Text(
-              count,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Color(0xFF0F172A)),
+              label,
+              style: const TextStyle(color: Color(0xFF64748B), fontSize: 11, fontWeight: FontWeight.w500),
             ),
           ],
         ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          style: const TextStyle(color: Color(0xFF64748B), fontSize: 11, fontWeight: FontWeight.w500),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // CIRCULAR SOCIAL BRAND ICONS (Item 9 & Screenshot media_1794168249304_648d4998.jpg)
+  // ---------------------------------------------------------------------------
+  Widget _buildCircularSocialIconsBar(UserProfileDetails details, bool isMe, BuildContext context) {
+    final username = (_user?.username != null && _user!.username!.isNotEmpty)
+        ? _user!.username!
+        : (details.name.isNotEmpty ? details.name.replaceAll(' ', '').toLowerCase() : 'babu');
+    final rawPhone = (details.phone.isNotEmpty) ? details.phone : '+8801700000000';
+    final cleanPhone = rawPhone.replaceAll(RegExp(r'[^0-9+]'), '');
+
+    final List<Map<String, dynamic>> icons = [
+      {
+        'platform': 'Facebook',
+        'key': 'facebook',
+        'icon': Icons.facebook,
+        'color': const Color(0xFF1877F2),
+        'bgColor': const Color(0xFF1877F2),
+        'url': details.socialLinks['facebook'] ?? 'https://facebook.com/$username',
+        'handle': details.socialLinks['facebook'] ?? '@$username',
+      },
+      {
+        'platform': 'YouTube',
+        'key': 'youtube',
+        'icon': Icons.play_arrow_rounded,
+        'color': const Color(0xFFFF0000),
+        'bgColor': const Color(0xFFFF0000),
+        'url': details.socialLinks['youtube'] ?? 'https://youtube.com/@$username',
+        'handle': details.socialLinks['youtube'] ?? '@$username',
+      },
+      {
+        'platform': 'Instagram',
+        'key': 'instagram',
+        'icon': Icons.camera_alt_rounded,
+        'color': const Color(0xFFE1306C),
+        'gradient': const LinearGradient(
+          colors: [Color(0xFF833AB4), Color(0xFFFD1D1D), Color(0xFFFCB045)],
+          begin: Alignment.bottomLeft,
+          end: Alignment.topRight,
         ),
-      ],
+        'url': details.socialLinks['instagram'] ?? 'https://instagram.com/$username',
+        'handle': details.socialLinks['instagram'] ?? '@$username',
+      },
+      {
+        'platform': 'Twitter / X',
+        'key': 'twitter',
+        'icon': Icons.close_rounded,
+        'isX': true,
+        'color': const Color(0xFF0F172A),
+        'bgColor': const Color(0xFF000000),
+        'url': details.socialLinks['twitter'] ?? 'https://x.com/$username',
+        'handle': details.socialLinks['twitter'] ?? '@$username',
+      },
+      {
+        'platform': 'WhatsApp',
+        'key': 'whatsapp',
+        'icon': Icons.chat_rounded,
+        'color': const Color(0xFF25D366),
+        'bgColor': const Color(0xFF25D366),
+        'url': details.socialLinks['whatsapp'] ?? 'https://wa.me/$cleanPhone',
+        'handle': details.socialLinks['whatsapp'] ?? cleanPhone,
+      },
+    ];
+
+    return Center(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x18000000),
+              blurRadius: 10,
+              offset: Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: icons.map((item) {
+            final isX = item['isX'] == true;
+            final gradient = item['gradient'] as Gradient?;
+            final bgColor = item['bgColor'] as Color?;
+            final color = item['color'] as Color;
+            final icon = item['icon'] as IconData;
+
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Tooltip(
+                message: '${item['platform']}: ${item['url']}',
+                child: InkWell(
+                  onTap: () => _showSocialLinkActionSheet(context, item),
+                  borderRadius: BorderRadius.circular(20),
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: gradient == null ? (bgColor ?? color) : null,
+                      gradient: gradient,
+                      border: Border.all(color: Colors.white, width: 2),
+                      boxShadow: [
+                        BoxShadow(
+                          color: (bgColor ?? color).withValues(alpha: 0.35),
+                          blurRadius: 5,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Center(
+                      child: isX
+                          ? const Text(
+                              '𝕏',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            )
+                          : Icon(icon, color: Colors.white, size: 18),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ),
     );
   }
 
@@ -806,28 +975,33 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(5),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF2563EB), Color(0xFF7C3AED)],
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(5),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF2563EB), Color(0xFF7C3AED)],
+                        ),
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                      borderRadius: BorderRadius.circular(8),
+                      child: const Icon(Icons.public_rounded, color: Colors.white, size: 14),
                     ),
-                    child: const Icon(Icons.public_rounded, color: Colors.white, size: 14),
-                  ),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'Public Social Presence',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF0F172A),
+                    const SizedBox(width: 8),
+                    const Flexible(
+                      child: Text(
+                        'Public Social Presence',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               if (isMe)
                 InkWell(
@@ -1131,16 +1305,22 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: const [
-                    Icon(Icons.workspace_premium_rounded, color: Colors.amberAccent, size: 16),
-                    SizedBox(width: 6),
-                    Text(
-                      'CreatorHub & Leaderboard',
-                      style: TextStyle(color: Color(0xFFC4B5FD), fontSize: 11, fontWeight: FontWeight.bold),
-                    ),
-                  ],
+                Expanded(
+                  child: Row(
+                    children: const [
+                      Icon(Icons.workspace_premium_rounded, color: Colors.amberAccent, size: 16),
+                      SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'CreatorHub & Leaderboard',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: Color(0xFFC4B5FD), fontSize: 11, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 Row(
                   children: const [
                     Text('View Rankings', style: TextStyle(color: Color(0xFF38BDF8), fontSize: 10.5, fontWeight: FontWeight.bold)),
@@ -1241,9 +1421,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     final stats = [
       {'icon': Icons.article_outlined, 'color': const Color(0xFF7C3AED), 'count': '124', 'label': 'Post', 'active': true},
       {'icon': Icons.favorite_rounded, 'color': const Color(0xFFEF4444), 'count': '8.5K', 'label': 'Likes', 'active': false},
-      {'icon': Icons.subscriptions_rounded, 'color': const Color(0xFFDC2626), 'count': subFormatted, 'label': 'Subscribers', 'active': false},
-      {'icon': Icons.notifications_active_outlined, 'color': const Color(0xFF0284C7), 'count': subbedFormatted, 'label': 'Subscribed', 'active': false},
-      {'icon': Icons.handshake_outlined, 'color': const Color(0xFF10B981), 'count': '850', 'label': 'Connections', 'active': false},
+      {'icon': Icons.people_alt_rounded, 'color': const Color(0xFFDC2626), 'count': subFormatted, 'label': 'Supporters', 'active': false},
+      {'icon': Icons.volunteer_activism_rounded, 'color': const Color(0xFF0284C7), 'count': subbedFormatted, 'label': 'Supporting', 'active': false},
+      {'icon': Icons.handshake_rounded, 'color': const Color(0xFF10B981), 'count': '850', 'label': 'Friends', 'active': false},
       {'icon': Icons.public_rounded, 'color': const Color(0xFFF59E0B), 'count': '125', 'label': 'Nearby Galaxy', 'active': false},
     ];
 
@@ -1782,48 +1962,51 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           const SizedBox(height: 12),
           const Divider(height: 1, color: Color(0xFFF1F5F9)),
           const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _buildComposerAction(
-                Icons.edit_note_rounded,
-                const Color(0xFF7C3AED),
-                'Post',
-                () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const CreateUnifiedPostScreen(initialTabIndex: 0)),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _buildComposerAction(
+                  Icons.edit_note_rounded,
+                  const Color(0xFF7C3AED),
+                  'Post',
+                  () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const CreateUnifiedPostScreen(initialTabIndex: 0)),
+                  ),
                 ),
-              ),
-              _buildComposerAction(
-                Icons.image_outlined,
-                const Color(0xFF10B981),
-                'Photo',
-                () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const CreateUnifiedPostScreen(initialTabIndex: 0)),
+                _buildComposerAction(
+                  Icons.image_outlined,
+                  const Color(0xFF10B981),
+                  'Photo',
+                  () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const CreateUnifiedPostScreen(initialTabIndex: 0)),
+                  ),
                 ),
-              ),
-              _buildComposerAction(
-                Icons.video_call_rounded,
-                const Color(0xFF00C6FF),
-                'Video (Thumbnail)',
-                () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const CreateUnifiedPostScreen(initialTabIndex: 1)),
+                _buildComposerAction(
+                  Icons.video_call_rounded,
+                  const Color(0xFF00C6FF),
+                  'Video (Thumbnail)',
+                  () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const CreateUnifiedPostScreen(initialTabIndex: 1)),
+                  ),
                 ),
-              ),
-              _buildComposerAction(
-                Icons.sensors_rounded,
-                const Color(0xFFEF4444),
-                'Live',
-                () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LiveHubScreen())),
-              ),
-              _buildComposerAction(
-                Icons.poll_outlined,
-                const Color(0xFFFBBF24),
-                'Poll',
-                () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const CreateUnifiedPostScreen(initialTabIndex: 0)),
+                _buildComposerAction(
+                  Icons.sensors_rounded,
+                  const Color(0xFFEF4444),
+                  'Live',
+                  () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LiveHubScreen())),
                 ),
-              ),
-            ],
+                _buildComposerAction(
+                  Icons.poll_outlined,
+                  const Color(0xFFFBBF24),
+                  'Poll',
+                  () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const CreateUnifiedPostScreen(initialTabIndex: 0)),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -1995,64 +2178,70 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           const SizedBox(height: 12),
 
           // Action Row: Like, Comment, Share, Bookmark
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              InkWell(
-                onTap: () {
-                  setState(() {
-                    _isLiked = !_isLiked;
-                    _likesCount += _isLiked ? 1 : -1;
-                  });
-                },
-                child: Row(
-                  children: [
-                    Icon(
-                      _isLiked ? Icons.favorite : Icons.favorite_border,
-                      color: _isLiked ? Colors.redAccent : const Color(0xFFEF4444),
-                      size: 18,
-                    ),
-                    const SizedBox(width: 4),
-                    Text('$_likesCount Like', style: const TextStyle(fontSize: 12, color: Color(0xFF475569))),
-                  ],
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                InkWell(
+                  onTap: () {
+                    setState(() {
+                      _isLiked = !_isLiked;
+                      _likesCount += _isLiked ? 1 : -1;
+                    });
+                  },
+                  child: Row(
+                    children: [
+                      Icon(
+                        _isLiked ? Icons.favorite : Icons.favorite_border,
+                        color: _isLiked ? Colors.redAccent : const Color(0xFFEF4444),
+                        size: 18,
+                      ),
+                      const SizedBox(width: 4),
+                      Text('$_likesCount Like', style: const TextStyle(fontSize: 12, color: Color(0xFF475569))),
+                    ],
+                  ),
                 ),
-              ),
-              InkWell(
-                onTap: () {},
-                child: Row(
-                  children: [
-                    const Icon(Icons.chat_bubble_outline_rounded, color: Color(0xFF64748B), size: 17),
-                    const SizedBox(width: 4),
-                    Text('$_commentsCount Comment', style: const TextStyle(fontSize: 12, color: Color(0xFF475569))),
-                  ],
+                const SizedBox(width: 14),
+                InkWell(
+                  onTap: () {},
+                  child: Row(
+                    children: [
+                      const Icon(Icons.chat_bubble_outline_rounded, color: Color(0xFF64748B), size: 17),
+                      const SizedBox(width: 4),
+                      Text('$_commentsCount Comment', style: const TextStyle(fontSize: 12, color: Color(0xFF475569))),
+                    ],
+                  ),
                 ),
-              ),
-              InkWell(
-                onTap: () {},
-                child: Row(
-                  children: [
-                    const Icon(Icons.share_outlined, color: Color(0xFF64748B), size: 17),
-                    const SizedBox(width: 4),
-                    Text('$_sharesCount Share', style: const TextStyle(fontSize: 12, color: Color(0xFF475569))),
-                  ],
+                const SizedBox(width: 14),
+                InkWell(
+                  onTap: () {},
+                  child: Row(
+                    children: [
+                      const Icon(Icons.share_outlined, color: Color(0xFF64748B), size: 17),
+                      const SizedBox(width: 4),
+                      Text('$_sharesCount Share', style: const TextStyle(fontSize: 12, color: Color(0xFF475569))),
+                    ],
+                  ),
                 ),
-              ),
-              IconButton(
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                icon: Icon(
-                  _isSaved ? Icons.bookmark : Icons.bookmark_border_rounded,
-                  color: _isSaved ? const Color(0xFF7C3AED) : const Color(0xFF64748B),
-                  size: 20,
+                const SizedBox(width: 8),
+                IconButton(
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  icon: Icon(
+                    _isSaved ? Icons.bookmark : Icons.bookmark_border_rounded,
+                    color: _isSaved ? const Color(0xFF7C3AED) : const Color(0xFF64748B),
+                    size: 20,
+                  ),
+                  onPressed: () {
+                    setState(() => _isSaved = !_isSaved);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(_isSaved ? 'Saved to bookmarks' : 'Removed from bookmarks')),
+                    );
+                  },
                 ),
-                onPressed: () {
-                  setState(() => _isSaved = !_isSaved);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(_isSaved ? 'Saved to bookmarks' : 'Removed from bookmarks')),
-                  );
-                },
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),

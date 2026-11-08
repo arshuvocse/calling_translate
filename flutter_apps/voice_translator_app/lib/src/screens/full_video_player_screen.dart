@@ -448,7 +448,16 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                               if (_isSubscribed) ...[
                                 const SizedBox(width: 6),
                                 GestureDetector(
-                                  onTap: _showBellPreferenceSheet,
+                                  onTap: () {
+                                    setState(() => _bellPreference = 'ALL');
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        backgroundColor: const Color(0xFF10B981),
+                                        content: Text('🔔 Automatic notifications enabled! You will receive notifications for every new video from ${_currentVideo.authorName}.'),
+                                      ),
+                                    );
+                                    _showBellPreferenceSheet();
+                                  },
                                   child: Container(
                                     padding: const EdgeInsets.all(7),
                                     decoration: BoxDecoration(

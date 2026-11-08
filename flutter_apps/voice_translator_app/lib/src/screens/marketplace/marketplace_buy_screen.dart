@@ -242,7 +242,7 @@ class _MarketPlaceBuyScreenState extends State<MarketPlaceBuyScreen> {
                               Icon(Icons.shield_rounded, color: Colors.white, size: 10),
                               SizedBox(width: 2),
                               Text(
-                                'ডিল',
+                                'DEAL',
                                 style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
                               ),
                             ],

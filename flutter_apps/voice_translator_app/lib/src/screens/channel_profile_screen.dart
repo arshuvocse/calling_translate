@@ -355,7 +355,16 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> with Single
                         if (_isSubscribed) ...[
                           const SizedBox(width: 8),
                           InkWell(
-                            onTap: _showBellPreferenceSheet,
+                            onTap: () {
+                              setState(() => _bellPreference = 'ALL');
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  backgroundColor: const Color(0xFF10B981),
+                                  content: Text('🔔 Automatic notifications enabled! You will receive notifications for every new video from ${channel.name}.'),
+                                ),
+                              );
+                              _showBellPreferenceSheet();
+                            },
                             borderRadius: BorderRadius.circular(20),
                             child: Container(
                               padding: const EdgeInsets.all(10),

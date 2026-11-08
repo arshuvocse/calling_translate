@@ -303,7 +303,7 @@ class _MarketPlaceProductDetailScreenState extends State<MarketPlaceProductDetai
                             const SizedBox(width: 8),
                             const Expanded(
                               child: Text(
-                                'প্রতারণামুক্ত নিরাপদ ডিল (Secure Deal Escrow)',
+                                'Fraud-Free Secure Deal Escrow',
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 13,
@@ -318,7 +318,7 @@ class _MarketPlaceProductDetailScreenState extends State<MarketPlaceProductDetai
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: const Text(
-                                '100% সুরক্ষিত',
+                                '100% PROTECTED',
                                 style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
                               ),
                             ),
@@ -326,7 +326,7 @@ class _MarketPlaceProductDetailScreenState extends State<MarketPlaceProductDetai
                         ),
                         const SizedBox(height: 8),
                         const Text(
-                          'মাঠ পর্যায়ে সরাসরি পণ্য বুঝে পেয়ে পরীক্ষা করার পর আপনার টাকা বিক্রেতার কাছে রিলিজ হবে। পণ্য না পেলে বা কোনো গরমিল থাকলে সাথে সাথে ১০০% রিফান্ড পাবেন।',
+                          'Your funds remain locked safely in escrow until you physically inspect and accept the item. Get an instant 100% refund if the item does not match description.',
                           style: TextStyle(color: Color(0xFF047857), fontSize: 11.5, height: 1.4),
                         ),
                         const SizedBox(height: 10),
@@ -334,18 +334,18 @@ class _MarketPlaceProductDetailScreenState extends State<MarketPlaceProductDetai
                           children: [
                             const Icon(Icons.check_circle, color: Color(0xFF059669), size: 14),
                             const SizedBox(width: 4),
-                            const Text('মাঠ পর্যায়ে যাচাই', style: TextStyle(color: Color(0xFF065F46), fontSize: 11, fontWeight: FontWeight.w600)),
+                            const Text('Physical Inspection', style: TextStyle(color: Color(0xFF065F46), fontSize: 11, fontWeight: FontWeight.w600)),
                             const SizedBox(width: 12),
                             const Icon(Icons.check_circle, color: Color(0xFF059669), size: 14),
                             const SizedBox(width: 4),
-                            const Text('সেফ এসক্রো ডিপোজিট', style: TextStyle(color: Color(0xFF065F46), fontSize: 11, fontWeight: FontWeight.w600)),
+                            const Text('Smart Escrow Vault', style: TextStyle(color: Color(0xFF065F46), fontSize: 11, fontWeight: FontWeight.w600)),
                             const Spacer(),
                             GestureDetector(
                               onTap: () => Navigator.of(context).push(
                                 MaterialPageRoute(builder: (_) => const SecureDealShellScreen()),
                               ),
                               child: const Text(
-                                'পলিসি জানুন >',
+                                'Learn Policy >',
                                 style: TextStyle(color: Color(0xFF059669), fontSize: 11, fontWeight: FontWeight.bold, decoration: TextDecoration.underline),
                               ),
                             ),
@@ -432,11 +432,11 @@ class _MarketPlaceProductDetailScreenState extends State<MarketPlaceProductDetai
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Text(
-                              'নিরাপদ ডিল করুন',
+                              'Make Secure Deal',
                               style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.bold),
                             ),
                             Text(
-                              'প্রতারণামুক্ত এসক্রো (${_product.formattedPrice})',
+                              'Protected Escrow (${_product.formattedPrice})',
                               style: const TextStyle(color: Colors.white70, fontSize: 9.5),
                             ),
                           ],
@@ -454,7 +454,7 @@ class _MarketPlaceProductDetailScreenState extends State<MarketPlaceProductDetai
   }
 
   void _showInitiateSecureDealModal(BuildContext context) {
-    String selectedHandover = 'মাঠ পর্যায়ে সরাসরি দেখা করে যাচাই (Direct In-Person)';
+    String selectedHandover = 'Direct In-Person Handover (Field Verified)';
     String selectedPayment = 'bKash';
     bool isProcessing = false;
 
@@ -506,11 +506,11 @@ class _MarketPlaceProductDetailScreenState extends State<MarketPlaceProductDetai
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'নিরাপদ এসক্রো ডিল (Secure Deal)',
+                                'Secure Escrow Deal',
                                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF0F172A)),
                               ),
                               Text(
-                                'মাঠ পর্যায়ে প্রতারণা এড়াতে সুরক্ষিত এসক্রো সুরক্ষা',
+                                'Fraud-free smart escrow protection with in-person inspection.',
                                 style: TextStyle(fontSize: 11, color: Color(0xFF64748B)),
                               ),
                             ],
@@ -540,7 +540,7 @@ class _MarketPlaceProductDetailScreenState extends State<MarketPlaceProductDetai
                               children: [
                                 Text(_product.title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F172A)), maxLines: 1),
                                 const SizedBox(height: 2),
-                                Text('বিক্রেতা: ${_product.sellerName}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                                Text('Seller: ${_product.sellerName}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
                                 const SizedBox(height: 2),
                                 Text(_product.formattedPrice, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF2563EB))),
                               ],

@@ -42,7 +42,7 @@ class MarketListingModel {
     this.likesCount = 15,
     this.isFeatured = false,
     this.isDealProtected = true,
-    this.escrowTerms = 'মাঠ পর্যায়ে সরাসরি পণ্য বুঝে নিয়ে পরীক্ষা করার পর টাকা বিক্রেতার কাছে রিলিজ হবে।',
+    this.escrowTerms = 'Funds will be securely released to the seller only after physical verification and inspection of the item.',
     required this.createdAt,
     this.isFavorite = false,
   });

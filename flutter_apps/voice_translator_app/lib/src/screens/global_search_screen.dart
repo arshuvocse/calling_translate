@@ -10,6 +10,7 @@ import 'user_profile_screen.dart';
 import 'shorts_feed_screen.dart';
 import 'live_stream_viewer_screen.dart';
 import 'channel_profile_screen.dart';
+import 'chat_screen.dart';
 
 class GlobalSearchScreen extends StatefulWidget {
   const GlobalSearchScreen({super.key});
@@ -64,10 +65,15 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> with SingleTick
           autofocus: true,
           style: const TextStyle(color: Colors.white, fontSize: 14),
           decoration: const InputDecoration(
-            hintText: 'Search all: people, videos, posts, deals...',
+            hintText: 'Search phone number, people, videos, posts...',
             hintStyle: TextStyle(color: Colors.white38, fontSize: 13),
             border: InputBorder.none,
           ),
+          onChanged: (val) {
+            if (val.replaceAll(RegExp(r'\D'), '').length >= 6) {
+              _performSearch(val);
+            }
+          },
           onSubmitted: _performSearch,
         ),
         actions: [
@@ -140,7 +146,10 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> with SingleTick
   }
 
   Widget _buildAllTab() {
-    final queryText = _searchController.text.trim().toLowerCase().replaceAll('@', '');
+    final rawQuery = _searchController.text.trim();
+    final digitsOnly = rawQuery.replaceAll(RegExp(r'\D'), '');
+    final isPhoneSearch = digitsOnly.length >= 6;
+    final queryText = rawQuery.toLowerCase().replaceAll('@', '');
     AppUser? exactMatch;
     if (queryText.isNotEmpty && _searchResult!.people.isNotEmpty) {
       final first = _searchResult!.people.first;
@@ -153,6 +162,72 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> with SingleTick
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (isPhoneSearch) ...[
+          Container(
+            padding: const EdgeInsets.all(14),
+            margin: const EdgeInsets.only(bottom: 16),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF064E3B), Color(0xFF0F172A)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFF10B981), width: 1.3),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF10B981),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.phone_forwarded_rounded, color: Colors.white, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Direct Number Chat: $rawQuery',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'Instant WhatsApp / Imo style direct messaging & calling',
+                        style: TextStyle(color: Colors.white70, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF10B981),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  ),
+                  onPressed: () {
+                    final targetUser = AppUser(
+                      id: 'phone_$digitsOnly',
+                      displayName: 'User ($rawQuery)',
+                      email: '$digitsOnly@skayhigh.com',
+                      username: rawQuery,
+                      preferredSourceLanguage: 'en-US',
+                      preferredTargetLanguage: 'en-US',
+                    );
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => ChatScreen(remoteUser: targetUser)),
+                    );
+                  },
+                  icon: const Icon(Icons.chat_bubble_rounded, color: Colors.white, size: 15),
+                  label: const Text('Chat Now', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                ),
+              ],
+            ),
+          ),
+        ],
         if (exactMatch != null) ...[
           Container(
             padding: const EdgeInsets.all(14),

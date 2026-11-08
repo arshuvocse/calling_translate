@@ -801,6 +801,28 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
             icon: const Icon(Icons.sentiment_satisfied_alt_outlined, color: AppTheme.signalTextSecondary),
           ),
           IconButton(
+            tooltip: 'Locked Chats (WhatsApp Chat Lock)',
+            onPressed: () {
+              if (_isLockedUnlocked) {
+                setState(() {
+                  _isLockedUnlocked = false;
+                  if (_selectedCategory == 'Locked 🔒') {
+                    _selectedCategory = 'All';
+                  }
+                });
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('🔒 Locked Chats folder is now locked and hidden.')),
+                );
+              } else {
+                _showUnlockDialog();
+              }
+            },
+            icon: Icon(
+              _isLockedUnlocked ? Icons.lock_open_rounded : Icons.lock_person_rounded,
+              color: const Color(0xFF6366F1),
+            ),
+          ),
+          IconButton(
             tooltip: 'Filter',
             onPressed: _showFilterSheet,
             icon: const Icon(Icons.format_list_bulleted, color: AppTheme.signalTextSecondary),
@@ -901,14 +923,21 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                   height: 34,
                   child: ListView(
                     scrollDirection: Axis.horizontal,
-                    children: ['All', 'Groups', 'Unread', 'Family', 'Friends', 'Work'].map((cat) {
+                    children: ['All', 'Locked 🔒', 'Groups', 'Unread', 'Family', 'Friends', 'Work'].map((cat) {
                       final isSelected = _selectedCategory == cat;
                       return Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: ChoiceChip(
                           label: Text(cat),
                           selected: isSelected,
-                          onSelected: (_) => setState(() => _selectedCategory = cat),
+                          onSelected: (_) {
+                            if (cat == 'Locked 🔒' && !_isLockedUnlocked) {
+                              setState(() => _selectedCategory = cat);
+                              _showUnlockDialog();
+                            } else {
+                              setState(() => _selectedCategory = cat);
+                            }
+                          },
                           selectedColor: const Color(0xFF6366F1),
                           backgroundColor: const Color(0xFFF1F5F9),
                           labelStyle: TextStyle(
@@ -1049,6 +1078,9 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                             ? ListView.separated(
                                 padding: const EdgeInsets.symmetric(vertical: 4),
                                 itemCount: liveUsers.where((u) {
+                                  if (_selectedCategory == 'Locked 🔒') {
+                                    return _lockedChatIds.contains(u.id);
+                                  }
                                   if (_lockedChatIds.contains(u.id) && !_isLockedUnlocked) {
                                     return false;
                                   }
@@ -1057,6 +1089,9 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                                 separatorBuilder: (_, __) => const Divider(height: 1, indent: 76, endIndent: 20, color: Color(0xFFF1F5F9)),
                                 itemBuilder: (context, index) {
                                   final visibleUsers = liveUsers.where((u) {
+                                    if (_selectedCategory == 'Locked 🔒') {
+                                      return _lockedChatIds.contains(u.id);
+                                    }
                                     if (_lockedChatIds.contains(u.id) && !_isLockedUnlocked) {
                                       return false;
                                     }
@@ -1143,13 +1178,22 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                                         fontSize: 12,
                                       ),
                                     ),
-                                    trailing: Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      crossAxisAlignment: CrossAxisAlignment.end,
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Text(
+                                        IconButton(
+                                          tooltip: isLocked ? 'Unlock Chat' : 'Lock Chat (WhatsApp Style)',
+                                          visualDensity: VisualDensity.compact,
+                                          icon: Icon(
+                                            isLocked ? Icons.lock_rounded : Icons.lock_open_outlined,
+                                            size: 18,
+                                            color: isLocked ? const Color(0xFF6366F1) : Colors.black38,
+                                          ),
+                                          onPressed: () => _toggleLockChat(user.id, user.displayName),
+                                        ),
+                                        const Text(
                                           'Online',
-                                          style: const TextStyle(color: AppTheme.onlineGreen, fontSize: 11, fontWeight: FontWeight.w600),
+                                          style: TextStyle(color: AppTheme.onlineGreen, fontSize: 11, fontWeight: FontWeight.w600),
                                         ),
                                       ],
                                     ),
@@ -1170,6 +1214,9 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                             : Builder(builder: (context) {
                                 final filteredConversations = _mockConversations.where((c) {
                                   final id = c['id']?.toString() ?? '';
+                                  if (_selectedCategory == 'Locked 🔒') {
+                                    return _lockedChatIds.contains(id);
+                                  }
                                   if (_lockedChatIds.contains(id) && !_isLockedUnlocked) {
                                     return false;
                                   }
@@ -1276,35 +1323,50 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                                   ),
                                 ],
                               ),
-                              trailing: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.end,
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text(
-                                    item['time'],
-                                    style: TextStyle(
-                                      color: (item['unread'] as int? ?? 0) > 0 ? const Color(0xFF6366F1) : AppTheme.signalTextSecondary,
-                                      fontSize: 11,
-                                      fontWeight: (item['unread'] as int? ?? 0) > 0 ? FontWeight.bold : FontWeight.normal,
+                                  IconButton(
+                                    tooltip: isLocked ? 'Unlock Chat' : 'Lock Chat (WhatsApp Style)',
+                                    visualDensity: VisualDensity.compact,
+                                    icon: Icon(
+                                      isLocked ? Icons.lock_rounded : Icons.lock_open_outlined,
+                                      size: 18,
+                                      color: isLocked ? const Color(0xFF6366F1) : Colors.black38,
                                     ),
+                                    onPressed: () => _toggleLockChat(id, item['name']),
                                   ),
-                                  if ((item['unread'] as int? ?? 0) > 0) ...[
-                                    const SizedBox(height: 4),
-                                    Container(
-                                      width: 18,
-                                      height: 18,
-                                      decoration: const BoxDecoration(
-                                        color: Color(0xFF6366F1),
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Center(
-                                        child: Text(
-                                          '${item['unread']}',
-                                          style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                  Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        item['time'],
+                                        style: TextStyle(
+                                          color: (item['unread'] as int? ?? 0) > 0 ? const Color(0xFF6366F1) : AppTheme.signalTextSecondary,
+                                          fontSize: 11,
+                                          fontWeight: (item['unread'] as int? ?? 0) > 0 ? FontWeight.bold : FontWeight.normal,
                                         ),
                                       ),
-                                    ),
-                                  ],
+                                      if ((item['unread'] as int? ?? 0) > 0) ...[
+                                        const SizedBox(height: 4),
+                                        Container(
+                                          width: 18,
+                                          height: 18,
+                                          decoration: const BoxDecoration(
+                                            color: Color(0xFF6366F1),
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: Center(
+                                            child: Text(
+                                              '${item['unread']}',
+                                              style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
                                 ],
                               ),
                               onTap: () {
@@ -1353,14 +1415,13 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
   }
 
   Widget _buildLockedChatsFolder() {
-    if (_lockedChatIds.isEmpty) return const SizedBox.shrink();
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       decoration: BoxDecoration(
-        color: _isLockedUnlocked ? const Color(0xFFEFF6FF) : Colors.white,
+        color: _isLockedUnlocked ? const Color(0xFFEFF6FF) : const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: _isLockedUnlocked ? const Color(0xFF93C5FD) : const Color(0xFFE2E8F0),
+          color: _isLockedUnlocked ? const Color(0xFF93C5FD) : const Color(0xFFCBD5E1),
           width: 1.2,
         ),
       ),
@@ -1369,24 +1430,53 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
         leading: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: _isLockedUnlocked ? const Color(0xFF2563EB) : const Color(0xFF6366F1),
+            color: _isLockedUnlocked ? const Color(0xFF10B981) : const Color(0xFF6366F1),
             shape: BoxShape.circle,
           ),
           child: Icon(_isLockedUnlocked ? Icons.lock_open_rounded : Icons.lock_rounded, color: Colors.white, size: 18),
         ),
-        title: const Text('Locked Chats', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Flexible(
+              child: Text(
+                'Locked Chats',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF0F172A)),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEDE9FE),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                '${_lockedChatIds.length} Protected',
+                style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF6366F1)),
+              ),
+            ),
+          ],
+        ),
         subtitle: Text(
-          _isLockedUnlocked
-              ? '${_lockedChatIds.length} protected conversations • Tap to lock'
-              : '${_lockedChatIds.length} protected conversations • Tap to unlock',
+          _lockedChatIds.isEmpty
+              ? 'WhatsApp-style Chat Lock • Tap the lock icon on any chat or tap here to set PIN/Fingerprint'
+              : (_isLockedUnlocked
+                  ? '${_lockedChatIds.length} protected conversations unlocked • Tap to lock'
+                  : '${_lockedChatIds.length} protected conversations hidden • Tap to unlock with PIN/Fingerprint'),
           style: const TextStyle(fontSize: 11, color: Colors.black54),
         ),
-        trailing: Icon(_isLockedUnlocked ? Icons.lock_open_rounded : Icons.chevron_right_rounded, size: 20),
+        trailing: Icon(
+          _isLockedUnlocked ? Icons.lock_open_rounded : Icons.fingerprint_rounded,
+          color: const Color(0xFF6366F1),
+          size: 22,
+        ),
         onTap: () {
           if (_isLockedUnlocked) {
             setState(() => _isLockedUnlocked = false);
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('🔒 Chats locked and protected.')),
+              const SnackBar(content: Text('🔒 Locked Chats protected and hidden.')),
             );
           } else {
             _showUnlockDialog();

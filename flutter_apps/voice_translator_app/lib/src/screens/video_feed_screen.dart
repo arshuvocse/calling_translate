@@ -9,8 +9,6 @@ import '../theme/app_theme.dart';
 import '../widgets/floating_mini_player_overlay.dart';
 import 'create_unified_post_screen.dart';
 import 'video_notifications_sheet.dart';
-import 'video_search_series_screen.dart';
-import 'creator_hub_screen.dart';
 import 'user_profile_screen.dart';
 import '../widgets/moodko_bird_logo.dart';
 import 'full_video_player_screen.dart';
@@ -48,16 +46,31 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         );
       } else {
         _followedChannels.add(author);
-        _channelBellSettings[author] = 'ALL';
-        _syncBellPreference(author, 'ALL');
+        _channelBellSettings[author] = 'PERSONALIZED';
+        _syncBellPreference(author, 'PERSONALIZED');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: const Color(0xFF10B981),
-            content: Text('🔔 Subscribed to $author! You will automatically receive notifications for every new video.'),
+            backgroundColor: const Color(0xFF2563EB),
+            content: Text('Subscribed to $author! Tap the Bell icon (🔔) to receive automatic notifications for every new video.'),
           ),
         );
       }
     });
+  }
+
+  void _onTapBellIcon(String author) {
+    setState(() {
+      _followedChannels.add(author);
+      _channelBellSettings[author] = 'ALL';
+    });
+    _syncBellPreference(author, 'ALL');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: const Color(0xFF10B981),
+        content: Text('🔔 Automatic notifications enabled! You will receive notifications for every new video from $author.'),
+      ),
+    );
+    _showBellNotificationSheet(author);
   }
 
   void _syncBellPreference(String author, String preference) {
@@ -409,22 +422,27 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
   Future<void> _loadDynamicVideos() async {
     setState(() => _isLoading = true);
     final fetched = await _apiClient.fetchVideos();
-    if (fetched.isNotEmpty) {
+    if (fetched.isNotEmpty && mounted) {
       setState(() {
-        _quickVideos.clear();
+        final existingTitles = _quickVideos.map((v) => v['title']?.toString()).toSet();
         for (var item in fetched) {
-          _quickVideos.add({
-            'title': item.title,
-            'author': item.channelName ?? item.authorName,
-            'views': '${item.viewsCount} views',
-            'duration': item.duration,
-            'avatar': item.authorAvatar,
-            'thumbnail': item.thumbnailUrl,
-          });
+          if (!existingTitles.contains(item.title)) {
+            _quickVideos.insert(0, {
+              'title': item.title,
+              'author': item.channelName ?? item.authorName,
+              'views': '${item.viewsCount}',
+              'duration': item.duration,
+              'category': item.category.isNotEmpty ? item.category : 'Vlogs',
+              'avatar': item.authorAvatar,
+              'thumbnail': item.thumbnailUrl,
+            });
+          }
         }
       });
     }
-    setState(() => _isLoading = false);
+    if (mounted) {
+      setState(() => _isLoading = false);
+    }
   }
 
   @override
@@ -443,12 +461,12 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         titleSpacing: 8,
         title: Row(
           mainAxisSize: MainAxisSize.min,
-          children: [
-            const SkayHighAppLogo(size: 26, borderRadius: 6),
-            const SizedBox(width: 6),
-            const Text(
+          children: const [
+            SkayHighAppLogo(size: 28, borderRadius: 7),
+            SizedBox(width: 8),
+            Text(
               'SkayHigh',
-              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14, letterSpacing: -0.5),
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16, letterSpacing: -0.3),
             ),
           ],
         ),
@@ -472,21 +490,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
             onPressed: () => VideoNotificationsSheet.show(context),
           ),
           IconButton(
-            tooltip: 'Search Videos & Series',
-            icon: const Icon(Icons.search_rounded, color: Colors.white, size: 24),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const VideoSearchSeriesScreen()),
-            ),
-          ),
-          IconButton(
-            tooltip: 'CreatorHub & Leaderboard 🏆',
-            icon: const Icon(Icons.leaderboard_rounded, color: Color(0xFFA855F7), size: 24),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const CreatorHubScreen()),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Post Video with Thumbnail',
+            tooltip: 'Upload / Post Video',
             icon: const Icon(Icons.video_call_rounded, color: Color(0xFF00C6FF), size: 26),
             onPressed: () => _showCreateVideoDialog(context),
           ),
@@ -521,7 +525,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
 
               // Dedicated Video Search Bar with Grid/Feed View Switcher (Req 1 & 8)
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
                 child: Row(
                   children: [
                     Expanded(
@@ -529,7 +533,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                         decoration: BoxDecoration(
                           color: AppTheme.cosmicCardBg,
                           borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: Colors.white12),
+                          border: Border.all(color: Colors.white24, width: 1.1),
                         ),
                         child: TextField(
                           controller: _videoSearchController,
@@ -537,7 +541,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                           decoration: InputDecoration(
                             prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF38BDF8), size: 20),
                             hintText: 'Search videos, creators & channels...',
-                            hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+                            hintStyle: const TextStyle(color: Colors.white54, fontSize: 13),
                             border: InputBorder.none,
                             isDense: true,
                             contentPadding: const EdgeInsets.symmetric(vertical: 12),
@@ -580,73 +584,101 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                 ),
               ),
 
-              // Subcategory Filter Pills (Glowing & Crystal Clear Category Group - Req 8)
+              // Crystal-Clear Filter Group Bar (Req 8: "ফিল্টার গ্রুপ আরো ক্লিয়ার হবে")
               Container(
-                height: 52,
+                height: 50,
                 padding: const EdgeInsets.symmetric(vertical: 6),
-                child: ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  itemCount: _subCategories.length,
-                  itemBuilder: (context, index) {
-                    final isSelected = _subCategoryIndex == index;
-                    final categoryName = _subCategories[index];
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: GestureDetector(
-                        onTap: () {
-                          setState(() {
-                            _subCategoryIndex = index;
-                          });
-                        },
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 200),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                          decoration: BoxDecoration(
-                            gradient: isSelected
-                                ? const LinearGradient(
-                                    colors: [Color(0xFF7C3AED), Color(0xFF2563EB)],
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                  )
-                                : null,
-                            color: isSelected ? null : AppTheme.cosmicCardBg,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: isSelected ? const Color(0xFF38BDF8) : AppTheme.cosmicCardBorder,
-                              width: isSelected ? 1.6 : 1,
+                child: Row(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(left: 14, right: 6),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1E293B),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xFF38BDF8).withValues(alpha: 0.6)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: const [
+                            Icon(Icons.filter_list_rounded, color: Color(0xFF38BDF8), size: 14),
+                            SizedBox(width: 4),
+                            Text(
+                              'Filter Group',
+                              style: TextStyle(color: Color(0xFF38BDF8), fontSize: 11, fontWeight: FontWeight.bold),
                             ),
-                            boxShadow: isSelected
-                                ? [
-                                    BoxShadow(
-                                      color: const Color(0xFF7C3AED).withValues(alpha: 0.4),
-                                      blurRadius: 8,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (isSelected) ...[
-                                const Icon(Icons.check_circle_rounded, color: Colors.white, size: 13),
-                                const SizedBox(width: 5),
-                              ],
-                              Text(
-                                _getCategoryLabel(categoryName),
-                                style: TextStyle(
-                                  color: isSelected ? Colors.white : Colors.white70,
-                                  fontSize: 12,
-                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ),
+                          ],
                         ),
                       ),
-                    );
-                  },
+                    ),
+                    Expanded(
+                      child: ListView.builder(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.only(right: 14),
+                        itemCount: _subCategories.length,
+                        itemBuilder: (context, index) {
+                          final isSelected = _subCategoryIndex == index;
+                          final categoryName = _subCategories[index];
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: GestureDetector(
+                              onTap: () {
+                                setState(() {
+                                  _subCategoryIndex = index;
+                                });
+                              },
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                                decoration: BoxDecoration(
+                                  gradient: isSelected
+                                      ? const LinearGradient(
+                                          colors: [Color(0xFF7C3AED), Color(0xFF2563EB)],
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                        )
+                                      : null,
+                                  color: isSelected ? null : AppTheme.cosmicCardBg,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: isSelected ? const Color(0xFF38BDF8) : AppTheme.cosmicCardBorder,
+                                    width: isSelected ? 1.6 : 1,
+                                  ),
+                                  boxShadow: isSelected
+                                      ? [
+                                          BoxShadow(
+                                            color: const Color(0xFF7C3AED).withValues(alpha: 0.4),
+                                            blurRadius: 8,
+                                            offset: const Offset(0, 2),
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (isSelected) ...[
+                                      const Icon(Icons.check_circle_rounded, color: Colors.white, size: 13),
+                                      const SizedBox(width: 5),
+                                    ],
+                                    Text(
+                                      _getCategoryLabel(categoryName),
+                                      style: TextStyle(
+                                        color: isSelected ? Colors.white : Colors.white70,
+                                        fontSize: 12,
+                                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
                 ),
               ),
 
@@ -1028,31 +1060,84 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                             ),
                           ),
                           const SizedBox(width: 4),
-                          // YouTube-style Subscribe Button or Bell Icon on Grid Card
+                          const Icon(Icons.visibility_rounded, color: Colors.white60, size: 11),
+                          const SizedBox(width: 2),
+                          Text(
+                            (video['views'] ?? '12.5K').toString().replaceAll(' views', ''),
+                            style: const TextStyle(color: Colors.white60, fontSize: 9.5, fontWeight: FontWeight.w500),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 5),
+                      // Subscribe -> Bell Icon Bar on Grid Card (Req 1)
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
                           if (!isSubbed)
                             GestureDetector(
                               onTap: () => _toggleFollowChannel(author),
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                 decoration: BoxDecoration(
                                   color: const Color(0xFFEF4444),
-                                  borderRadius: BorderRadius.circular(8),
+                                  borderRadius: BorderRadius.circular(10),
                                 ),
-                                child: const Text(
-                                  'Subscribe',
-                                  style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: const [
+                                    Icon(Icons.subscriptions_rounded, color: Colors.white, size: 10),
+                                    SizedBox(width: 3),
+                                    Text(
+                                      'Subscribe',
+                                      style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
+                                    ),
+                                  ],
                                 ),
                               ),
                             )
-                          else
+                          else ...[
                             GestureDetector(
-                              onTap: () => _showBellNotificationSheet(author),
-                              child: const Icon(
-                                Icons.notifications_active,
-                                color: Colors.amber,
-                                size: 14,
+                              onTap: () => _toggleFollowChannel(author),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: Colors.white24, width: 0.6),
+                                ),
+                                child: const Text(
+                                  'Subscribed',
+                                  style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                                ),
                               ),
                             ),
+                            const SizedBox(width: 5),
+                            GestureDetector(
+                              onTap: () => _onTapBellIcon(author),
+                              child: Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(
+                                  color: _channelBellSettings[author] == 'ALL'
+                                      ? Colors.amber.withValues(alpha: 0.25)
+                                      : Colors.black.withValues(alpha: 0.65),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: _channelBellSettings[author] == 'ALL' ? Colors.amber : Colors.white54,
+                                    width: 1,
+                                  ),
+                                ),
+                                child: Icon(
+                                  _channelBellSettings[author] == 'NONE'
+                                      ? Icons.notifications_off_outlined
+                                      : (_channelBellSettings[author] == 'ALL'
+                                          ? Icons.notifications_active
+                                          : Icons.notifications_none_rounded),
+                                  color: _channelBellSettings[author] == 'ALL' ? Colors.amber : Colors.white,
+                                  size: 13,
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ],
@@ -1230,7 +1315,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                               ),
                               // YouTube-Style Notification Bell Icon (🔔)
                               GestureDetector(
-                                onTap: () => _showBellNotificationSheet(author),
+                                onTap: () => _onTapBellIcon(author),
                                 child: Container(
                                   padding: const EdgeInsets.all(4),
                                   decoration: BoxDecoration(
@@ -1241,8 +1326,10 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                                   child: Icon(
                                     _channelBellSettings[author] == 'NONE'
                                         ? Icons.notifications_off_outlined
-                                        : Icons.notifications_active,
-                                    color: _channelBellSettings[author] == 'NONE' ? Colors.white54 : Colors.amber,
+                                        : (_channelBellSettings[author] == 'ALL'
+                                            ? Icons.notifications_active
+                                            : Icons.notifications_none_rounded),
+                                    color: _channelBellSettings[author] == 'ALL' ? Colors.amber : Colors.white,
                                     size: 14,
                                   ),
                                 ),
@@ -1558,12 +1645,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                             onPressed: () {
                               setState(() {
                                 _isSubscribed = true;
-                                _bellMode = 'ALL';
+                                _bellMode = 'PERSONALIZED';
                               });
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  backgroundColor: const Color(0xFF10B981),
-                                  content: Text('🔔 Subscribed to $authorName! You will automatically receive notifications for every new video.'),
+                                  backgroundColor: const Color(0xFF2563EB),
+                                  content: Text('Subscribed to $authorName! Tap the Bell icon (🔔) to receive automatic notifications for every new video.'),
                                 ),
                               );
                             },
@@ -1593,17 +1680,28 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                           ),
                           const SizedBox(width: 6),
                           GestureDetector(
-                            onTap: () => _showBellOptions(context, authorName),
+                            onTap: () {
+                              setState(() => _bellMode = 'ALL');
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  backgroundColor: const Color(0xFF10B981),
+                                  content: Text('🔔 Automatic notifications enabled! You will receive notifications for every new video from $authorName.'),
+                                ),
+                              );
+                              _showBellOptions(context, authorName);
+                            },
                             child: Container(
                               padding: const EdgeInsets.all(7),
                               decoration: BoxDecoration(
-                                color: Colors.white12,
+                                color: _bellMode == 'ALL' ? Colors.amber.withValues(alpha: 0.2) : Colors.white12,
                                 shape: BoxShape.circle,
-                                border: Border.all(color: Colors.white24, width: 0.8),
+                                border: Border.all(color: _bellMode == 'ALL' ? Colors.amber : Colors.white24, width: 0.9),
                               ),
                               child: Icon(
-                                _bellMode == 'NONE' ? Icons.notifications_off_outlined : Icons.notifications_active,
-                                color: _bellMode == 'NONE' ? Colors.white54 : Colors.amber,
+                                _bellMode == 'NONE'
+                                    ? Icons.notifications_off_outlined
+                                    : (_bellMode == 'ALL' ? Icons.notifications_active : Icons.notifications_none_rounded),
+                                color: _bellMode == 'ALL' ? Colors.amber : Colors.white,
                                 size: 18,
                               ),
                             ),

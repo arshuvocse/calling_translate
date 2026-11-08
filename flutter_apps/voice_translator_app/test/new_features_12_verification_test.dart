@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voice_translator_app/src/app_state.dart';
 import 'package:voice_translator_app/src/models.dart';
 import 'package:voice_translator_app/src/screens/chat_screen.dart';
@@ -17,7 +18,10 @@ import 'package:voice_translator_app/src/screens/signal_chat_list_screen.dart';
 import 'package:voice_translator_app/src/screens/story_editor_screen.dart';
 import 'package:voice_translator_app/src/screens/story_viewer_screen.dart';
 import 'package:voice_translator_app/src/screens/video_feed_screen.dart';
+import 'package:voice_translator_app/src/screens/user_profile_screen.dart';
+import 'package:voice_translator_app/src/screens/create_unified_post_screen.dart';
 import 'package:voice_translator_app/src/services/deal_manager_service.dart';
+import 'package:voice_translator_app/src/services/global_countries_data.dart';
 import 'package:voice_translator_app/src/services/language_config.dart';
 import 'package:voice_translator_app/src/widgets/region_language_selector_dialog.dart';
 
@@ -181,16 +185,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       expect(find.text('Add Music'), findsWidgets);
-      expect(find.text('Mon Amar (মন আমার)'), findsOneWidget);
-      expect(find.text('Shada Shada Kala Kala (সাদা সাদা কালা কালা)'), findsOneWidget);
+      expect(find.text('Mon Amar (Heart & Soul)'), findsOneWidget);
+      expect(find.text('Shada Shada (Black & White Beats)'), findsOneWidget);
 
       // Select Mon Amar
-      await tester.tap(find.text('Mon Amar (মন আমার)'));
+      await tester.tap(find.text('Mon Amar (Heart & Soul)'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
       // Verify music sticker appears
-      expect(find.text('Mon Amar (মন আমার)'), findsOneWidget);
+      expect(find.text('Mon Amar (Heart & Soul)'), findsOneWidget);
       expect(find.text('Change Music'), findsOneWidget);
 
       // Verify Story Viewer Screen supports music
@@ -255,9 +259,9 @@ void main() {
       expect(find.text('P2P Agent Profile'), findsOneWidget);
       expect(find.text('Ariyan Global Exchange'), findsOneWidget);
       expect(find.text('🛡️ Verified Merchant'), findsOneWidget);
-      expect(find.text('১০০% নিরাপদ এসক্রো ডিপোজিট গ্যারান্টি'), findsOneWidget);
-      expect(find.textContaining('\$5,000 USDT (৳৬,০০,০০০) সিকিউরিটি জামানত'), findsOneWidget);
-      expect(find.text('লেনদেন শুরু করুন'), findsOneWidget);
+      expect(find.text('100% Secure Escrow Deposit Guarantee'), findsOneWidget);
+      expect(find.textContaining('\$5,000 USDT in collateral security'), findsOneWidget);
+      expect(find.text('Start P2P Exchange'), findsOneWidget);
       expect(find.text('Chat with Agent'), findsOneWidget);
     });
 
@@ -324,6 +328,67 @@ void main() {
       await tester.pumpWidget(createTestApp(const FriendsScreen()));
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.search), findsWidgets);
+    });
+
+    test('Req 13 (Latest): GlobalCountriesData contains all 193 UN member states with flags and dial codes', () {
+      expect(GlobalCountriesData.allCountries.length >= 193, true);
+
+      final bd = GlobalCountriesData.findByCode('BD');
+      expect(bd.name, 'Bangladesh');
+      expect(bd.dialCode, '+880');
+      expect(bd.flag, '🇧🇩');
+
+      final us = GlobalCountriesData.findByCode('US');
+      expect(us.name, 'United States');
+      expect(us.dialCode, '+1');
+      expect(us.flag, '🇺🇸');
+
+      final uk = GlobalCountriesData.findByNameOrDialCode('+44');
+      expect(uk.name, 'United Kingdom');
+
+      final japan = GlobalCountriesData.findByCode('JP');
+      expect(japan.dialCode, '+81');
+    });
+
+    testWidgets('Req 14 (Latest): User Profile displays Supporting, Supporters, Friends, Support button & Circular Social Icons', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await tester.binding.setSurfaceSize(const Size(430, 932));
+
+      await tester.pumpWidget(createTestApp(const UserProfileScreen()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+
+      // Verify the 3 requested metrics
+      expect(find.text('Supporting'), findsWidgets);
+      expect(find.text('Supporters'), findsWidgets);
+      expect(find.text('Friends'), findsWidgets);
+
+      // Verify 𝕏 brand icon text
+      expect(find.text('𝕏'), findsOneWidget);
+    });
+
+    testWidgets('Req 15 (Latest): Signal Chat List displays WhatsApp-style Locked Chats folder & lock chip', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(430, 932));
+
+      await tester.pumpWidget(createTestApp(const SignalChatListScreen()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.text('Locked Chats'), findsOneWidget);
+      expect(find.text('Locked 🔒'), findsOneWidget);
+    });
+
+    testWidgets('Req 16 (Latest): Create Unified Post provides Filter Groups and Direct Video Attachment', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(430, 932));
+
+      await tester.pumpWidget(createTestApp(const CreateUnifiedPostScreen()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.text('Direct Video'), findsOneWidget);
+      expect(find.text('✨ Beauty & Fair'), findsOneWidget);
+      expect(find.text('🎬 Cinematic'), findsOneWidget);
     });
   });
 }

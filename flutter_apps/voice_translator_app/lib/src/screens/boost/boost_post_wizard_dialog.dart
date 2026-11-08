@@ -412,7 +412,7 @@ class _BoostPostWizardDialogState extends State<BoostPostWizardDialog> {
               SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'উভয় বাজেট প্যাকেজেই ৫ দিন সক্রিয় ক্যাম্পেইন এবং রিয়েল-টাইম অপটিমাইজেশন অ্যালগরিদম কার্যকর থাকে।',
+                  'Both budget tiers feature an active 5-day campaign with real-time AI audience targeting and performance optimization.',
                   style: TextStyle(fontSize: 12, color: Color(0xFF1E40AF)),
                 ),
               ),
@@ -910,7 +910,7 @@ class _BoostPostWizardDialogState extends State<BoostPostWizardDialog> {
         ),
         const SizedBox(height: 6),
         const Text(
-          'আন্তর্জাতিক পেমেন্ট সিস্টেম: কার্ড, PayPal, Apple Pay, Wise, ব্যাংক ট্রান্সফার ইত্যাদি।',
+          'International payment gateways: Cards, PayPal, Apple Pay, Wise, Bank Transfer, etc.',
           style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
         ),
         const SizedBox(height: 14),

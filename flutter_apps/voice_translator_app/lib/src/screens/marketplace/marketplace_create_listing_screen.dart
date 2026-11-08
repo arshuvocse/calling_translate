@@ -406,12 +406,12 @@ class _MarketPlaceCreateListingScreenState extends State<MarketPlaceCreateListin
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: const [
                         Text(
-                          'নিরাপদ ডিল (Secure Deal Escrow)',
+                          'Secure Deal Escrow Protection',
                           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF065F46)),
                         ),
                         SizedBox(height: 2),
                         Text(
-                          'মাঠ পর্যায়ে পণ্য হাতে পেয়ে ক্রেতা টাকা রিলিজ করবে। এতে বিক্রির আস্থা বাড়ে।',
+                          'Buyer verifies item in-person before releasing escrow funds. Boosts buyer trust 10x.',
                           style: TextStyle(fontSize: 10.5, color: Color(0xFF047857)),
                         ),
                       ],

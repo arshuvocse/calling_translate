@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../app_state.dart';
 import '../../models/user_profile_details.dart';
+import '../../services/global_countries_data.dart';
 import 'social_links_screen.dart';
 
 class ContactBasicInfoScreen extends StatefulWidget {
@@ -22,11 +23,155 @@ class ContactBasicInfoScreen extends StatefulWidget {
 class _ContactBasicInfoScreenState extends State<ContactBasicInfoScreen> {
   late UserProfileDetails _profile;
   bool _isSaving = false;
+  CountryInfo? _selectedCountry;
 
   @override
   void initState() {
     super.initState();
     _profile = widget.profile;
+    _selectedCountry = _profile.currentAddress.isNotEmpty
+        ? GlobalCountriesData.findByNameOrDialCode(_profile.currentAddress)
+        : GlobalCountriesData.findByCode('BD');
+  }
+
+  void _showCountryPickerBottomSheet() {
+    String query = '';
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            final filtered = GlobalCountriesData.allCountries.where((c) {
+              if (query.isEmpty) return true;
+              final q = query.toLowerCase();
+              return c.name.toLowerCase().contains(q) ||
+                  c.code.toLowerCase().contains(q) ||
+                  c.dialCode.toLowerCase().contains(q) ||
+                  c.region.toLowerCase().contains(q);
+            }).toList();
+
+            return DraggableScrollableSheet(
+              initialChildSize: 0.75,
+              minChildSize: 0.5,
+              maxChildSize: 0.95,
+              expand: false,
+              builder: (context, scrollController) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 12),
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFCBD5E1),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Select Country (193 Countries 🌍)',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.close_rounded, color: Color(0xFF64748B)),
+                            onPressed: () => Navigator.pop(ctx),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        autofocus: false,
+                        onChanged: (val) => setModalState(() => query = val),
+                        decoration: InputDecoration(
+                          hintText: 'Search 193 countries or dial code (+880, +1, +44)...',
+                          hintStyle: const TextStyle(fontSize: 13.5, color: Color(0xFF94A3B8)),
+                          prefixIcon: const Icon(Icons.search, color: Color(0xFF64748B), size: 20),
+                          filled: true,
+                          fillColor: const Color(0xFFF1F5F9),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide.none,
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Expanded(
+                        child: ListView.separated(
+                          controller: scrollController,
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                          itemBuilder: (context, index) {
+                            final country = filtered[index];
+                            final isSelected = _selectedCountry?.code == country.code;
+                            return ListTile(
+                              leading: Text(country.flag, style: const TextStyle(fontSize: 24)),
+                              title: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      country.name,
+                                      style: TextStyle(
+                                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                                        fontSize: 14.5,
+                                        color: isSelected ? const Color(0xFF2563EB) : const Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    country.dialCode,
+                                    style: const TextStyle(
+                                      color: Color(0xFF64748B),
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              subtitle: Text(
+                                '${country.region} • ${country.currency} • ${country.defaultLanguageCode}',
+                                style: const TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8)),
+                              ),
+                              trailing: isSelected
+                                  ? const Icon(Icons.check_circle_rounded, color: Color(0xFF2563EB), size: 20)
+                                  : null,
+                              onTap: () {
+                                setState(() {
+                                  _selectedCountry = country;
+                                  _profile.currentAddress = country.name;
+                                });
+                                Navigator.pop(ctx);
+                                _saveAndNotify();
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
   }
 
   Future<void> _saveAndNotify() async {
@@ -266,6 +411,17 @@ class _ContactBasicInfoScreenState extends State<ContactBasicInfoScreen> {
               ),
               child: Column(
                 children: [
+                  _buildRow(
+                    icon: Icons.public_rounded,
+                    iconBgColor: const Color(0xFFEFF6FF),
+                    iconColor: const Color(0xFF2563EB),
+                    title: 'Country / Region (193 Countries 🌍)',
+                    value: _selectedCountry != null
+                        ? '${_selectedCountry!.flag} ${_selectedCountry!.name} (${_selectedCountry!.dialCode})'
+                        : (_profile.currentAddress.isNotEmpty ? _profile.currentAddress : 'Select Country'),
+                    onTap: _showCountryPickerBottomSheet,
+                  ),
+                  _buildDivider(),
                   _buildRow(
                     icon: Icons.home_rounded,
                     iconBgColor: const Color(0xFFD1FAE5),

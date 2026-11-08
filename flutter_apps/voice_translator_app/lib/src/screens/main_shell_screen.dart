@@ -141,75 +141,10 @@ class _MainShellScreenState extends State<MainShellScreen> {
       return;
     }
 
-    final bool? accepted;
     try {
-      accepted = await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => AlertDialog(
-          backgroundColor: AppTheme.cosmicCardBg,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: const BorderSide(color: AppTheme.cosmicAccentCyan, width: 1.5),
-          ),
-          title: Row(
-            children: [
-              const Icon(Icons.ring_volume, color: AppTheme.cosmicAccentCyan),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  callerName,
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Incoming Live AI Voice Translated Call',
-                style: TextStyle(color: Colors.white70, fontSize: 13),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppTheme.cosmicAccentPurple.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  '${caller.preferredSourceLanguage} ⇄ ${caller.preferredTargetLanguage}',
-                  style: const TextStyle(color: AppTheme.cosmicAccentCyan, fontSize: 11, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Decline', style: TextStyle(color: Colors.redAccent)),
-            ),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF10B981),
-              ),
-              onPressed: () => Navigator.of(context).pop(true),
-              icon: const Icon(Icons.call, size: 18),
-              label: const Text('Accept Call'),
-            ),
-          ],
-        ),
-      );
-    } finally {
-      await IncomingRingtone.stop();
-    }
-
-    if (!mounted) return;
-    if (accepted == true) {
-      Navigator.of(context).push(
+      await Navigator.of(context).push(
         MaterialPageRoute(
+          fullscreenDialog: true,
           builder: (_) => CallScreen.incoming(
             remoteUser: caller,
             incomingCallSessionId: sessionId,
@@ -221,8 +156,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
           ),
         ),
       );
-    } else {
-      await _hub?.invoke('RejectCall', args: [sessionId]);
+    } finally {
+      await IncomingRingtone.stop();
     }
   }
 

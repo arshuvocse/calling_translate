@@ -18,6 +18,7 @@ import 'mesh/mesh_connect_shell_screen.dart';
 import 'nexora_universe_screen.dart';
 import 'notifications_screen.dart';
 import 'pages_screen.dart';
+import 'facebook_style_menu_screen.dart';
 import 'signal_chat_list_screen.dart';
 import 'user_profile_screen.dart';
 import 'video_feed_screen.dart';
@@ -1364,7 +1365,12 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
   // 9. APP SHORTCUT MENU SHEET (...)
   // ---------------------------------------------------------------------------
   void _showAppMenuSheet(BuildContext context) {
-    showModalBottomSheet(
+    if (mounted) {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const FacebookStyleMenuScreen()),
+      );
+    } else {
+      showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.white,
@@ -1562,7 +1568,8 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
       );
     },
   );
-}
+    }
+  }
 
   String _timeAgo(DateTime date) {
     final diff = DateTime.now().difference(date);

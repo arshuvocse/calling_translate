@@ -15,6 +15,7 @@ import 'shorts_feed_screen.dart';
 import 'user_profile_screen.dart';
 import 'call_screen.dart';
 import 'create_composer_modal.dart';
+import 'facebook_style_menu_screen.dart';
 
 class MainShellScreen extends StatefulWidget {
   const MainShellScreen({super.key});
@@ -208,6 +209,10 @@ class _MainShellScreenState extends State<MainShellScreen> {
                       setState(() => _currentIndex = 3);
                     } else if (route == 'profile') {
                       setState(() => _currentIndex = 4);
+                    } else if (route == 'menu') {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const FacebookStyleMenuScreen()),
+                      );
                     }
                   },
                 ),

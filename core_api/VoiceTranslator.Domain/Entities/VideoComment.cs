@@ -6,7 +6,7 @@ public sealed class VideoComment
     public Guid VideoId { get; set; }
     public Guid UserId { get; set; }
     public required string CommentText { get; set; }
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public VideoItem? Video { get; set; }
     public AppUser? User { get; set; }

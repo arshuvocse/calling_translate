@@ -7,7 +7,7 @@ import 'package:signalr_netcore/signalr_client.dart' as signalr;
 import '../app_state.dart';
 import '../config.dart';
 import '../models.dart';
-import '../services/language_config.dart';
+import '../services/global_countries_data.dart';
 import '../services/offline_messaging_queue.dart';
 import '../theme/app_theme.dart';
 import 'call_screen.dart';
@@ -448,13 +448,16 @@ class _ChatScreenState extends State<ChatScreen> {
                     icon: const Icon(Icons.sentiment_satisfied_alt, color: AppTheme.signalTextSecondary),
                     onPressed: _showQuickEmojiPicker,
                   ),
-                  // Dedicated Voice Note Mic Button
-                  IconButton(
-                    tooltip: 'Voice Note',
-                    icon: const Icon(Icons.mic_rounded, color: Color(0xFF6366F1), size: 24),
-                    onPressed: () {
+                  // Dedicated Voice Note Mic Button with 193-Country Voice Changer
+                  GestureDetector(
+                    onTap: () {
                       _sendMediaMessage('Audio', text: 'Voice Note (0:18)', voiceDurationSeconds: 18);
                     },
+                    onLongPress: _openVoiceChangerSheet,
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                      child: Icon(Icons.mic_rounded, color: Color(0xFF6366F1), size: 24),
+                    ),
                   ),
                   const SizedBox(width: 2),
                   // Dedicated Permanent Send Button
@@ -918,7 +921,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _openVoiceChangerSheet() {
     String selectedEffect = 'Robotic AI';
-    SupportedLanguage selectedCountry = LanguageConfig.languages.first;
+    CountryInfo selectedCountry = GlobalCountriesData.allCountries.firstWhere(
+      (c) => c.code == 'BD',
+      orElse: () => GlobalCountriesData.allCountries.first,
+    );
     String countrySearch = '';
 
     final effects = [
@@ -940,11 +946,13 @@ class _ChatScreenState extends State<ChatScreen> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (modalCtx, setModalState) {
-            final filteredCountries = LanguageConfig.languages.where((c) {
+            final filteredCountries = GlobalCountriesData.allCountries.where((c) {
               final q = countrySearch.toLowerCase();
-              return c.displayName.toLowerCase().contains(q) ||
-                  c.nativeName.toLowerCase().contains(q) ||
-                  c.code.toLowerCase().contains(q);
+              return c.name.toLowerCase().contains(q) ||
+                  c.code.toLowerCase().contains(q) ||
+                  c.dialCode.toLowerCase().contains(q) ||
+                  c.region.toLowerCase().contains(q) ||
+                  c.defaultLanguageCode.toLowerCase().contains(q);
             }).toList();
 
             return Container(
@@ -984,7 +992,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
                             ),
                             Text(
-                              'Voice Pitch Effects & 65+ Global Countries',
+                              'Voice Pitch Effects & 193 Global Countries 🌍',
                               style: TextStyle(color: Colors.white54, fontSize: 11),
                             ),
                           ],
@@ -1049,14 +1057,19 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
 
                   const SizedBox(height: 16),
-                  // 2. Country & Regional Accent Selection (ALL 65+ Countries)
+                  // 2. Country & Regional Accent Selection (ALL 193 Countries)
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        '2. Country Accent (All Countries Available):',
-                        style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
+                      const Expanded(
+                        child: Text(
+                          '2. Country Accent (All 193 Countries):',
+                          style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
+                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
@@ -1065,7 +1078,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           border: Border.all(color: const Color(0xFF10B981), width: 0.8),
                         ),
                         child: Text(
-                          '${LanguageConfig.languages.length} Countries',
+                          '${GlobalCountriesData.allCountries.length} Countries',
                           style: const TextStyle(color: Color(0xFF10B981), fontSize: 10, fontWeight: FontWeight.bold),
                         ),
                       ),
@@ -1084,7 +1097,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       style: const TextStyle(color: Colors.white, fontSize: 13),
                       decoration: const InputDecoration(
                         icon: Icon(Icons.search, color: Colors.white54, size: 18),
-                        hintText: 'Search countries (e.g. Bangladesh, UK, USA, Saudi, Japan)...',
+                        hintText: 'Search 193 countries (e.g. Bangladesh, UK, USA, Saudi, Japan)...',
                         hintStyle: TextStyle(color: Colors.white38, fontSize: 12),
                         border: InputBorder.none,
                       ),
@@ -1108,9 +1121,9 @@ class _ChatScreenState extends State<ChatScreen> {
                         return ListTile(
                           dense: true,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          leading: Text(country.flagEmoji, style: const TextStyle(fontSize: 22)),
+                          leading: Text(country.flag, style: const TextStyle(fontSize: 22)),
                           title: Text(
-                            country.displayName,
+                            country.name,
                             style: TextStyle(
                               color: isSel ? const Color(0xFF8B5CF6) : Colors.white,
                               fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
@@ -1118,7 +1131,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             ),
                           ),
                           subtitle: Text(
-                            '${country.nativeName} • ${country.code}',
+                            '${country.region} • Dial ${country.dialCode} • Lang: ${country.defaultLanguageCode}',
                             style: const TextStyle(color: Colors.white38, fontSize: 11),
                           ),
                           trailing: isSel
@@ -1150,7 +1163,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 backgroundColor: const Color(0xFF8B5CF6),
-                                content: Text('🔊 Playing sample voice in ${selectedCountry.flagEmoji} ${selectedCountry.displayName} with "$selectedEffect"...'),
+                                content: Text('🔊 Playing sample voice in ${selectedCountry.flag} ${selectedCountry.name} with "$selectedEffect"...'),
                                 duration: const Duration(seconds: 2),
                               ),
                             );
@@ -1169,20 +1182,20 @@ class _ChatScreenState extends State<ChatScreen> {
                           ),
                           icon: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
                           label: Text(
-                            'Send ${selectedCountry.flagEmoji} Voice',
+                            'Send ${selectedCountry.flag} Voice',
                             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
                           ),
                           onPressed: () {
                             Navigator.pop(modalCtx);
                             _sendMediaMessage(
                               'Audio',
-                              text: '🎙️ Voice Note [${selectedCountry.flagEmoji} ${selectedCountry.displayName} • $selectedEffect] (0:18)',
+                              text: '🎙️ Voice Note [${selectedCountry.flag} ${selectedCountry.name} (${selectedCountry.dialCode}) • $selectedEffect] (0:18)',
                               voiceDurationSeconds: 18,
                             );
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 backgroundColor: const Color(0xFF10B981),
-                                content: Text('✅ ${selectedCountry.flagEmoji} ${selectedCountry.displayName} ($selectedEffect) voice note sent!'),
+                                content: Text('✅ ${selectedCountry.flag} ${selectedCountry.name} ($selectedEffect) voice note sent!'),
                               ),
                             );
                           },

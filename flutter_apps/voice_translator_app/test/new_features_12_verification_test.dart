@@ -240,7 +240,16 @@ void main() {
       // Verify both mic icon and permanent send button are visible
       expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
       expect(find.byIcon(Icons.send_rounded), findsOneWidget);
-      expect(find.byTooltip('Voice Note'), findsOneWidget);
+
+      // Long-press mic button to open 193-Country Voice Changer
+      await tester.longPress(find.byIcon(Icons.mic_rounded));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.text('Voice Pitch Effects & 193 Global Countries 🌍'), findsOneWidget);
+      expect(find.text('${GlobalCountriesData.allCountries.length} Countries'), findsOneWidget);
+      expect(find.text('Robotic AI'), findsOneWidget);
+      expect(find.text('Chipmunk'), findsOneWidget);
     });
 
     testWidgets('Req 6: P2P Agent Profile Screen displays escrow bond, stats, and trade action', (tester) async {

@@ -1,0 +1,202 @@
+--------- beginning of main
+11-09 09:35:42.440  3423  6479 D BluetoothPbapUtils: Failed to fetch contacts data from database..
+11-09 09:35:42.652  2022  2022 I adbd    : adbd service requested 'exec:screencap '-p''
+11-09 09:35:42.826  6482  6482 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+11-09 09:35:42.826  6482  6482 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+11-09 09:35:43.116  3497  3497 W Settings: Setting airplane_mode_on has moved from android.provider.Settings.System to android.provider.Settings.Global, returning read-only value.
+11-09 09:35:43.122  3497  3497 W Settings: Setting airplane_mode_on has moved from android.provider.Settings.System to android.provider.Settings.Global, returning read-only value.
+11-09 09:35:43.126  3497  5635 D NetworkSpeedTracker: updateSignalInfo lteRsrp=-108lteSnr=-2,phoneId=0
+11-09 09:35:43.127  3497  4106 D MiuiTelephonyDFS: msg.what = 2
+11-09 09:35:43.127  3497  4106 D MiuiTelephonyDFS: getVoiceRat = 13
+11-09 09:35:43.128  3497  4106 D MiuiTelephonyDFS: getRsrp = -108
+11-09 09:35:43.128  3497  4106 D MiuiTelephonyDFS: getVoiceRat = 13
+11-09 09:35:43.128  3497  4106 D MiuiTelephonyDFS: getSnr = -2
+11-09 09:35:43.129  3497  4106 D MiSight::  constructEvent id=915100004
+11-09 09:35:43.130  3497  4106 D MiSight::  sendEvent id=915100004
+11-09 09:35:43.130  3497  4106 D MiSightJni: MiSight: Java_com_miui_misight_MiSight_nativeSendEvent enter called. '{"rsrpValue":-108}'
+11-09 09:35:43.130  3497  4106 D MiEvent : MiEvent: this 0x6be69a8010, paylod=0xb400006d88586010
+11-09 09:35:43.131  3497  4106 D MiEvent : flatten EventId 915100004 -t 1794195343 -paraList {"rsrpValue":-108}
+11-09 09:35:43.132  3497  4106 D MiEvent : report:EventId 915100004 -t 1794195343 -paraList {"rsrpValue":-108} success
+11-09 09:35:43.132  1857  2144 I misight : OnEvent EventPrivacyCompliance event=915100004
+11-09 09:35:43.132  1857  2144 D misight : ProcessEvent devVersion==OS2.0.205.0.VMTINXM,faultLevel=2,prv=3 region=eea
+11-09 09:35:43.132  3497  4106 D MiEvent : ~MiEvent: this 0x6be69a8010, paylod=0xb400006d88586010
+11-09 09:35:43.132  3497  4106 D MiSight::  constructEvent id=915100005
+11-09 09:35:43.132  3497  4106 D MiSight::  sendEvent id=915100005
+11-09 09:35:43.133  3497  4106 D MiSightJni: MiSight: Java_com_miui_misight_MiSight_nativeSendEvent enter called. '{"SNRValue":-2}'
+11-09 09:35:43.133  3497  5635 D NetworkSpeedTracker: updateSignalInfo lteRsrp=-108lteSnr=-2,phoneId=0
+11-09 09:35:43.133  1857  2144 I misight : OnEvent EventStorageManager event=915100004,3
+11-09 09:35:43.133  3497  4106 D MiEvent : MiEvent: this 0x6be69a8010, paylod=0xb400006d88586010
+11-09 09:35:43.133  1857  2144 D misight : ProcessNewDayEvent event happen time 1794195343, last=1794195317,start time=1794160800,next day =1794247200, interval=53326
+11-09 09:35:43.133  1857  2144 D misight : Execute start execute sql /data/miuilog/misight/event.db:select id,event_id,daily_cnt,over_cnt,hour_cnt,next_expire_time,last_happen_time,last_log_time from event_daily where event_id = '915100004' limit 1
+11-09 09:35:43.133  3497  4106 D MiEvent : flatten EventId 915100005 -t 1794195343 -paraList {"SNRValue":-2}
+11-09 09:35:43.133  3497  4106 D MiEvent : report:EventId 915100005 -t 1794195343 -paraList {"SNRValue":-2} success
+11-09 09:35:43.133  3497  4106 D MiEvent : ~MiEvent: this 0x6be69a8010, paylod=0xb400006d88586010
+11-09 09:35:43.133  1857  2144 D misight : DetectDropByTime event 915100004 parser maxCnt=200 lastTime=1794194926 same=0, overCnt=4963,dailyCnt=63,hourCnt=3
+11-09 09:35:43.134  1857  2144 I misight : DetectDropEvent event 915100004 over hour cnt drop it, hourCnt=4 halfCnt=3, maxCnt=200 punishSecond=432,space=417
+11-09 09:35:43.134  1857  2144 D misight : Execute start execute sql /data/miuilog/misight/event.db:update event_daily set  daily_cnt=63, hour_cnt=3, next_expire_time=1794198522, over_cnt=4964, last_happen_time=1794194926, last_log_time=0  where id = '3'
+11-09 09:35:43.134  3497  4106 D MiuiTelephonyDFS: msg.what = 2
+11-09 09:35:43.134  3497  4106 D MiuiTelephonyDFS: getVoiceRat = 13
+11-09 09:35:43.135  3497  4106 D MiuiTelephonyDFS: getRsrp = -108
+11-09 09:35:43.135  3497  4106 D MiuiTelephonyDFS: getVoiceRat = 13
+11-09 09:35:43.135  3497  4106 D MiuiTelephonyDFS: getSnr = -2
+11-09 09:35:43.135  3497  4106 D MiSight::  constructEvent id=915100004
+11-09 09:35:43.136  3497  4106 D MiSight::  sendEvent id=915100004
+11-09 09:35:43.136  3497  4106 D MiSightJni: MiSight: Java_com_miui_misight_MiSight_nativeSendEvent enter called. '{"rsrpValue":-108}'
+11-09 09:35:43.137  3497  4106 D MiEvent : MiEvent: this 0x6be69a8010, paylod=0xb400006d88586010
+11-09 09:35:43.137  3497  4106 D MiEvent : flatten EventId 915100004 -t 1794195343 -paraList {"rsrpValue":-108}
+11-09 09:35:43.137  3497  4106 D MiEvent : report:EventId 915100004 -t 1794195343 -paraList {"rsrpValue":-108} success
+11-09 09:35:43.138  3497  4106 D MiEvent : ~MiEvent: this 0x6be69a8010, paylod=0xb400006d88586010
+11-09 09:35:43.138  3497  4106 D MiSight::  constructEvent id=915100005
+11-09 09:35:43.138  3497  4106 D MiSight::  sendEvent id=915100005
+11-09 09:35:43.138  3497  4106 D MiSightJni: MiSight: Java_com_miui_misight_MiSight_nativeSendEvent enter called. '{"SNRValue":-2}'
+11-09 09:35:43.138  3497  4106 D MiEvent : MiEvent: this 0x6be69a8010, paylod=0xb400006d88586010
+11-09 09:35:43.139  3497  4106 D MiEvent : flatten EventId 915100005 -t 1794195343 -paraList {"SNRValue":-2}
+11-09 09:35:43.139  3497  4106 D MiEvent : report:EventId 915100005 -t 1794195343 -paraList {"SNRValue":-2} success
+11-09 09:35:43.139  1857  2144 I misight : OnEvent EventInfoPack event 915100004
+11-09 09:35:43.139  1857  2144 I misight : OnEvent EventPrivacyCompliance event=915100005
+11-09 09:35:43.139  3497  4106 D MiEvent : ~MiEvent: this 0x6be69a8010, paylod=0xb400006d88586010
+11-09 09:35:43.139  1857  2144 D misight : ProcessEvent devVersion==OS2.0.205.0.VMTINXM,faultLevel=2,prv=3 region=eea
+11-09 09:35:43.139  1857  2144 I misight : OnEvent EventStorageManager event=915100005,3
+11-09 09:35:43.139  1857  2144 D misight : ProcessNewDayEvent event happen time 1794195343, last=1794195343,start time=1794160800,next day =1794247200, interval=53326
+11-09 09:35:43.140  1857  2144 D misight : Execute start execute sql /data/miuilog/misight/event.db:select id,event_id,daily_cnt,over_cnt,hour_cnt,next_expire_time,last_happen_time,last_log_time from event_daily where event_id = '915100005' limit 1
+11-09 09:35:43.140  1857  2144 D misight : DetectDropByTime event 915100005 parser maxCnt=200 lastTime=1794194214 same=0, overCnt=770,dailyCnt=38,hourCnt=7
+11-09 09:35:43.140  1857  2144 I misight : DetectDropEvent event 915100005 over hour cnt drop it, hourCnt=8 halfCnt=4, maxCnt=200 punishSecond=1280,space=1129
+11-09 09:35:43.140  1857  2144 D misight : Execute start execute sql /data/miuilog/misight/event.db:update event_daily set  daily_cnt=38, hour_cnt=7, next_expire_time=1794195736, over_cnt=771, last_happen_time=1794194214, last_log_time=0  where id = '4'
+11-09 09:35:43.141  1857  2144 I misight : OnEvent EventInfoPack event 915100005
+11-09 09:35:43.142  1857  2144 I misight : OnEvent EventPrivacyCompliance event=915100004
+11-09 09:35:43.142  1857  2144 D misight : ProcessEvent devVersion==OS2.0.205.0.VMTINXM,faultLevel=2,prv=3 region=eea
+11-09 09:35:43.142  1857  2144 I misight : OnEvent EventStorageManager event=915100004,3
+11-09 09:35:43.142  1857  2144 D misight : ProcessNewDayEvent event happen time 1794195343, last=1794195343,start time=1794160800,next day =1794247200, interval=53326
+11-09 09:35:43.143  1857  2144 D misight : Execute start execute sql /data/miuilog/misight/event.db:select id,event_id,daily_cnt,over_cnt,hour_cnt,next_expire_time,last_happen_time,last_log_time from event_daily where event_id = '915100004' limit 1
+11-09 09:35:43.143  1857  2144 D misight : DetectDropByTime event 915100004 parser maxCnt=200 lastTime=1794194926 same=0, overCnt=4964,dailyCnt=63,hourCnt=3
+11-09 09:35:43.143  1857  2144 I misight : DetectDropEvent event 915100004 over hour cnt drop it, hourCnt=4 halfCnt=3, maxCnt=200 punishSecond=432,space=417
+11-09 09:35:43.143  1857  2144 D misight : Execute start execute sql /data/miuilog/misight/event.db:update event_daily set  daily_cnt=63, hour_cnt=3, next_expire_time=1794198522, over_cnt=4965, last_happen_time=1794194926, last_log_time=0  where id = '3'
+11-09 09:35:43.144  1857  2144 I misight : OnEvent EventInfoPack event 915100004
+11-09 09:35:43.145  1857  2144 I misight : OnEvent EventPrivacyCompliance event=915100005
+11-09 09:35:43.145  1857  2144 D misight : ProcessEvent devVersion==OS2.0.205.0.VMTINXM,faultLevel=2,prv=3 region=eea
+11-09 09:35:43.145  1857  2144 I misight : OnEvent EventStorageManager event=915100005,3
+11-09 09:35:43.146  1857  2144 D misight : ProcessNewDayEvent event happen time 1794195343, last=1794195343,start time=1794160800,next day =1794247200, interval=53326
+11-09 09:35:43.146  1857  2144 D misight : Execute start execute sql /data/miuilog/misight/event.db:select id,event_id,daily_cnt,over_cnt,hour_cnt,next_expire_time,last_happen_time,last_log_time from event_daily where event_id = '915100005' limit 1
+11-09 09:35:43.146  1857  2144 D misight : DetectDropByTime event 915100005 parser maxCnt=200 lastTime=1794194214 same=0, overCnt=771,dailyCnt=38,hourCnt=7
+11-09 09:35:43.146  1857  2144 I misight : DetectDropEvent event 915100005 over hour cnt drop it, hourCnt=8 halfCnt=4, maxCnt=200 punishSecond=1280,space=1129
+11-09 09:35:43.146  1857  2144 D misight : Execute start execute sql /data/miuilog/misight/event.db:update event_daily set  daily_cnt=38, hour_cnt=7, next_expire_time=1794195736, over_cnt=772, last_happen_time=1794194214, last_log_time=0  where id = '4'
+11-09 09:35:43.148  1857  2144 I misight : OnEvent EventInfoPack event 915100005
+11-09 09:35:44.025  2022  2022 I adbd    : adbd service requested 'reverse:forward:tcp:8005;tcp:8005'
+--------- beginning of system
+11-09 09:35:44.465  1851  1851 I wificond: station_bandwidth: 
+11-09 09:35:44.493  3521  3521 D ArtChoreographerMonitor: invoke error.
+11-09 09:35:44.496  3521  3521 D ControlCenterHeaderExpandController: onExpansionChanged: progress =  0.0
+11-09 09:35:44.499  3521  3521 D ControlCenterHeaderExpandController: onExpansionChanged: progress =  0.0
+11-09 09:35:44.526  1497  1497 E MI-SF   : MiSurfaceFlingerImpl.cpp.vsyncId=12903, oldVsyncId=12895, layerName=StatusBar#108
+11-09 09:35:44.526  1497  1497 E MI-SF   : MiSurfaceFlingerImpl.cpp.vsyncId=12903, mIsContainTask1=0, mIsContainTaskOther=0
+11-09 09:35:44.526  1497  1497 E MI-SF   : MiSurfaceFlingerImpl.cpp.vsyncId=12903, oldVsyncId=12903, layerName=NotificationShade#105
+11-09 09:35:44.526  1497  1497 E MI-SF   : MiSurfaceFlingerImpl.cpp.vsyncId=12903, mIsContainTask1=0, mIsContainTaskOther=0
+11-09 09:35:44.526  1497  1497 E SurfaceFlinger: MiSurfaceFlingerStub isAnimationScene
+11-09 09:35:44.682  3521  3521 D ArtChoreographerMonitor: invoke error.
+11-09 09:35:46.444  3423  3983 V BluetoothPbapService: Handler(): got msg=4
+11-09 09:35:46.446  3423  6484 V BluetoothPbapUtils: Loading Contacts ...
+11-09 09:35:46.448  2582  5006 W ContentProviderHelper: No provider info for content provider com.android.contacts when providerRunning is false, caller is ProcessRecord{93b18ce 3423:com.android.bluetooth/1002}
+11-09 09:35:46.449  3423  6484 W ActivityThread: Failed to find provider info for com.android.contacts (user not unlocked)
+11-09 09:35:46.449  3423  6484 D BluetoothPbapUtils: Failed to fetch contacts data from database..
+11-09 09:35:46.918  3497  3497 W Settings: Setting airplane_mode_on has moved from android.provider.Settings.System to android.provider.Settings.Global, returning read-only value.
+11-09 09:35:46.922  3497  3497 W Settings: Setting airplane_mode_on has moved from android.provider.Settings.System to android.provider.Settings.Global, returning read-only value.
+11-09 09:35:46.925  3497  4106 D MiuiTelephonyDFS: msg.what = 2
+11-09 09:35:46.925  3497  4106 D MiuiTelephonyDFS: getVoiceRat = 13
+11-09 09:35:46.925  3497  4106 D MiuiTelephonyDFS: getRsrp = -107
+11-09 09:35:46.925  3497  4106 D MiuiTelephonyDFS: getVoiceRat = 13
+11-09 09:35:46.925  3497  4106 D MiuiTelephonyDFS: getSnr = -4
+11-09 09:35:46.925  3497  4106 D MiSight::  constructEvent id=915100004
+11-09 09:35:46.926  3497  4106 D MiSight::  sendEvent id=915100004
+11-09 09:35:46.926  3497  4106 D MiSightJni: MiSight: Java_com_miui_misight_MiSight_nativeSendEvent enter called. '{"rsrpValue":-107}'
+11-09 09:35:46.926  3497  5635 D NetworkSpeedTracker: updateSignalInfo lteRsrp=-107lteSnr=-4,phoneId=0
+11-09 09:35:46.926  3497  4106 D MiEvent : MiEvent: this 0x6be69a8010, paylod=0xb400006d88586010
+11-09 09:35:46.927  3497  4106 D MiEvent : flatten EventId 915100004 -t 1794195346 -paraList {"rsrpValue":-107}
+11-09 09:35:46.927  1857  2144 I misight : OnEvent EventPrivacyCompliance event=915100004
+11-09 09:35:46.927  3497  4106 D MiEvent : report:EventId 915100004 -t 1794195346 -paraList {"rsrpValue":-107} success
+11-09 09:35:46.927  1857  2144 D misight : ProcessEvent devVersion==OS2.0.205.0.VMTINXM,faultLevel=2,prv=3 region=eea
+11-09 09:35:46.928  3497  4106 D MiEvent : ~MiEvent: this 0x6be69a8010, paylod=0xb400006d88586010
+11-09 09:35:46.928  1857  2144 I misight : OnEvent EventStorageManager event=915100004,3
+11-09 09:35:46.928  1857  2144 D misight : ProcessNewDayEvent event happen time 1794195346, last=1794195343,start time=1794160800,next day =1794247200, interval=53326
+11-09 09:35:46.928  3497  4106 D MiSight::  constructEvent id=915100005
+11-09 09:35:46.928  1857  2144 D misight : Execute start execute sql /data/miuilog/misight/event.db:select id,event_id,daily_cnt,over_cnt,hour_cnt,next_expire_time,last_happen_time,last_log_time from event_daily where event_id = '915100004' limit 1
+11-09 09:35:46.928  3497  4106 D MiSight::  sendEvent id=915100005
+11-09 09:35:46.928  3497  4106 D MiSightJni: MiSight: Java_com_miui_misight_MiSight_nativeSendEvent enter called. '{"SNRValue":-4}'
+11-09 09:35:46.928  3497  4106 D MiEvent : MiEvent: this 0x6be69a8010, paylod=0xb400006d88586010
+11-09 09:35:46.928  3497  4106 D MiEvent : flatten EventId 915100005 -t 1794195346 -paraList {"SNRValue":-4}
+11-09 09:35:46.928  1857  2144 D misight : DetectDropByTime event 915100004 parser maxCnt=200 lastTime=1794194926 same=0, overCnt=4965,dailyCnt=63,hourCnt=3
+11-09 09:35:46.928  1857  2144 I misight : DetectDropEvent event 915100004 over hour cnt drop it, hourCnt=4 halfCnt=3, maxCnt=200 punishSecond=432,space=420
+11-09 09:35:46.928  1857  2144 D misight : Execute start execute sql /data/miuilog/misight/event.db:update event_daily set  daily_cnt=63, hour_cnt=3, next_expire_time=1794198522, over_cnt=4966, last_happen_time=1794194926, last_log_time=0  where id = '3'
+11-09 09:35:46.929  3497  4106 D MiEvent : report:EventId 915100005 -t 1794195346 -paraList {"SNRValue":-4} success
+11-09 09:35:46.930  3497  4106 D MiEvent : ~MiEvent: this 0x6be69a8010, paylod=0xb400006d88586010
+11-09 09:35:46.931  3497  4106 D MiuiTelephonyDFS: msg.what = 2
+11-09 09:35:46.931  3497  4106 D MiuiTelephonyDFS: getVoiceRat = 13
+11-09 09:35:46.932  3497  5635 D NetworkSpeedTracker: updateSignalInfo lteRsrp=-107lteSnr=-4,phoneId=0
+11-09 09:35:46.931  3497  4106 D MiuiTelephonyDFS: getRsrp = -107
+11-09 09:35:46.932  3497  4106 D MiuiTelephonyDFS: getVoiceRat = 13
+11-09 09:35:46.932  3497  4106 D MiuiTelephonyDFS: getSnr = -4
+11-09 09:35:46.932  3497  4106 D MiSight::  constructEvent id=915100004
+11-09 09:35:46.933  3497  4106 D MiSight::  sendEvent id=915100004
+11-09 09:35:46.933  3497  4106 D MiSightJni: MiSight: Java_com_miui_misight_MiSight_nativeSendEvent enter called. '{"rsrpValue":-107}'
+11-09 09:35:46.933  3497  4106 D MiEvent : MiEvent: this 0x6be69a8010, paylod=0xb400006d88586010
+11-09 09:35:46.934  3497  4106 D MiEvent : flatten EventId 915100004 -t 1794195346 -paraList {"rsrpValue":-107}
+11-09 09:35:46.934  1857  2144 I misight : OnEvent EventInfoPack event 915100004
+11-09 09:35:46.934  1857  2144 I misight : OnEvent EventPrivacyCompliance event=915100005
+11-09 09:35:46.934  1857  2144 D misight : ProcessEvent devVersion==OS2.0.205.0.VMTINXM,faultLevel=2,prv=3 region=eea
+11-09 09:35:46.934  3497  4106 D MiEvent : report:EventId 915100004 -t 1794195346 -paraList {"rsrpValue":-107} success
+11-09 09:35:46.934  3497  4106 D MiEvent : ~MiEvent: this 0x6be69a8010, paylod=0xb400006d88586010
+11-09 09:35:46.934  3497  4106 D MiSight::  constructEvent id=915100005
+11-09 09:35:46.934  3497  4106 D MiSight::  sendEvent id=915100005
+11-09 09:35:46.934  3497  4106 D MiSightJni: MiSight: Java_com_miui_misight_MiSight_nativeSendEvent enter called. '{"SNRValue":-4}'
+11-09 09:35:46.934  1857  2144 I misight : OnEvent EventStorageManager event=915100005,3
+11-09 09:35:46.934  3497  4106 D MiEvent : MiEvent: this 0x6be69a8010, paylod=0xb400006d88586010
+11-09 09:35:46.934  1857  2144 D misight : ProcessNewDayEvent event happen time 1794195346, last=1794195346,start time=1794160800,next day =1794247200, interval=53326
+11-09 09:35:46.934  1857  2144 D misight : Execute start execute sql /data/miuilog/misight/event.db:select id,event_id,daily_cnt,over_cnt,hour_cnt,next_expire_time,last_happen_time,last_log_time from event_daily where event_id = '915100005' limit 1
+11-09 09:35:46.934  3497  4106 D MiEvent : flatten EventId 915100005 -t 1794195346 -paraList {"SNRValue":-4}
+11-09 09:35:46.935  3497  4106 D MiEvent : report:EventId 915100005 -t 1794195346 -paraList {"SNRValue":-4} success
+11-09 09:35:46.935  1857  2144 D misight : DetectDropByTime event 915100005 parser maxCnt=200 lastTime=1794194214 same=0, overCnt=772,dailyCnt=38,hourCnt=7
+11-09 09:35:46.935  1857  2144 I misight : DetectDropEvent event 915100005 over hour cnt drop it, hourCnt=8 halfCnt=4, maxCnt=200 punishSecond=1280,space=1132
+11-09 09:35:46.935  3497  4106 D MiEvent : ~MiEvent: this 0x6be69a8010, paylod=0xb400006d88586010
+11-09 09:35:46.935  1857  2144 D misight : Execute start execute sql /data/miuilog/misight/event.db:update event_daily set  daily_cnt=38, hour_cnt=7, next_expire_time=1794195736, over_cnt=773, last_happen_time=1794194214, last_log_time=0  where id = '4'
+11-09 09:35:46.938  1857  2144 I misight : OnEvent EventInfoPack event 915100005
+11-09 09:35:46.938  1857  2144 I misight : OnEvent EventPrivacyCompliance event=915100004
+11-09 09:35:46.938  1857  2144 D misight : ProcessEvent devVersion==OS2.0.205.0.VMTINXM,faultLevel=2,prv=3 region=eea
+11-09 09:35:46.939  1857  2144 I misight : OnEvent EventStorageManager event=915100004,3
+11-09 09:35:46.939  1857  2144 D misight : ProcessNewDayEvent event happen time 1794195346, last=1794195346,start time=1794160800,next day =1794247200, interval=53326
+11-09 09:35:46.939  1857  2144 D misight : Execute start execute sql /data/miuilog/misight/event.db:select id,event_id,daily_cnt,over_cnt,hour_cnt,next_expire_time,last_happen_time,last_log_time from event_daily where event_id = '915100004' limit 1
+11-09 09:35:46.939  1857  2144 D misight : DetectDropByTime event 915100004 parser maxCnt=200 lastTime=1794194926 same=0, overCnt=4966,dailyCnt=63,hourCnt=3
+11-09 09:35:46.939  1857  2144 I misight : DetectDropEvent event 915100004 over hour cnt drop it, hourCnt=4 halfCnt=3, maxCnt=200 punishSecond=432,space=420
+11-09 09:35:46.939  1857  2144 D misight : Execute start execute sql /data/miuilog/misight/event.db:update event_daily set  daily_cnt=63, hour_cnt=3, next_expire_time=1794198522, over_cnt=4967, last_happen_time=1794194926, last_log_time=0  where id = '3'
+11-09 09:35:46.942  1857  2144 I misight : OnEvent EventInfoPack event 915100004
+11-09 09:35:46.942  1857  2144 I misight : OnEvent EventPrivacyCompliance event=915100005
+11-09 09:35:46.942  1857  2144 D misight : ProcessEvent devVersion==OS2.0.205.0.VMTINXM,faultLevel=2,prv=3 region=eea
+11-09 09:35:46.943  1857  2144 I misight : OnEvent EventStorageManager event=915100005,3
+11-09 09:35:46.943  1857  2144 D misight : ProcessNewDayEvent event happen time 1794195346, last=1794195346,start time=1794160800,next day =1794247200, interval=53326
+11-09 09:35:46.943  1857  2144 D misight : Execute start execute sql /data/miuilog/misight/event.db:select id,event_id,daily_cnt,over_cnt,hour_cnt,next_expire_time,last_happen_time,last_log_time from event_daily where event_id = '915100005' limit 1
+11-09 09:35:46.943  1857  2144 D misight : DetectDropByTime event 915100005 parser maxCnt=200 lastTime=1794194214 same=0, overCnt=773,dailyCnt=38,hourCnt=7
+11-09 09:35:46.943  1857  2144 I misight : DetectDropEvent event 915100005 over hour cnt drop it, hourCnt=8 halfCnt=4, maxCnt=200 punishSecond=1280,space=1132
+11-09 09:35:46.944  1857  2144 D misight : Execute start execute sql /data/miuilog/misight/event.db:update event_daily set  daily_cnt=38, hour_cnt=7, next_expire_time=1794195736, over_cnt=774, last_happen_time=1794194214, last_log_time=0  where id = '4'
+11-09 09:35:46.945  1857  2144 I misight : OnEvent EventInfoPack event 915100005
+11-09 09:35:47.494  1851  1851 I wificond: station_bandwidth: 
+11-09 09:35:47.509  3521  3521 D ArtChoreographerMonitor: invoke error.
+11-09 09:35:47.512  3521  3521 D ControlCenterHeaderExpandController: onExpansionChanged: progress =  0.0
+11-09 09:35:47.514  3521  3521 D ControlCenterHeaderExpandController: onExpansionChanged: progress =  0.0
+11-09 09:35:47.542  1497  1497 E MI-SF   : MiSurfaceFlingerImpl.cpp.vsyncId=12911, oldVsyncId=12903, layerName=NotificationShade#105
+11-09 09:35:47.542  1497  1497 E MI-SF   : MiSurfaceFlingerImpl.cpp.vsyncId=12911, mIsContainTask1=0, mIsContainTaskOther=0
+11-09 09:35:47.543  1497  1497 E SurfaceFlinger: MiSurfaceFlingerStub isAnimationScene
+11-09 09:35:47.688  3521  3521 D ArtChoreographerMonitor: invoke error.
+11-09 09:35:49.066  2022  2022 I adbd    : adbd service requested 'reverse:forward:tcp:8005;tcp:8005'
+11-09 09:35:50.453  3423  3983 V BluetoothPbapService: Handler(): got msg=4
+11-09 09:35:50.455  3423  6485 V BluetoothPbapUtils: Loading Contacts ...
+11-09 09:35:50.458  2582  5006 W ContentProviderHelper: No provider info for content provider com.android.contacts when providerRunning is false, caller is ProcessRecord{93b18ce 3423:com.android.bluetooth/1002}
+11-09 09:35:50.459  3423  6485 W ActivityThread: Failed to find provider info for com.android.contacts (user not unlocked)
+11-09 09:35:50.459  3423  6485 D BluetoothPbapUtils: Failed to fetch contacts data from database..
+11-09 09:35:50.523  1851  1851 I wificond: station_bandwidth: 
+11-09 09:35:50.540  3497  3497 W Settings: Setting airplane_mode_on has moved from android.provider.Settings.System to android.provider.Settings.Global, returning read-only value.
+11-09 09:35:53.552  1851  1851 I wificond: station_bandwidth: 
+11-09 09:35:54.104  2022  2022 I adbd    : adbd service requested 'reverse:forward:tcp:8005;tcp:8005'
+11-09 09:35:54.464  3423  3983 V BluetoothPbapService: Handler(): got msg=4
+11-09 09:35:54.465  3423  6486 V BluetoothPbapUtils: Loading Contacts ...
+11-09 09:35:54.468  2582  5006 W ContentProviderHelper: No provider info for content provider com.android.contacts when providerRunning is false, caller is ProcessRecord{93b18ce 3423:com.android.bluetooth/1002}
+11-09 09:35:54.469  3423  6486 W ActivityThread: Failed to find provider info for com.android.contacts (user not unlocked)
+11-09 09:35:54.469  3423  6486 D BluetoothPbapUtils: Failed to fetch contacts data from database..
+11-09 09:35:55.241  2022  2022 I adbd    : adbd service requested 'shell,v2:export ANDROID_LOG_TAGS="''"; exec logcat '-d' '-t' '200''

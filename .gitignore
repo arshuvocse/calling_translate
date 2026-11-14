@@ -9,6 +9,9 @@
 **/publish/
 core_api/publish/
 core_api/publish.zip
+publish_output/
+All_Publish.zip
+*.apk
 *.dll
 *.pdb
 *.exe

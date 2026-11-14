@@ -14,6 +14,7 @@ import 'friends_screen.dart';
 import 'global_search_screen.dart';
 import 'groups_screen.dart';
 import 'live_hub_screen.dart';
+import 'live_stream_broadcast_screen.dart';
 import 'mesh/mesh_connect_shell_screen.dart';
 import 'nexora_universe_screen.dart';
 import 'notifications_screen.dart';
@@ -615,92 +616,159 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
           ),
         ],
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          // User Avatar with Online Dot
-          GestureDetector(
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const UserProfileScreen()),
-            ),
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                CircleAvatar(
-                  radius: 17,
-                  backgroundImage: NetworkImage(userAvatar),
+          Row(
+            children: [
+              // User Avatar with Online Dot
+              GestureDetector(
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const UserProfileScreen()),
                 ),
-                Positioned(
-                  bottom: 0,
-                  right: 0,
-                  child: Container(
-                    width: 9,
-                    height: 9,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF10B981),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 1.5),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    CircleAvatar(
+                      radius: 17,
+                      backgroundImage: NetworkImage(userAvatar),
                     ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-
-          // "What's on your mind?" Clickable Prompt
-          Expanded(
-            child: InkWell(
-              onTap: () => CreateComposerModal.show(context),
-              child: const Text(
-                "What's on your mind?",
-                style: TextStyle(
-                  color: Color(0xFF94A3B8),
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w400,
+                    Positioned(
+                      bottom: 0,
+                      right: 0,
+                      child: Container(
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF10B981),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 1.5),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ),
+              const SizedBox(width: 12),
 
-          // Gradient "Post" Button with Edit Icon
-          InkWell(
-            onTap: () => CreateComposerModal.show(context),
-            borderRadius: BorderRadius.circular(22),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF00C6FF), Color(0xFF8B5CF6)],
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                ),
-                borderRadius: BorderRadius.circular(22),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF00C6FF).withValues(alpha: 0.3),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.edit_note_rounded, color: Colors.white, size: 20),
-                  SizedBox(width: 5),
-                  Text(
-                    'Post',
+              // "What's on your mind?" Clickable Prompt
+              Expanded(
+                child: InkWell(
+                  onTap: () => CreateComposerModal.show(context),
+                  child: const Text(
+                    "What's on your mind?",
                     style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF94A3B8),
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w400,
                     ),
                   ),
-                ],
+                ),
               ),
-            ),
+
+              // Gradient "Post" Button with Edit Icon
+              InkWell(
+                onTap: () => CreateComposerModal.show(context),
+                borderRadius: BorderRadius.circular(22),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF00C6FF), Color(0xFF8B5CF6)],
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                    ),
+                    borderRadius: BorderRadius.circular(22),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF00C6FF).withValues(alpha: 0.3),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.edit_note_rounded, color: Colors.white, size: 20),
+                      SizedBox(width: 5),
+                      Text(
+                        'Post',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          const Divider(height: 1, color: Color(0xFFF1F5F9)),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _buildComposerAction(
+                icon: Icons.videocam_rounded,
+                iconColor: const Color(0xFFEF4444),
+                label: 'Live Video',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const LiveStreamBroadcastScreen(title: '🔴 SkayHigh Live Broadcast'),
+                  ),
+                ),
+              ),
+              _buildComposerAction(
+                icon: Icons.photo_library_rounded,
+                iconColor: const Color(0xFF10B981),
+                label: 'Photo/Video',
+                onTap: () => CreateComposerModal.show(context),
+              ),
+              _buildComposerAction(
+                icon: Icons.sensors_rounded,
+                iconColor: const Color(0xFF38BDF8),
+                label: 'Live Hub',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const LiveHubScreen()),
+                ),
+              ),
+            ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildComposerAction({
+    required IconData icon,
+    required Color iconColor,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: iconColor, size: 20),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: const TextStyle(
+                color: Color(0xFF475569),
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -34,19 +37,53 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
   
   // Floating reactions counter
   int _reactionHearts = 48;
-  int _starBalance = 150;
+  int _starBalance = 250;
   bool _hasRequestedCoHost = false;
+  Map<String, dynamic>? _activeGiftBanner;
+  Timer? _giftBannerTimer;
+  final List<_ReactionItem> _activeReactionParticles = [];
+  int _reactionParticleId = 0;
+
+  final List<Map<String, dynamic>> _liveGiftsList = [
+    {'name': 'Rose', 'icon': '🌹', 'stars': 10, 'subtitle': 'Cheer'},
+    {'name': 'Chocolate', 'icon': '🍫', 'stars': 30, 'subtitle': 'Sweet'},
+    {'name': 'Love Heart', 'icon': '💖', 'stars': 50, 'subtitle': 'Love'},
+    {'name': 'Diamond', 'icon': '💎', 'stars': 100, 'subtitle': 'Sparkle'},
+    {'name': 'Rocket', 'icon': '🚀', 'stars': 500, 'subtitle': 'Fly High'},
+    {'name': 'Sports Car', 'icon': '🏎️', 'stars': 1000, 'subtitle': 'Luxury'},
+    {'name': 'Crown', 'icon': '👑', 'stars': 2000, 'subtitle': 'Royalty'},
+    {'name': 'Super Star', 'icon': '⭐', 'stars': 5000, 'subtitle': 'Galaxy'},
+  ];
+
+  void _triggerFloatingReaction(String emoji) {
+    final rand = Random();
+    final xOffset = (rand.nextDouble() * 70) - 35;
+    final item = _ReactionItem(
+      id: ++_reactionParticleId,
+      emoji: emoji,
+      xOffset: xOffset,
+    );
+    setState(() {
+      _reactionHearts++;
+      _activeReactionParticles.add(item);
+    });
+  }
 
   void _showSendStarsSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF1E232F),
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
+          final appState = Provider.of<AppState>(context, listen: false);
+          final userAvatar = 'https://i.pravatar.cc/150?u=${appState.currentUser?.userId ?? "guest"}';
+          final userName = appState.currentUser?.displayName ?? 'You';
+
           return SafeArea(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -59,7 +96,7 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
                           gradient: LinearGradient(colors: [Color(0xFFF59E0B), Color(0xFFEAB308)]),
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(Icons.star_rounded, color: Colors.white, size: 24),
+                        child: const Icon(Icons.card_giftcard_rounded, color: Colors.white, size: 24),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -67,7 +104,7 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Send Stars to ${_stream.hostName}',
+                              'Send Live Gift to ${_stream.hostName}',
                               style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
                             ),
                             Text(
@@ -93,21 +130,101 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
                       ),
                     ],
                   ),
-                  const Divider(color: Colors.white12, height: 24),
+                  const Divider(color: Colors.white12, height: 20),
 
-                  // Preset Star Packs to Send
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      _buildStarSendTile(ctx, 10, 'Cheer 👏'),
-                      _buildStarSendTile(ctx, 50, 'Supporter 🔥'),
-                      _buildStarSendTile(ctx, 100, 'Super Fan 💖'),
-                      _buildStarSendTile(ctx, 500, 'VIP 👑'),
-                    ],
+                  // 8 Gift Grid (Facebook / TikTok style)
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 4,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 10,
+                      childAspectRatio: 0.85,
+                    ),
+                    itemCount: _liveGiftsList.length,
+                    itemBuilder: (context, index) {
+                      final gift = _liveGiftsList[index];
+                      final cost = gift['stars'] as int;
+                      final canAfford = _starBalance >= cost;
+
+                      return InkWell(
+                        onTap: () {
+                          if (!canAfford) {
+                            Navigator.pop(ctx);
+                            _showBuyStarsStoreModal(context);
+                            return;
+                          }
+                          setState(() {
+                            _starBalance -= cost;
+                            _activeGiftBanner = {
+                              'sender': userName,
+                              'avatar': userAvatar,
+                              'giftName': gift['name'],
+                              'icon': gift['icon'],
+                              'stars': cost,
+                            };
+                            _chatMessages.add({
+                              'name': '⭐ ${gift['name']} Gift',
+                              'avatar': userAvatar,
+                              'text': '🎁 Sent a ${gift['name']} ${gift['icon']} ($cost Stars) to ${_stream.hostName}!',
+                            });
+                          });
+
+                          _giftBannerTimer?.cancel();
+                          _giftBannerTimer = Timer(const Duration(milliseconds: 3500), () {
+                            if (mounted) setState(() => _activeGiftBanner = null);
+                          });
+
+                          Navigator.pop(ctx);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              backgroundColor: const Color(0xFFF59E0B),
+                              content: Row(
+                                children: [
+                                  Text(gift['icon'] as String, style: const TextStyle(fontSize: 20)),
+                                  const SizedBox(width: 8),
+                                  Text('Sent ${gift['name']} ($cost Stars) to ${_stream.hostName}!'),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                        borderRadius: BorderRadius.circular(16),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: canAfford ? const Color(0xFF2B3245) : Colors.white.withValues(alpha: 0.05),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: canAfford ? const Color(0xFFF59E0B).withValues(alpha: 0.6) : Colors.white12,
+                              width: 1.2,
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(gift['icon'] as String, style: const TextStyle(fontSize: 28)),
+                              const SizedBox(height: 4),
+                              Text(
+                                gift['name'] as String,
+                                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '⭐ $cost',
+                                style: const TextStyle(color: Color(0xFFFBBF24), fontSize: 10, fontWeight: FontWeight.bold),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
 
-                  // Star Explanation
+                  // Star Info Card
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
@@ -120,7 +237,7 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
                         SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Stars are purchased from SkayHigh. 100% of star gifts support the host and appear prominently on the live stream.',
+                            '100% of gift stars support the host directly and trigger instant animated badges on the live broadcast.',
                             style: TextStyle(color: Colors.white54, fontSize: 11),
                           ),
                         ),
@@ -132,61 +249,6 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
             ),
           );
         },
-      ),
-    );
-  }
-
-  Widget _buildStarSendTile(BuildContext ctx, int count, String subtitle) {
-    final canAfford = _starBalance >= count;
-    return InkWell(
-      onTap: () {
-        if (!canAfford) {
-          Navigator.pop(ctx);
-          _showBuyStarsStoreModal(context);
-          return;
-        }
-        setState(() {
-          _starBalance -= count;
-          _chatMessages.add({
-            'name': '⭐ Superchat',
-            'avatar': 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100',
-            'text': '🌟 Sent $count Stars to ${_stream.hostName}! Keep shining! ⭐',
-          });
-        });
-        Navigator.pop(ctx);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: const Color(0xFFF59E0B),
-            content: Row(
-              children: [
-                const Icon(Icons.star_rounded, color: Colors.white),
-                const SizedBox(width: 8),
-                Text('⭐ Sent $count Stars to ${_stream.hostName}! Superchat highlighted.'),
-              ],
-            ),
-          ),
-        );
-      },
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-        decoration: BoxDecoration(
-          color: canAfford ? const Color(0xFF2B3245) : Colors.white10,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: canAfford ? const Color(0xFFF59E0B).withValues(alpha: 0.6) : Colors.white12,
-            width: 1.2,
-          ),
-        ),
-        child: Column(
-          children: [
-            const Icon(Icons.star_rounded, color: Color(0xFFF59E0B), size: 26),
-            const SizedBox(height: 4),
-            Text('$count', style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 2),
-            Text(subtitle, style: const TextStyle(color: Colors.white60, fontSize: 9.5)),
-          ],
-        ),
       ),
     );
   }
@@ -363,6 +425,7 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
 
   @override
   void dispose() {
+    _giftBannerTimer?.cancel();
     _chatController.dispose();
     super.dispose();
   }
@@ -605,6 +668,82 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
               ),
             ),
 
+          // 4b. Radiant Animated Gift Banner in the center of the video
+          if (_activeGiftBanner != null)
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 160,
+              left: 20,
+              right: 20,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0.0, end: 1.0),
+                duration: const Duration(milliseconds: 350),
+                curve: Curves.easeOutBack,
+                builder: (context, val, child) {
+                  return Transform.scale(
+                    scale: val,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFFF59E0B), Color(0xFFEF4444), Color(0xFF8B5CF6)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(28),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFFF59E0B).withValues(alpha: 0.6),
+                            blurRadius: 16,
+                            spreadRadius: 2,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 18,
+                            backgroundImage: NetworkImage(_activeGiftBanner!['avatar'] as String),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '${_activeGiftBanner!['sender']} sent ${_activeGiftBanner!['giftName']}!',
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13.5),
+                                ),
+                                Text(
+                                  '⭐ ${_activeGiftBanner!['stars']} Stars to ${_stream.hostName}',
+                                  style: const TextStyle(color: Colors.white70, fontSize: 11),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(_activeGiftBanner!['icon'] as String, style: const TextStyle(fontSize: 32)),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+
+          // Floating animated reactions
+          ..._activeReactionParticles.map((item) {
+            return _FloatingParticleAnimationWidget(
+              key: ValueKey(item.id),
+              item: item,
+              onDismiss: () {
+                if (mounted) {
+                  setState(() => _activeReactionParticles.removeWhere((r) => r.id == item.id));
+                }
+              },
+            );
+          }),
+
           // 5. Floating Live Chat Stream (Bottom Left)
           Positioned(
             bottom: 74,
@@ -766,24 +905,30 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
                 ),
                 const SizedBox(width: 6),
 
-                // Red Heart Button
+                // Red Heart Button with live counter
                 InkWell(
-                  onTap: () {
-                    setState(() => _reactionHearts++);
-                  },
+                  onTap: () => _triggerFloatingReaction('❤️'),
                   borderRadius: BorderRadius.circular(20),
                   child: Container(
-                    width: 38,
                     height: 38,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
                     decoration: const BoxDecoration(
                       color: Color(0xFFEF4444),
-                      shape: BoxShape.circle,
+                      borderRadius: BorderRadius.all(Radius.circular(20)),
                       boxShadow: [
                         BoxShadow(color: Color(0x66EF4444), blurRadius: 8),
                       ],
                     ),
-                    child: const Center(
-                      child: Icon(Icons.favorite, color: Colors.white, size: 20),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.favorite, color: Colors.white, size: 18),
+                        const SizedBox(width: 4),
+                        Text(
+                          '$_reactionHearts',
+                          style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -797,13 +942,30 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
 
   // Floating live comment bubble with user avatar, name, and comment
   Widget _buildLiveCommentBubble(Map<String, String> msg) {
+    final isGift = msg['name']?.contains('Gift') == true || msg['name']?.contains('Superchat') == true;
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.5),
+          gradient: isGift
+              ? const LinearGradient(
+                  colors: [Color(0xFFF59E0B), Color(0xFFEF4444)],
+                )
+              : null,
+          color: isGift ? null : Colors.black.withValues(alpha: 0.5),
           borderRadius: BorderRadius.circular(16),
+          border: isGift ? Border.all(color: const Color(0xFFFBBF24), width: 1.2) : null,
+          boxShadow: isGift
+              ? [
+                  BoxShadow(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.4),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : null,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -821,8 +983,8 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
                   children: [
                     TextSpan(
                       text: '${msg['name']} ',
-                      style: const TextStyle(
-                        color: Colors.white70,
+                      style: TextStyle(
+                        color: isGift ? Colors.white : Colors.white70,
                         fontSize: 11.5,
                         fontWeight: FontWeight.bold,
                       ),
@@ -846,15 +1008,19 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
 
   // Floating reaction bubble
   Widget _buildReactionBubble(String emoji) {
-    return Container(
-      width: 28,
-      height: 28,
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.4),
-        shape: BoxShape.circle,
-      ),
-      child: Center(
-        child: Text(emoji, style: const TextStyle(fontSize: 14)),
+    return InkWell(
+      onTap: () => _triggerFloatingReaction(emoji),
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.45),
+          shape: BoxShape.circle,
+        ),
+        child: Center(
+          child: Text(emoji, style: const TextStyle(fontSize: 16)),
+        ),
       ),
     );
   }
@@ -931,6 +1097,83 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
           );
         }).toList(),
       ),
+    );
+  }
+}
+
+class _ReactionItem {
+  final int id;
+  final String emoji;
+  final double xOffset;
+  _ReactionItem({required this.id, required this.emoji, required this.xOffset});
+}
+
+class _FloatingParticleAnimationWidget extends StatefulWidget {
+  final _ReactionItem item;
+  final VoidCallback onDismiss;
+
+  const _FloatingParticleAnimationWidget({
+    super.key,
+    required this.item,
+    required this.onDismiss,
+  });
+
+  @override
+  State<_FloatingParticleAnimationWidget> createState() => _FloatingParticleAnimationWidgetState();
+}
+
+class _FloatingParticleAnimationWidgetState extends State<_FloatingParticleAnimationWidget>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _bottomAnim;
+  late final Animation<double> _opacityAnim;
+  late final Animation<double> _scaleAnim;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1600),
+    );
+    _bottomAnim = Tween<double>(begin: 80, end: 380).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeOutQuad),
+    );
+    _opacityAnim = Tween<double>(begin: 1.0, end: 0.0).animate(
+      CurvedAnimation(parent: _controller, curve: const Interval(0.5, 1.0, curve: Curves.easeIn)),
+    );
+    _scaleAnim = Tween<double>(begin: 0.7, end: 1.4).animate(
+      CurvedAnimation(parent: _controller, curve: const Interval(0.0, 0.4, curve: Curves.easeOutBack)),
+    );
+
+    _controller.forward().then((_) {
+      if (mounted) widget.onDismiss();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        return Positioned(
+          bottom: _bottomAnim.value,
+          right: 25 + widget.item.xOffset,
+          child: Opacity(
+            opacity: _opacityAnim.value,
+            child: Transform.scale(
+              scale: _scaleAnim.value,
+              child: Text(widget.item.emoji, style: const TextStyle(fontSize: 26)),
+            ),
+          ),
+        );
+      },
     );
   }
 }

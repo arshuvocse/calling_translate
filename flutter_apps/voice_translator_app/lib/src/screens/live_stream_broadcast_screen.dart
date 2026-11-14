@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -24,10 +26,45 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
   bool _isFrontCamera = true;
   final int _viewerCount = 1420;
   int _likesCount = 380;
+  int _earnedStars = 1450;
   final String _speakingLanguage = 'bn-BD';
   final List<LiveChatMessageModel> _chatMessages = [];
   LiveChatMessageModel? _pinnedComment;
   Map<String, dynamic>? _coHostGuest;
+  Map<String, dynamic>? _incomingGiftBanner;
+  Timer? _giftAlertTimer;
+  Timer? _demoGiftTimer;
+
+  void _triggerIncomingGift({
+    required String sender,
+    required String avatar,
+    required String giftName,
+    required String icon,
+    required int stars,
+  }) {
+    setState(() {
+      _earnedStars += stars;
+      _incomingGiftBanner = {
+        'sender': sender,
+        'avatar': avatar,
+        'giftName': giftName,
+        'icon': icon,
+        'stars': stars,
+      };
+      _chatMessages.add(LiveChatMessageModel(
+        id: 'gift-${DateTime.now().millisecondsSinceEpoch}',
+        senderId: 'fan-id',
+        senderName: '⭐ $sender',
+        senderAvatar: avatar,
+        message: '🎁 Sent a $giftName $icon ($stars Stars) to you!',
+        sentAt: DateTime.now(),
+      ));
+    });
+    _giftAlertTimer?.cancel();
+    _giftAlertTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _incomingGiftBanner = null);
+    });
+  }
 
   final List<Map<String, dynamic>> _pendingGuestRequests = [
     {
@@ -202,6 +239,8 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
 
   @override
   void dispose() {
+    _demoGiftTimer?.cancel();
+    _giftAlertTimer?.cancel();
     _chatController.dispose();
     super.dispose();
   }
@@ -238,6 +277,20 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
               sentAt: DateTime.now(),
             ),
           ]);
+        });
+
+        // Live Fan Gift Simulation (Sports Car from Sadia Islam)
+        _demoGiftTimer?.cancel();
+        _demoGiftTimer = Timer(const Duration(seconds: 4), () {
+          if (mounted && _isLive) {
+            _triggerIncomingGift(
+              sender: 'Sadia Islam',
+              avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+              giftName: 'Sports Car',
+              icon: '🏎️',
+              stars: 1000,
+            );
+          }
         });
       }
     }
@@ -356,6 +409,21 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
                           style: const TextStyle(color: Colors.cyanAccent, fontSize: 11, fontWeight: FontWeight.bold),
                         ),
                       ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(colors: [Color(0xFFF59E0B), Color(0xFFD97706)]),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.star_rounded, color: Colors.white, size: 14),
+                            const SizedBox(width: 3),
+                            Text('⭐ $_earnedStars', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                   ElevatedButton(
@@ -370,6 +438,68 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
                 ],
               ),
             ),
+
+            // Incoming Live Gift Banner (Overlay)
+            if (_incomingGiftBanner != null)
+              Positioned(
+                top: 70,
+                left: 16,
+                right: 16,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0.0, end: 1.0),
+                  duration: const Duration(milliseconds: 350),
+                  curve: Curves.easeOutBack,
+                  builder: (context, scale, child) {
+                    return Transform.scale(
+                      scale: scale,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFFF59E0B), Color(0xFFEF4444), Color(0xFF8B5CF6)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(24),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFFF59E0B).withValues(alpha: 0.6),
+                              blurRadius: 14,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 17,
+                              backgroundImage: NetworkImage(_incomingGiftBanner!['avatar'] as String),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '🌟 ${_incomingGiftBanner!['sender']} sent ${_incomingGiftBanner!['giftName']}!',
+                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                                  ),
+                                  Text(
+                                    '+${_incomingGiftBanner!['stars']} Stars (৳${((_incomingGiftBanner!['stars'] as int) * 1.2).toInt()})',
+                                    style: const TextStyle(color: Colors.white70, fontSize: 11),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(_incomingGiftBanner!['icon'] as String, style: const TextStyle(fontSize: 28)),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
 
             // Pinned Comment Notification Bar
             if (_pinnedComment != null)

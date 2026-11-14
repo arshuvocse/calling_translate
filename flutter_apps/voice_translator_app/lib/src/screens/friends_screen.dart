@@ -33,6 +33,14 @@ class _FriendsScreenState extends State<FriendsScreen> {
   final Set<String> _acceptedRequestIds = <String>{};
   // Deleted state
   final Set<String> _deletedRequestIds = <String>{};
+  // Sent friend request suggestion IDs
+  final Set<String> _sentSuggestionIds = <String>{};
+  // Unfriended user IDs
+  final Set<String> _unfriendedIds = <String>{};
+  // Live friends & active users fetched from API
+  List<AppUser> _apiFriends = <AppUser>[];
+  List<AppUser> _apiActiveFriends = <AppUser>[];
+  bool _loadedFromApi = false;
 
   // Mock Request items exactly matching the user's provided screenshot
   final List<Map<String, dynamic>> _initialRequests = [
@@ -126,22 +134,88 @@ class _FriendsScreenState extends State<FriendsScreen> {
   Future<void> _loadFriendsFromApi() async {
     final appState = context.read<AppState>();
     final token = appState.currentUser?.token;
-    if (token == null) return;
+    if (token == null || token.isEmpty || token.startsWith('demo-')) return;
     try {
-      final liveRequests = await appState.api.fetchFriendRequests(token);
-      final liveSuggestions = await appState.api.fetchFriendSuggestions(token);
+      final results = await Future.wait([
+        appState.api.fetchFriendRequests(token),
+        appState.api.fetchFriendSuggestions(token),
+        appState.api.fetchFriendsList(token),
+        appState.api.fetchActiveFriends(token),
+      ]);
+      final liveRequests = results[0];
+      final liveSuggestions = results[1];
+      final liveFriendsRaw = results[2];
+      final liveActiveRaw = results[3];
+
+      AppUser mapUser(Map<String, dynamic> raw) => AppUser(
+            id: (raw['id'] ?? raw['userId'] ?? '').toString(),
+            displayName: (raw['displayName'] ?? raw['name'] ?? 'User').toString(),
+            email: (raw['email'] ?? '').toString(),
+            preferredSourceLanguage: (raw['preferredSourceLanguage'] ?? 'bn-BD').toString(),
+            preferredTargetLanguage: (raw['preferredTargetLanguage'] ?? 'en-US').toString(),
+            avatarUrl: raw['avatarUrl']?.toString(),
+          );
+
       if (mounted) {
         setState(() {
+          _loadedFromApi = true;
           if (liveRequests.isNotEmpty) {
             _requests = liveRequests;
           }
           if (liveSuggestions.isNotEmpty) {
-            _suggestions.clear();
-            _suggestions.addAll(liveSuggestions);
+            _suggestions
+              ..clear()
+              ..addAll(liveSuggestions);
           }
+          _apiFriends = liveFriendsRaw.map(mapUser).where((u) => u.id.isNotEmpty).toList();
+          _apiActiveFriends = liveActiveRaw.map(mapUser).where((u) => u.id.isNotEmpty).toList();
         });
       }
     } catch (_) {}
+  }
+
+  Future<void> _toggleSuggestionRequest(String sugId, String name) async {
+    final alreadySent = _sentSuggestionIds.contains(sugId);
+    if (alreadySent) {
+      setState(() => _sentSuggestionIds.remove(sugId));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Friend request to $name cancelled'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _sentSuggestionIds.add(sugId));
+
+    final appState = context.read<AppState>();
+    final token = appState.currentUser?.token;
+    var ok = true;
+    final isRealGuid = sugId.isNotEmpty && !sugId.startsWith('sug-');
+    if (token != null && token.isNotEmpty && !token.startsWith('demo-') && isRealGuid) {
+      ok = await appState.api.sendFriendRequest(token, sugId);
+    }
+
+    if (!mounted) return;
+    if (!ok) {
+      setState(() => _sentSuggestionIds.remove(sugId));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.redAccent,
+          content: Text('Could not send request to $name. Please try again.'),
+        ),
+      );
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: const Color(0xFF1877F2),
+        content: Text('Friend request sent to $name'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   @override
@@ -202,7 +276,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
   Widget build(BuildContext context) {
     final query = _searchController.text.trim().toLowerCase();
     final activeRequests = _requests
-        .where((r) => !_deletedRequestIds.contains((r['id'] ?? r['senderUserId'])?.toString()))
+        .where((r) => !_deletedRequestIds.contains((r['senderUserId'] ?? r['id'])?.toString()))
         .where((r) => query.isEmpty || ((r['name'] ?? r['displayName'])?.toString() ?? '').toLowerCase().contains(query))
         .toList();
 
@@ -423,15 +497,21 @@ class _FriendsScreenState extends State<FriendsScreen> {
   // 3. HORIZONTAL FILTER PILLS
   // ---------------------------------------------------------------------------
   Widget _buildFilterPillsBar() {
+    final state = context.watch<AppState>();
+    final activeCount = _apiActiveFriends.isNotEmpty
+        ? _apiActiveFriends.where((u) => !_unfriendedIds.contains(u.id)).length
+        : (state.users.isNotEmpty
+            ? state.users.where((u) => !_unfriendedIds.contains(u.id)).length
+            : _fallbackFriends.where((u) => !_unfriendedIds.contains(u.id)).length);
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Row(
         children: [
-          // 1. 🟢 228 active
+          // 1. Online active pill
           _buildPillItem(
             tab: FriendsTabFilter.active,
-            label: '228 active',
+            label: '$activeCount active',
             prefix: Container(
               width: 9,
               height: 9,
@@ -602,14 +682,16 @@ class _FriendsScreenState extends State<FriendsScreen> {
     }
   }
 
-  // View 1: Default Friend Requests (Matching User Mockup)
+  // View 1: Default Friend Requests
   Widget _buildRequestsListView(List<Map<String, dynamic>> activeRequests) {
-    final pendingCount = 216 - _acceptedRequestIds.length - _deletedRequestIds.length;
+    final baseCount = _loadedFromApi ? _requests.length : _requests.length;
+    final pendingCount = (baseCount - _acceptedRequestIds.length - _deletedRequestIds.length)
+        .clamp(0, 9999);
 
     return ListView(
       padding: EdgeInsets.zero,
       children: [
-        // Section Title: Friend requests (216)   See all
+        // Section Title: Friend requests (N)   Suggestions
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: Row(
@@ -629,13 +711,18 @@ class _FriendsScreenState extends State<FriendsScreen> {
               ),
               GestureDetector(
                 onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Showing all pending friend requests')),
-                  );
+                  setState(() {
+                    if (_searchController.text.isNotEmpty) {
+                      _searchController.clear();
+                      _isSearching = false;
+                    } else {
+                      _currentTab = FriendsTabFilter.suggestions;
+                    }
+                  });
                 },
-                child: const Text(
-                  'See all',
-                  style: TextStyle(
+                child: Text(
+                  _searchController.text.isNotEmpty ? 'Show all' : 'Suggestions',
+                  style: const TextStyle(
                     color: Color(0xFF1877F2),
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
@@ -663,7 +750,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
   }
 
   Widget _buildRequestItem(Map<String, dynamic> req) {
-    final id = (req['id'] ?? req['senderUserId'])?.toString() ?? '';
+    final id = (req['senderUserId'] ?? req['id'])?.toString() ?? '';
     final name = (req['name'] ?? req['displayName'])?.toString() ?? 'User';
     final time = req['time']?.toString() ?? 'Recent';
     final avatar = (req['avatar'] ?? req['avatarUrl'])?.toString() ?? 'https://i.pravatar.cc/150';
@@ -890,7 +977,14 @@ class _FriendsScreenState extends State<FriendsScreen> {
   // View 2: Active / Online Friends
   Widget _buildActiveFriendsView() {
     final state = context.watch<AppState>();
-    final users = state.users.isNotEmpty ? state.users : _fallbackFriends;
+    final query = _searchController.text.trim().toLowerCase();
+    final sourceUsers = _apiActiveFriends.isNotEmpty
+        ? _apiActiveFriends
+        : (state.users.isNotEmpty ? state.users : _fallbackFriends);
+    final users = sourceUsers
+        .where((u) => !_unfriendedIds.contains(u.id))
+        .where((u) => query.isEmpty || u.displayName.toLowerCase().contains(query))
+        .toList();
 
     return ListView(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -999,7 +1093,15 @@ class _FriendsScreenState extends State<FriendsScreen> {
   // View 3: Your Friends List
   Widget _buildYourFriendsView() {
     final state = context.watch<AppState>();
-    var users = List<AppUser>.from(state.users.isNotEmpty ? state.users : _fallbackFriends);
+    final query = _searchController.text.trim().toLowerCase();
+    final sourceUsers = _apiFriends.isNotEmpty
+        ? _apiFriends
+        : (state.users.isNotEmpty ? state.users : _fallbackFriends);
+    var users = List<AppUser>.from(
+      sourceUsers
+          .where((u) => !_unfriendedIds.contains(u.id))
+          .where((u) => query.isEmpty || u.displayName.toLowerCase().contains(query)),
+    );
     if (_friendsSortOrder == 'Recently Added') {
       users = users.reversed.toList();
     } else if (_friendsSortOrder == 'Name (A-Z)') {
@@ -1048,6 +1150,13 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
   // View 4: Suggestions View
   Widget _buildSuggestionsView() {
+    final query = _searchController.text.trim().toLowerCase();
+    final filteredSuggestions = _suggestions.where((sug) {
+      if (query.isEmpty) return true;
+      final name = ((sug['name'] ?? sug['displayName'])?.toString() ?? '').toLowerCase();
+      return name.contains(query);
+    }).toList();
+
     return ListView(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       children: [
@@ -1058,11 +1167,23 @@ class _FriendsScreenState extends State<FriendsScreen> {
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF050505)),
           ),
         ),
-        ..._suggestions.map((sug) {
+        if (filteredSuggestions.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 36),
+            child: Center(
+              child: Text(
+                'No suggestions found',
+                style: TextStyle(color: Colors.black45, fontSize: 15),
+              ),
+            ),
+          )
+        else
+          ...filteredSuggestions.map((sug) {
               final avatar = (sug['avatar'] ?? sug['avatarUrl'])?.toString() ?? 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=200&q=80';
               final name = (sug['name'] ?? sug['displayName'])?.toString() ?? 'User';
               final mutualCount = (sug['mutualCount'] ?? sug['mutualFriendsCount'] as num?)?.toInt() ?? 0;
-              final sugId = (sug['id'])?.toString() ?? '';
+              final sugId = (sug['id'])?.toString() ?? name;
+              final isRequestSent = _sentSuggestionIds.contains(sugId);
 
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1083,37 +1204,43 @@ class _FriendsScreenState extends State<FriendsScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '$mutualCount mutual friends',
-                            style: const TextStyle(color: Color(0xFF65676B), fontSize: 13),
+                            isRequestSent ? 'Friend request sent' : '$mutualCount mutual friends',
+                            style: TextStyle(
+                              color: isRequestSent ? const Color(0xFF1877F2) : const Color(0xFF65676B),
+                              fontSize: 13,
+                              fontWeight: isRequestSent ? FontWeight.w600 : FontWeight.normal,
+                            ),
                           ),
                           const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: SizedBox(
-                                  height: 36,
-                                  child: ElevatedButton(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFF1877F2),
-                                      elevation: 0,
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          if (isRequestSent)
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Container(
+                                    height: 36,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFE7F3FF),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: const Color(0xFF93C5FD)),
                                     ),
-                                    onPressed: () {
-                                      final token = context.read<AppState>().currentUser?.token;
-                                      if (token != null && sugId.isNotEmpty) {
-                                        context.read<AppState>().api.sendFriendRequest(token, sugId);
-                                      }
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(content: Text('Friend request sent to $name')),
-                                      );
-                                    },
-                                    child: const Text('Add friend', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                                    child: const Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(Icons.check_circle_rounded, color: Color(0xFF1877F2), size: 17),
+                                        SizedBox(width: 6),
+                                        Text(
+                                          'Request sent',
+                                          style: TextStyle(
+                                            color: Color(0xFF1877F2),
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: SizedBox(
+                                const SizedBox(width: 8),
+                                SizedBox(
                                   height: 36,
                                   child: ElevatedButton(
                                     style: ElevatedButton.styleFrom(
@@ -1121,17 +1248,53 @@ class _FriendsScreenState extends State<FriendsScreen> {
                                       elevation: 0,
                                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                                     ),
-                                    onPressed: () {
-                                      setState(() {
-                                        _suggestions.removeWhere((x) => x['id'] == sug['id']);
-                                      });
-                                    },
-                                    child: const Text('Remove', style: TextStyle(color: Color(0xFF050505), fontWeight: FontWeight.bold)),
+                                    onPressed: () => _toggleSuggestionRequest(sugId, name),
+                                    child: const Text(
+                                      'Cancel',
+                                      style: TextStyle(color: Color(0xFF050505), fontWeight: FontWeight.bold),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
+                              ],
+                            )
+                          else
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 36,
+                                    child: ElevatedButton(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: const Color(0xFF1877F2),
+                                        elevation: 0,
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                      ),
+                                      onPressed: () => _toggleSuggestionRequest(sugId, name),
+                                      child: const Text('Add friend', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 36,
+                                    child: ElevatedButton(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: const Color(0xFFE4E6EB),
+                                        elevation: 0,
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                      ),
+                                      onPressed: () {
+                                        setState(() {
+                                          _suggestions.removeWhere((x) => x['id'] == sug['id']);
+                                        });
+                                      },
+                                      child: const Text('Remove', style: TextStyle(color: Color(0xFF050505), fontWeight: FontWeight.bold)),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                         ],
                       ),
                     ),
@@ -1172,8 +1335,15 @@ class _FriendsScreenState extends State<FriendsScreen> {
               title: Text('Unfriend ${user.displayName}', style: const TextStyle(color: Colors.red)),
               onTap: () {
                 Navigator.pop(ctx);
+                setState(() => _unfriendedIds.add(user.id));
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Unfriended ${user.displayName}')),
+                  SnackBar(
+                    content: Text('Unfriended ${user.displayName}'),
+                    action: SnackBarAction(
+                      label: 'UNDO',
+                      onPressed: () => setState(() => _unfriendedIds.remove(user.id)),
+                    ),
+                  ),
                 );
               },
             ),

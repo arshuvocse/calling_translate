@@ -30,6 +30,7 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> with SingleTicker
   double _percent = 0.0;
   Timer? _timer;
   bool _isPaused = false;
+  final Set<int> _likedStoryIndices = <int>{};
   final TextEditingController _replyController = TextEditingController();
 
   @override
@@ -292,10 +293,29 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> with SingleTicker
                         shape: BoxShape.circle,
                       ),
                       child: IconButton(
-                        icon: const Icon(Icons.favorite, color: Colors.redAccent, size: 24),
+                        icon: Icon(
+                          _likedStoryIndices.contains(_currentIndex)
+                              ? Icons.favorite
+                              : Icons.favorite_border,
+                          color: _likedStoryIndices.contains(_currentIndex)
+                              ? Colors.redAccent
+                              : Colors.white,
+                          size: 24,
+                        ),
                         onPressed: () {
+                          final nowLiked = !_likedStoryIndices.contains(_currentIndex);
+                          setState(() {
+                            if (nowLiked) {
+                              _likedStoryIndices.add(_currentIndex);
+                            } else {
+                              _likedStoryIndices.remove(_currentIndex);
+                            }
+                          });
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Liked story! ❤️')),
+                            SnackBar(
+                              content: Text(nowLiked ? 'Liked story! ❤️' : 'Story like removed'),
+                              duration: const Duration(seconds: 1),
+                            ),
                           );
                         },
                       ),

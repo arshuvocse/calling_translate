@@ -42,6 +42,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   final int _sharesCount = 18;
   bool _isSaved = false;
   bool _isSubscribed = false;
+  bool _friendRequestSent = false;
   int _subscribersCount = 12500;
   int _subscribedCount = 185;
 
@@ -685,20 +686,52 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                       width: 38,
                       height: 38,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
+                        color: !isMe && _friendRequestSent
+                            ? const Color(0xFFE7F3FF)
+                            : const Color(0xFFF1F5F9),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(
+                          color: !isMe && _friendRequestSent
+                              ? const Color(0xFF93C5FD)
+                              : const Color(0xFFE2E8F0),
+                        ),
                       ),
                       child: IconButton(
                         padding: EdgeInsets.zero,
-                        icon: Icon(isMe ? Icons.qr_code_rounded : Icons.person_add_outlined, size: 19, color: const Color(0xFF475569)),
-                        onPressed: () {
+                        tooltip: isMe
+                            ? 'Settings'
+                            : (_friendRequestSent ? 'Request Sent (Tap to Cancel)' : 'Add Friend'),
+                        icon: Icon(
+                          isMe
+                              ? Icons.qr_code_rounded
+                              : (_friendRequestSent ? Icons.how_to_reg_rounded : Icons.person_add_outlined),
+                          size: 19,
+                          color: !isMe && _friendRequestSent
+                              ? const Color(0xFF1877F2)
+                              : const Color(0xFF475569),
+                        ),
+                        onPressed: () async {
                           if (isMe) {
                             _showProfileSettingsMenu(context);
                           } else {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Friend request sent!')),
-                            );
+                            final becomingSent = !_friendRequestSent;
+                            setState(() => _friendRequestSent = becomingSent);
+                            final appState = Provider.of<AppState>(context, listen: false);
+                            final token = appState.currentUser?.token;
+                            final targetId = widget.userId;
+                            if (becomingSent && token != null && targetId != null && targetId.isNotEmpty) {
+                              await appState.api.sendFriendRequest(token, targetId);
+                            }
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  backgroundColor: becomingSent ? const Color(0xFF1877F2) : null,
+                                  content: Text(
+                                    becomingSent ? 'Friend request sent!' : 'Friend request cancelled.',
+                                  ),
+                                ),
+                              );
+                            }
                           }
                         },
                       ),

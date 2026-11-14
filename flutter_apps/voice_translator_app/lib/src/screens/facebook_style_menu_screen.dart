@@ -48,6 +48,10 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
   bool _isHelpExpanded = false;
   bool _isSettingsExpanded = false;
   bool _isAlsoFromExpanded = false;
+  int _starBalance = 250;
+  final Set<String> _wishedBirthdayNames = <String>{};
+  bool _isDarkModeSelected = false;
+  bool _biometricsUnlocked = false;
 
   @override
   void dispose() {
@@ -1579,65 +1583,75 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
       backgroundColor: Colors.white,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)))),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(10)),
-                    child: const Icon(Icons.stars_rounded, color: Color(0xFFD97706), size: 26),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
-                        Text('SkayHigh Official Star Store', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-                        Text('Buy stars to gift live creators & talkshow guests', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-                      ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2)))),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(10)),
+                      child: const Icon(Icons.stars_rounded, color: Color(0xFFD97706), size: 26),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(colors: [Color(0xFFFEF3C7), Color(0xFFFDE68A)]),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: const [
-                    Text('Your Star Balance:', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF92400E))),
-                    Text('250 ⭐', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Color(0xFF78350F))),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: const [
+                          Text('SkayHigh Official Star Store', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                          Text('Buy stars to gift live creators & talkshow guests', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 14),
-              const Text('Select Star Package:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-              const SizedBox(height: 8),
-              _buildStarPackageItem(ctx, '100 Stars', '\$0.99', 'Basic Pack'),
-              _buildStarPackageItem(ctx, '550 Stars (+50 Bonus)', '\$4.99', 'Popular', isPopular: true),
-              _buildStarPackageItem(ctx, '1,200 Stars (+200 Bonus)', '\$9.99', 'Best Value'),
-              _buildStarPackageItem(ctx, '3,000 Stars (+600 Bonus)', '\$24.99', 'Creator Supporter'),
-              const SizedBox(height: 12),
-            ],
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(colors: [Color(0xFFFEF3C7), Color(0xFFFDE68A)]),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Your Star Balance:', style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF92400E))),
+                      Text('$_starBalance ⭐', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Color(0xFF78350F))),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text('Select Star Package:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                const SizedBox(height: 8),
+                _buildStarPackageItem(ctx, '100 Stars', '\$0.99', 'Basic Pack', starAmount: 100, setModalState: setModalState),
+                _buildStarPackageItem(ctx, '550 Stars (+50 Bonus)', '\$4.99', 'Popular', isPopular: true, starAmount: 550, setModalState: setModalState),
+                _buildStarPackageItem(ctx, '1,200 Stars (+200 Bonus)', '\$9.99', 'Best Value', starAmount: 1200, setModalState: setModalState),
+                _buildStarPackageItem(ctx, '3,000 Stars (+600 Bonus)', '\$24.99', 'Creator Supporter', starAmount: 3000, setModalState: setModalState),
+                const SizedBox(height: 12),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildStarPackageItem(BuildContext ctx, String stars, String price, String badge, {bool isPopular = false}) {
+  Widget _buildStarPackageItem(
+    BuildContext ctx,
+    String stars,
+    String price,
+    String badge, {
+    bool isPopular = false,
+    int starAmount = 100,
+    StateSetter? setModalState,
+  }) {
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 4),
       decoration: BoxDecoration(
@@ -1655,9 +1669,10 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           ),
           onPressed: () {
-            Navigator.pop(ctx);
+            setState(() => _starBalance += starAmount);
+            setModalState?.call(() {});
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('Purchased $stars successfully! Added to your Star balance.')),
+              SnackBar(content: Text('Purchased $stars! New balance: $_starBalance ⭐')),
             );
           },
           child: Text(price, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
@@ -1671,39 +1686,67 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
       context: context,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
-              const SizedBox(height: 16),
-              const Icon(Icons.lock_rounded, color: Color(0xFF059669), size: 40),
-              const SizedBox(height: 10),
-              const Text('WhatsApp-Style Locked Chats 🔒', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              const Text(
-                'Lock and hide private conversations using your fingerprint, Face ID, or PIN. Notifications will not preview sender or message content.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.black54, fontSize: 13),
-              ),
-              const SizedBox(height: 16),
-              ListTile(
-                tileColor: const Color(0xFFF8FAFC),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                leading: const Icon(Icons.fingerprint_rounded, color: Color(0xFF059669), size: 30),
-                title: const Text('Unlock with Biometrics', style: TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: const Text('3 chats currently locked in your secure vault'),
-                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Biometric verification passed. Locked chats revealed.')),
-                  );
-                },
-              ),
-            ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
+                const SizedBox(height: 16),
+                Icon(
+                  _biometricsUnlocked ? Icons.lock_open_rounded : Icons.lock_rounded,
+                  color: const Color(0xFF059669),
+                  size: 40,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  _biometricsUnlocked ? 'Locked Chats Unlocked 🔓' : 'WhatsApp-Style Locked Chats 🔒',
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Lock and hide private conversations using your fingerprint, Face ID, or PIN. Notifications will not preview sender or message content.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.black54, fontSize: 13),
+                ),
+                const SizedBox(height: 16),
+                ListTile(
+                  tileColor: const Color(0xFFF8FAFC),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  leading: Icon(
+                    _biometricsUnlocked ? Icons.verified_user_rounded : Icons.fingerprint_rounded,
+                    color: const Color(0xFF059669),
+                    size: 30,
+                  ),
+                  title: Text(
+                    _biometricsUnlocked ? 'Vault Unlocked (Tap to Lock)' : 'Unlock with Biometrics',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  subtitle: Text(
+                    _biometricsUnlocked
+                        ? '3 private conversations accessible in this session'
+                        : '3 chats currently locked in your secure vault',
+                  ),
+                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                  onTap: () {
+                    final unlocking = !_biometricsUnlocked;
+                    setState(() => _biometricsUnlocked = unlocking);
+                    setModalState(() {});
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          unlocking
+                              ? 'Biometric verification passed. Locked chats revealed.'
+                              : 'Chat Vault re-locked.',
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1765,43 +1808,58 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
       context: context,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
-              const SizedBox(height: 16),
-              Row(
-                children: const [
-                  Icon(Icons.cake_rounded, color: Color(0xFFEC4899)),
-                  SizedBox(width: 8),
-                  Text('Upcoming Birthdays 🎂', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          const personName = 'Tanzin Ahmed';
+          final wished = _wishedBirthdayNames.contains(personName);
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: const [
+                      Icon(Icons.cake_rounded, color: Color(0xFFEC4899)),
+                      SizedBox(width: 8),
+                      Text('Upcoming Birthdays 🎂', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  ListTile(
+                    leading: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFEC4899)),
+                      child: const Center(child: Icon(Icons.person, color: Colors.white, size: 24)),
+                    ),
+                    title: const Text(personName, style: TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: Text(wished ? 'Birthday wish sent! 🎉' : 'Birthday today! Send stars or a gift 🎁'),
+                    trailing: wished
+                        ? OutlinedButton(
+                            onPressed: null,
+                            style: OutlinedButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+                            child: const Text('Wished ✓', style: TextStyle(color: Color(0xFF16A34A), fontSize: 12, fontWeight: FontWeight.bold)),
+                          )
+                        : ElevatedButton(
+                            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFEC4899), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+                            onPressed: () {
+                              setState(() => _wishedBirthdayNames.add(personName));
+                              setModalState(() {});
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Happy Birthday wish sent to $personName!')),
+                              );
+                            },
+                            child: const Text('Wish', style: TextStyle(color: Colors.white, fontSize: 12)),
+                          ),
+                  ),
                 ],
               ),
-              const SizedBox(height: 14),
-              ListTile(
-                leading: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFEC4899)),
-                  child: const Center(child: Icon(Icons.person, color: Colors.white, size: 24)),
-                ),
-                title: const Text('Tanzin Ahmed', style: TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: const Text('Birthday today! Send stars or a gift 🎁'),
-                trailing: ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFEC4899), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Happy Birthday wish sent!')));
-                  },
-                  child: const Text('Wish', style: TextStyle(color: Colors.white, fontSize: 12)),
-                ),
-              ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -1811,33 +1869,41 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
       context: context,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
-              const SizedBox(height: 16),
-              const Text('Display Theme & Dark Mode', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 16),
-              ListTile(
-                leading: const Icon(Icons.wb_sunny_outlined, color: Colors.amber),
-                title: const Text('Light Theme', style: TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: const Text('Clean white Facebook/Meta style design'),
-                trailing: const Icon(Icons.check_circle_rounded, color: Color(0xFF2563EB)),
-                onTap: () => Navigator.pop(ctx),
-              ),
-              ListTile(
-                leading: const Icon(Icons.nightlight_round, color: Color(0xFF8B5CF6)),
-                title: const Text('Dark Mode (Cosmic Theme)'),
-                subtitle: const Text('Deep space gradient dark aesthetic'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Switched to Dark Mode')));
-                },
-              ),
-            ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
+                const SizedBox(height: 16),
+                const Text('Display Theme & Dark Mode', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 16),
+                ListTile(
+                  leading: const Icon(Icons.wb_sunny_outlined, color: Colors.amber),
+                  title: Text('Light Theme', style: TextStyle(fontWeight: !_isDarkModeSelected ? FontWeight.bold : FontWeight.normal)),
+                  subtitle: const Text('Clean white Facebook/Meta style design'),
+                  trailing: !_isDarkModeSelected ? const Icon(Icons.check_circle_rounded, color: Color(0xFF2563EB)) : null,
+                  onTap: () {
+                    setState(() => _isDarkModeSelected = false);
+                    setModalState(() {});
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Switched to Light Theme')));
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.nightlight_round, color: Color(0xFF8B5CF6)),
+                  title: Text('Dark Mode (Cosmic Theme)', style: TextStyle(fontWeight: _isDarkModeSelected ? FontWeight.bold : FontWeight.normal)),
+                  subtitle: const Text('Deep space gradient dark aesthetic'),
+                  trailing: _isDarkModeSelected ? const Icon(Icons.check_circle_rounded, color: Color(0xFF8B5CF6)) : null,
+                  onTap: () {
+                    setState(() => _isDarkModeSelected = true);
+                    setModalState(() {});
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Switched to Dark Mode')));
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),

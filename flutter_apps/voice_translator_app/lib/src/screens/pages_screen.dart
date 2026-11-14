@@ -1309,9 +1309,55 @@ class _PagesScreenState extends State<PagesScreen> {
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                         onPressed: () {
+                          final rootCtx = this.context;
+                          final postCtrl = TextEditingController();
                           Navigator.pop(ctx);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Opening post creator for page...')),
+                          showDialog(
+                            context: rootCtx,
+                            builder: (dCtx) => AlertDialog(
+                              title: Text('Publish to ${page.name}'),
+                              content: TextField(
+                                controller: postCtrl,
+                                maxLines: 3,
+                                autofocus: true,
+                                decoration: const InputDecoration(
+                                  hintText: 'Write an announcement or update for page followers...',
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('Cancel')),
+                                ElevatedButton(
+                                  onPressed: () {
+                                    final text = postCtrl.text.trim();
+                                    if (text.isEmpty) return;
+                                    Navigator.pop(dCtx);
+                                    if (mounted) {
+                                      setState(() {
+                                        final idx = _yourPages.indexWhere((p) => p.id == page.id);
+                                        if (idx >= 0) {
+                                          _yourPages[idx] = PageItemModel(
+                                            id: page.id,
+                                            name: page.name,
+                                            avatarUrl: page.avatarUrl,
+                                            initials: page.initials,
+                                            initialsBgColor: page.initialsBgColor,
+                                            followersCount: page.followersCount,
+                                            category: page.category,
+                                            latestPost: 'Latest: $text',
+                                            hasLeafBadge: page.hasLeafBadge,
+                                          );
+                                        }
+                                      });
+                                      ScaffoldMessenger.of(rootCtx).showSnackBar(
+                                        SnackBar(content: Text('Published update on ${page.name}!')),
+                                      );
+                                    }
+                                  },
+                                  child: const Text('Publish'),
+                                ),
+                              ],
+                            ),
                           );
                         },
                       ),

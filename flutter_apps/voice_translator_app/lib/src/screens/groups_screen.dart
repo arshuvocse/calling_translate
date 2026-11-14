@@ -1212,26 +1212,54 @@ class _GroupsScreenState extends State<GroupsScreen> {
             children: [
               const Text('Your Group Invites', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
               const SizedBox(height: 12),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const CircleAvatar(
-                  backgroundImage: NetworkImage('https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80'),
-                ),
-                title: const Text('Kisma Begum invited you to join "Creative Designers Hub"'),
-                subtitle: const Text('2 hours ago • 14.8K members'),
-                trailing: ElevatedButton(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Joined "Creative Designers Hub"!')),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2563EB),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  ),
-                  child: const Text('Join', style: TextStyle(color: Colors.white, fontSize: 12)),
-                ),
+              StatefulBuilder(
+                builder: (inviteCtx, setInviteState) {
+                  final alreadyJoined = _yourGroups.any((g) => g.name == 'Creative Designers Hub');
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const CircleAvatar(
+                      backgroundImage: NetworkImage('https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80'),
+                    ),
+                    title: const Text('Kisma Begum invited you to join "Creative Designers Hub"'),
+                    subtitle: Text(alreadyJoined ? 'Joined • Added to Your Groups' : '2 hours ago • 14.8K members'),
+                    trailing: alreadyJoined
+                        ? OutlinedButton(
+                            onPressed: null,
+                            style: OutlinedButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                            child: const Text('Joined ✓', style: TextStyle(color: Color(0xFF16A34A), fontSize: 12, fontWeight: FontWeight.bold)),
+                          )
+                        : ElevatedButton(
+                            onPressed: () {
+                              setState(() {
+                                if (!_yourGroups.any((g) => g.name == 'Creative Designers Hub')) {
+                                  _yourGroups.insert(
+                                    0,
+                                    GroupItemModel(
+                                      id: 'grp-invite-cdh',
+                                      name: 'Creative Designers Hub',
+                                      avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
+                                      membersCount: '14.8K members',
+                                      isPublic: true,
+                                      lastMessage: 'You joined the group! Say hello 👋',
+                                      newPostsCount: 1,
+                                      category: 'Design',
+                                    ),
+                                  );
+                                }
+                              });
+                              setInviteState(() {});
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Joined "Creative Designers Hub"!')),
+                              );
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF2563EB),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                            ),
+                            child: const Text('Join', style: TextStyle(color: Colors.white, fontSize: 12)),
+                          ),
+                  );
+                },
               ),
             ],
           ),
@@ -1355,9 +1383,55 @@ class _GroupsScreenState extends State<GroupsScreen> {
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                         onPressed: () {
+                          final rootCtx = this.context;
+                          final postCtrl = TextEditingController();
                           Navigator.pop(ctx);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Opening composer for this group...')),
+                          showDialog(
+                            context: rootCtx,
+                            builder: (dCtx) => AlertDialog(
+                              title: Text('Post to ${group.name}'),
+                              content: TextField(
+                                controller: postCtrl,
+                                maxLines: 3,
+                                autofocus: true,
+                                decoration: const InputDecoration(
+                                  hintText: 'Share an update or question with group members...',
+                                  border: OutlineInputBorder(),
+                                ),
+                              ),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('Cancel')),
+                                ElevatedButton(
+                                  onPressed: () {
+                                    final text = postCtrl.text.trim();
+                                    if (text.isEmpty) return;
+                                    Navigator.pop(dCtx);
+                                    if (mounted) {
+                                      setState(() {
+                                        final idx = _yourGroups.indexWhere((g) => g.id == group.id);
+                                        if (idx >= 0) {
+                                          _yourGroups[idx] = GroupItemModel(
+                                            id: group.id,
+                                            name: group.name,
+                                            avatarUrl: group.avatarUrl,
+                                            membersCount: group.membersCount,
+                                            isPublic: group.isPublic,
+                                            isVerified: group.isVerified,
+                                            lastMessage: 'You: $text',
+                                            newPostsCount: group.newPostsCount + 1,
+                                            category: group.category,
+                                          );
+                                        }
+                                      });
+                                      ScaffoldMessenger.of(rootCtx).showSnackBar(
+                                        SnackBar(content: Text('Posted to ${group.name}!')),
+                                      );
+                                    }
+                                  },
+                                  child: const Text('Post'),
+                                ),
+                              ],
+                            ),
                           );
                         },
                       ),

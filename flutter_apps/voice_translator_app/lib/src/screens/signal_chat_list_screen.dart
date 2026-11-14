@@ -30,6 +30,8 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
   final TextEditingController _searchController = TextEditingController();
 
   Set<String> _lockedChatIds = {};
+  final Set<String> _mutedChatIds = {};
+  final Set<String> _deletedChatIds = {};
   bool _isLockedUnlocked = false;
   static const String _lockedChatsKey = 'skayhigh_locked_chats';
 
@@ -1214,6 +1216,9 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                             : Builder(builder: (context) {
                                 final filteredConversations = _mockConversations.where((c) {
                                   final id = c['id']?.toString() ?? '';
+                                  if (_deletedChatIds.contains(id)) {
+                                    return false;
+                                  }
                                   if (_selectedCategory == 'Locked 🔒') {
                                     return _lockedChatIds.contains(id);
                                   }
@@ -1255,6 +1260,7 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                                     final item = filteredConversations[index];
                                     final id = item['id']?.toString() ?? '';
                                     final isLocked = _lockedChatIds.contains(id);
+                                    final isMuted = _mutedChatIds.contains(id);
                                     final user = AppUser(
                                       id: item['id'],
                                       displayName: item['name'],
@@ -1279,6 +1285,14 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                                               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppTheme.signalTextPrimary),
                                             ),
                                           ),
+                                          if (isMuted) ...[
+                                            const SizedBox(width: 6),
+                                            const Icon(
+                                              Icons.notifications_off_rounded,
+                                              size: 14,
+                                              color: Color(0xFF94A3B8),
+                                            ),
+                                          ],
                                           if (isLocked) ...[
                                             const SizedBox(width: 6),
                                             Container(
@@ -1530,12 +1544,33 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.notifications_off_outlined, color: Colors.black87),
-                title: const Text('Mute Notifications'),
+                leading: Icon(
+                  _mutedChatIds.contains(chatId)
+                      ? Icons.notifications_active_outlined
+                      : Icons.notifications_off_outlined,
+                  color: Colors.black87,
+                ),
+                title: Text(
+                  _mutedChatIds.contains(chatId) ? 'Unmute Notifications' : 'Mute Notifications',
+                ),
                 onTap: () {
                   Navigator.pop(ctx);
+                  final nowMuted = !_mutedChatIds.contains(chatId);
+                  setState(() {
+                    if (nowMuted) {
+                      _mutedChatIds.add(chatId);
+                    } else {
+                      _mutedChatIds.remove(chatId);
+                    }
+                  });
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Notifications muted for $chatName')),
+                    SnackBar(
+                      content: Text(
+                        nowMuted
+                            ? 'Notifications muted for $chatName'
+                            : 'Notifications unmuted for $chatName',
+                      ),
+                    ),
                   );
                 },
               ),
@@ -1544,8 +1579,15 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                 title: const Text('Delete Conversation', style: TextStyle(color: Colors.redAccent)),
                 onTap: () {
                   Navigator.pop(ctx);
+                  setState(() => _deletedChatIds.add(chatId));
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Conversation with $chatName deleted')),
+                    SnackBar(
+                      content: Text('Conversation with $chatName deleted'),
+                      action: SnackBarAction(
+                        label: 'UNDO',
+                        onPressed: () => setState(() => _deletedChatIds.remove(chatId)),
+                      ),
+                    ),
                   );
                 },
               ),

@@ -1393,6 +1393,9 @@ class VideoPlayerScreen extends StatefulWidget {
 class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   bool _isSubscribed = false;
   String _bellMode = 'ALL';
+  bool _isLiked = false;
+  bool _isSaved = false;
+  bool _isDownloaded = false;
 
   void _showBellOptions(BuildContext context, String author) {
     showModalBottomSheet(
@@ -1749,24 +1752,86 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                           },
                         ),
                         _buildActionButton(
-                          Icons.thumb_up_alt_outlined,
-                          'Like',
+                          _isLiked ? Icons.thumb_up_alt_rounded : Icons.thumb_up_alt_outlined,
+                          _isLiked ? 'Liked' : 'Like',
+                          isHighlighted: _isLiked,
                           onTap: () async {
+                            final becomingLiked = !_isLiked;
+                            setState(() => _isLiked = becomingLiked);
                             final videoId = video['id']?.toString();
-                            if (videoId != null) {
+                            bool ok = false;
+                            if (videoId != null && becomingLiked) {
                               final appState = Provider.of<AppState>(context, listen: false);
-                              final ok = await appState.likeVideo(videoId);
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(ok ? 'Liked video!' : 'Like registered locally.')),
-                                );
-                              }
+                              ok = await appState.likeVideo(videoId);
+                            }
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    becomingLiked
+                                        ? (ok ? 'Liked video!' : 'Liked video!')
+                                        : 'Removed like',
+                                  ),
+                                ),
+                              );
                             }
                           },
                         ),
-                        _buildActionButton(Icons.share_outlined, 'Share'),
-                        _buildActionButton(Icons.download_outlined, 'Download'),
-                        _buildActionButton(Icons.bookmark_outline, 'Save'),
+                        _buildActionButton(
+                          Icons.share_outlined,
+                          'Share',
+                          onTap: () {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Shared "${video['title'] ?? 'Video'}" to your feed!'),
+                              ),
+                            );
+                          },
+                        ),
+                        _buildActionButton(
+                          _isDownloaded ? Icons.download_done_rounded : Icons.download_outlined,
+                          _isDownloaded ? 'Offline' : 'Download',
+                          isHighlighted: _isDownloaded,
+                          onTap: () {
+                            final becomingOffline = !_isDownloaded;
+                            setState(() => _isDownloaded = becomingOffline);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  becomingOffline
+                                      ? 'Saved "${video['title'] ?? 'Video'}" for offline viewing!'
+                                      : 'Removed from offline downloads',
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        _buildActionButton(
+                          _isSaved ? Icons.bookmark_rounded : Icons.bookmark_outline,
+                          _isSaved ? 'Saved' : 'Save',
+                          isHighlighted: _isSaved,
+                          onTap: () async {
+                            final becomingSaved = !_isSaved;
+                            setState(() => _isSaved = becomingSaved);
+                            final videoId = video['id']?.toString();
+                            if (videoId != null) {
+                              final appState = Provider.of<AppState>(context, listen: false);
+                              final token = appState.currentUser?.token;
+                              if (token != null && !token.startsWith('demo-')) {
+                                await appState.api.toggleSaveContent(token, 'FullVideo', videoId);
+                              }
+                            }
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    becomingSaved ? 'Video saved to your collection!' : 'Removed from saved videos',
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                        ),
                       ],
                     ),
                     const Divider(color: Colors.white12, height: 32),

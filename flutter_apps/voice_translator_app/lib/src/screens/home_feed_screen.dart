@@ -47,6 +47,8 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
   // Track interactive states locally
   final Set<String> _connectedAuthorIds = <String>{};
   final Set<String> _boostedPostIds = <String>{};
+  final Set<String> _savedPostIds = <String>{};
+  final Map<String, String> _translatedPostTexts = <String, String>{};
   final Map<String, bool> _likedPosts = <String, bool>{
     'post-babu-1': false,
     'post-sadia-2': false,
@@ -904,7 +906,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                 icon: const Icon(Icons.more_horiz, color: Color(0xFF64748B)),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
-                onPressed: () => _showPostOptionsSheet(context, authorName, content),
+                onPressed: () => _showPostOptionsSheet(context, postId, authorName, content),
               ),
             ],
           ),
@@ -1386,55 +1388,136 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
   // ---------------------------------------------------------------------------
   // 8. POST MORE OPTIONS SHEET
   // ---------------------------------------------------------------------------
-  void _showPostOptionsSheet(BuildContext context, String authorName, String content) {
+  void _showPostOptionsSheet(BuildContext context, String postId, String authorName, String content) {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 10),
-              Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
-              const SizedBox(height: 10),
-              ListTile(
-                leading: const Icon(Icons.translate, color: Color(0xFF2563EB)),
-                title: const Text('Translate with SkayHigh AI'),
-                onTap: () {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('AI Translated: "Life is not just about reaching the destination, but enjoying the journey itself... 🌱"')),
-                  );
-                },
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (sheetCtx, setModalState) {
+            final isSaved = _savedPostIds.contains(postId);
+            return SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 10),
+                  Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
+                  const SizedBox(height: 10),
+                  ListTile(
+                    leading: const Icon(Icons.translate, color: Color(0xFF2563EB)),
+                    title: const Text('Translate with SkayHigh AI'),
+                    subtitle: _translatedPostTexts.containsKey(postId)
+                        ? const Text('Cached translation available', style: TextStyle(fontSize: 11, color: Color(0xFF16A34A)))
+                        : null,
+                    onTap: () async {
+                      final rootContext = this.context;
+                      Navigator.pop(sheetCtx);
+                      AppState? appState;
+                      try {
+                        appState = Provider.of<AppState>(rootContext, listen: false);
+                      } catch (_) {}
+                      final targetLang = appState?.currentUser?.preferredTargetLanguage ?? 'bn-BD';
+                      String? translated = _translatedPostTexts[postId];
+                      translated ??= await _api.translateText(
+                        content,
+                        sourceLanguage: 'auto',
+                        targetLanguage: targetLang,
+                      );
+                      final displayTranslated = (translated != null && translated.trim().isNotEmpty)
+                          ? translated
+                          : '[$targetLang] $content';
+                      if (mounted) {
+                        setState(() => _translatedPostTexts[postId] = displayTranslated);
+                      }
+                      if (!rootContext.mounted) return;
+                      showDialog(
+                        context: rootContext,
+                        builder: (dCtx) => AlertDialog(
+                          title: Row(
+                            children: const [
+                              Icon(Icons.translate, color: Color(0xFF2563EB)),
+                              SizedBox(width: 8),
+                              Text('SkayHigh AI Translation', style: TextStyle(fontSize: 16)),
+                            ],
+                          ),
+                          content: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Original ($authorName):', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF64748B))),
+                              const SizedBox(height: 4),
+                              Text(content, style: const TextStyle(fontSize: 13)),
+                              const Divider(height: 20),
+                              Text('Translated ($targetLang):', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF2563EB))),
+                              const SizedBox(height: 4),
+                              Text(displayTranslated, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                            ],
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(dCtx),
+                              child: const Text('Close'),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                  ListTile(
+                    leading: Icon(
+                      isSaved ? Icons.bookmark : Icons.bookmark_border,
+                      color: isSaved ? const Color(0xFF2563EB) : const Color(0xFF475569),
+                    ),
+                    title: Text(isSaved ? 'Saved ✓ (Tap to Unsave)' : 'Save Post'),
+                    onTap: () async {
+                      final becomingSaved = !isSaved;
+                      setModalState(() {});
+                      setState(() {
+                        if (becomingSaved) {
+                          _savedPostIds.add(postId);
+                        } else {
+                          _savedPostIds.remove(postId);
+                        }
+                      });
+                      AppState? appState;
+                      try {
+                        appState = Provider.of<AppState>(context, listen: false);
+                      } catch (_) {}
+                      final token = appState?.currentUser?.token;
+                      if (token != null && !token.startsWith('demo-')) {
+                        await _api.toggleSaveContent(token, 'Post', postId);
+                      }
+                      if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                      if (mounted) {
+                        ScaffoldMessenger.of(this.context).showSnackBar(
+                          SnackBar(
+                            content: Text(becomingSaved ? 'Post saved to your collection!' : 'Removed post from saved collection.'),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.share_outlined, color: Color(0xFF475569)),
+                    title: const Text('Share to Friends'),
+                    onTap: () {
+                      Navigator.pop(sheetCtx);
+                      ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content: Text('Share link copied to clipboard!')));
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.flag_outlined, color: Colors.redAccent),
+                    title: const Text('Report Post', style: TextStyle(color: Colors.redAccent)),
+                    onTap: () {
+                      Navigator.pop(sheetCtx);
+                      ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content: Text('Report submitted. Thank you.')));
+                    },
+                  ),
+                ],
               ),
-              ListTile(
-                leading: const Icon(Icons.bookmark_border, color: Color(0xFF475569)),
-                title: const Text('Save Post'),
-                onTap: () {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Post saved to your collection!')));
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.share_outlined, color: Color(0xFF475569)),
-                title: const Text('Share to Friends'),
-                onTap: () {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Share link copied to clipboard!')));
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.flag_outlined, color: Colors.redAccent),
-                title: const Text('Report Post', style: TextStyle(color: Colors.redAccent)),
-                onTap: () {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Report submitted. Thank you.')));
-                },
-              ),
-            ],
-          ),
+            );
+          },
         );
       },
     );

@@ -11,7 +11,10 @@ using VoiceTranslator.Domain.Entities;
 namespace VoiceTranslator.Api.Hubs;
 
 [Authorize]
-public sealed class CallHub(IApplicationDbContext dbContext, LiveTranslationProcessor translationProcessor) : Hub
+public sealed class CallHub(
+    IApplicationDbContext dbContext,
+    LiveTranslationProcessor translationProcessor,
+    IGeminiLiveTranslationService geminiLiveService) : Hub
 {
     public override async Task OnConnectedAsync()
     {
@@ -25,6 +28,10 @@ public sealed class CallHub(IApplicationDbContext dbContext, LiveTranslationProc
         var callerUserId = CurrentUserId();
         if (request.CalleeUserId == Guid.Empty || callerUserId == request.CalleeUserId)
             throw new HubException("A different callee user is required.");
+
+        var calleeExists = await dbContext.Users.AnyAsync(x => x.Id == request.CalleeUserId, Context.ConnectionAborted);
+        if (!calleeExists)
+            throw new HubException("Callee user was not found.");
 
         var session = new CallSession
         {
@@ -55,7 +62,8 @@ public sealed class CallHub(IApplicationDbContext dbContext, LiveTranslationProc
             callerUserId,
             request.CallerDisplayName,
             request.CalleeSourceLanguage,
-            request.CalleeTargetLanguage);
+            request.CalleeTargetLanguage,
+            request.IsVideo);
 
         await Clients.Group(UserGroup(request.CalleeUserId)).SendAsync("IncomingCall", incoming, Context.ConnectionAborted);
         return new StartCallResponse(session.Id, "ringing");
@@ -97,15 +105,136 @@ public sealed class CallHub(IApplicationDbContext dbContext, LiveTranslationProc
             throw new HubException("Audio sender does not match the authenticated user.");
 
         var session = await LoadSession(request.CallSessionId);
+        var senderParticipant = EnsureParticipant(session, senderUserId);
         var recipient = OtherParticipant(session, senderUserId);
-        var response = await translationProcessor.ProcessAsync(request, Context.ConnectionAborted);
-        var message = new TranslatedAudioMessage(
-            request.CallSessionId,
-            senderUserId,
-            response.TranslatedText,
-            response.TranslatedAudioBase64);
+        var utteranceId = request.UtteranceId ?? Guid.NewGuid();
 
-        await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslationReceived", message, Context.ConnectionAborted);
+        // Broadcast "translating" state to recipient
+        await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslationStatusChanged",
+            new TranslationStatusDto(request.CallSessionId, senderUserId, "translating", UtteranceId: utteranceId), Context.ConnectionAborted);
+
+        try
+        {
+            var response = await translationProcessor.ProcessAsync(request, Context.ConnectionAborted);
+
+            if (response.IsSpeaking && !string.IsNullOrWhiteSpace(response.TranslatedText))
+            {
+                var timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+                // 1. Broadcast original speech recognition event to sender and receiver
+                var speechEvent = new SpeechRecognitionEventDto(
+                    request.CallSessionId,
+                    senderUserId,
+                    request.SourceLanguage,
+                    response.SourceText,
+                    true,
+                    timestamp,
+                    utteranceId);
+
+                await Clients.Group(UserGroup(senderUserId)).SendAsync("SpeechRecognized", speechEvent, Context.ConnectionAborted);
+
+                // 2. Broadcast translated voice and subtitles to recipient
+                var chunkDto = new TranslatedAudioChunkDto(
+                    CallId: request.CallSessionId,
+                    SpeakerId: senderUserId,
+                    UtteranceId: utteranceId,
+                    Sequence: response.Sequence,
+                    SourceLanguage: request.SourceLanguage,
+                    TargetLanguage: request.TargetLanguage,
+                    AudioFormat: "wav",
+                    Subtitle: response.TranslatedText,
+                    AudioData: response.TranslatedAudioBase64,
+                    // Backward-compatible properties
+                    CallSessionId: request.CallSessionId,
+                    SenderUserId: senderUserId,
+                    OriginalSubtitle: response.SourceText,
+                    TranslatedSubtitle: response.TranslatedText,
+                    AudioBase64: response.TranslatedAudioBase64,
+                    Timestamp: timestamp,
+                    DurationMs: response.DurationMs,
+                    IsFinal: true);
+
+                // Legacy TranslationReceived event for older clients
+                var legacyMessage = new TranslatedAudioMessage(
+                    request.CallSessionId,
+                    senderUserId,
+                    response.TranslatedText,
+                    response.TranslatedAudioBase64,
+                    response.SourceText,
+                    response.Sequence,
+                    request.SourceLanguage,
+                    request.TargetLanguage);
+
+                await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslatedAudioChunk", chunkDto, Context.ConnectionAborted);
+                await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslationReceived", legacyMessage, Context.ConnectionAborted);
+
+                // 3. Broadcast speaking state
+                await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslationStatusChanged",
+                    new TranslationStatusDto(request.CallSessionId, senderUserId, "speaking", UtteranceId: utteranceId), Context.ConnectionAborted);
+            }
+            else
+            {
+                await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslationStatusChanged",
+                    new TranslationStatusDto(request.CallSessionId, senderUserId, "idle", UtteranceId: utteranceId), Context.ConnectionAborted);
+            }
+        }
+        catch (Exception ex)
+        {
+            await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslationStatusChanged",
+                new TranslationStatusDto(request.CallSessionId, senderUserId, "error", ex.Message, utteranceId), Context.ConnectionAborted);
+        }
+    }
+
+    public async Task SpeechStarted(Guid callSessionId)
+    {
+        var senderUserId = CurrentUserId();
+        var session = await LoadSession(callSessionId);
+        var recipient = OtherParticipant(session, senderUserId);
+
+        // Notify recipient about speech start and clear any previous playing audio if interrupted
+        await Clients.Group(UserGroup(recipient.UserId)).SendAsync("SpeechStarted", new { callSessionId, senderUserId }, Context.ConnectionAborted);
+        await Clients.Group(UserGroup(recipient.UserId)).SendAsync("ClearAudioPlayback", new { callSessionId, senderUserId }, Context.ConnectionAborted);
+    }
+
+    public async Task SpeechEnded(Guid callSessionId)
+    {
+        var senderUserId = CurrentUserId();
+        var session = await LoadSession(callSessionId);
+        var recipient = OtherParticipant(session, senderUserId);
+
+        await Clients.Group(UserGroup(recipient.UserId)).SendAsync("SpeechEnded", new { callSessionId, senderUserId }, Context.ConnectionAborted);
+    }
+
+    public async Task MuteMicrophone(Guid callSessionId, bool isMuted)
+    {
+        var senderUserId = CurrentUserId();
+        var session = await LoadSession(callSessionId);
+        var recipient = OtherParticipant(session, senderUserId);
+
+        await Clients.Group(UserGroup(recipient.UserId)).SendAsync("RemoteMuteChanged", new { callSessionId, senderUserId, isMuted }, Context.ConnectionAborted);
+    }
+
+    public async Task UpdateCallLanguages(Guid callSessionId, string sourceLanguage, string targetLanguage)
+    {
+        var userId = CurrentUserId();
+        var session = await LoadSession(callSessionId);
+        var participant = EnsureParticipant(session, userId);
+
+        participant.SourceLanguage = sourceLanguage;
+        participant.TargetLanguage = targetLanguage;
+        await dbContext.SaveChangesAsync(Context.ConnectionAborted);
+
+        // Update Gemini Live session configuration
+        await geminiLiveService.UpdateSessionLanguagesAsync(callSessionId, userId, sourceLanguage, targetLanguage, Context.ConnectionAborted);
+
+        var recipient = OtherParticipant(session, userId);
+        await Clients.Group(UserGroup(recipient.UserId)).SendAsync("RemoteLanguageUpdated", new
+        {
+            callSessionId,
+            userId,
+            sourceLanguage,
+            targetLanguage
+        }, Context.ConnectionAborted);
     }
 
     public async Task<IReadOnlyList<ChatMessageDto>> GetChatHistory(Guid otherUserId)
@@ -115,17 +244,30 @@ public sealed class CallHub(IApplicationDbContext dbContext, LiveTranslationProc
             throw new HubException("A different chat user is required.");
 
         var messages = await dbContext.ChatMessages
-            .Where(x =>
-                (x.SenderUserId == userId && x.RecipientUserId == otherUserId)
-                || (x.SenderUserId == otherUserId && x.RecipientUserId == userId))
+            .Where(x => !x.IsDeleted &&
+                ((x.SenderUserId == userId && x.RecipientUserId == otherUserId)
+                || (x.SenderUserId == otherUserId && x.RecipientUserId == userId)))
             .OrderByDescending(x => x.CreatedAt)
             .Take(100)
             .OrderBy(x => x.CreatedAt)
-            .Select(x => new ChatMessageDto(x.Id, x.SenderUserId, x.RecipientUserId, x.Message, x.CreatedAt))
             .ToListAsync(Context.ConnectionAborted);
 
-        return messages;
+        return messages.Select(x => new ChatMessageDto(
+            x.Id,
+            x.SenderUserId,
+            x.RecipientUserId,
+            x.Message,
+            x.CreatedAt,
+            x.MessageType,
+            x.MediaUrl,
+            x.ClientMessageId,
+            x.DeliveryStatus,
+            x.GroupId,
+            x.ReplyToMessageId,
+            x.VoiceDurationSeconds
+        )).ToList();
     }
+
 
     public async Task<ChatMessageDto> SendChatMessage(SendChatMessageRequest request)
     {
@@ -133,33 +275,148 @@ public sealed class CallHub(IApplicationDbContext dbContext, LiveTranslationProc
             throw new HubException("Invalid chat message payload.");
 
         var senderUserId = CurrentUserId();
-        if (request.RecipientUserId == Guid.Empty || senderUserId == request.RecipientUserId)
-            throw new HubException("A different recipient user is required.");
+
+        // 1. Idempotency deduplication check
+        if (!string.IsNullOrWhiteSpace(request.ClientMessageId))
+        {
+            var existing = await dbContext.ChatMessages
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.SenderUserId == senderUserId && x.ClientMessageId == request.ClientMessageId, Context.ConnectionAborted);
+
+            if (existing is not null)
+            {
+                return new ChatMessageDto(
+                    existing.Id,
+                    existing.SenderUserId,
+                    existing.RecipientUserId,
+                    existing.Message,
+                    existing.CreatedAt,
+                    existing.MessageType,
+                    existing.MediaUrl,
+                    existing.ClientMessageId,
+                    existing.DeliveryStatus,
+                    existing.GroupId,
+                    existing.ReplyToMessageId,
+                    existing.VoiceDurationSeconds
+                );
+            }
+        }
 
         var text = request.Message?.Trim() ?? string.Empty;
-        if (text.Length == 0)
-            throw new HubException("Message is required.");
+        if (string.IsNullOrWhiteSpace(text) && string.IsNullOrWhiteSpace(request.MediaUrl))
+            throw new HubException("Message or media URL is required.");
+
         if (text.Length > 4000)
             throw new HubException("Message is too long.");
-
-        var recipientExists = await dbContext.Users.AnyAsync(x => x.Id == request.RecipientUserId, Context.ConnectionAborted);
-        if (!recipientExists)
-            throw new HubException("Recipient user was not found.");
 
         var message = new ChatMessage
         {
             SenderUserId = senderUserId,
-            RecipientUserId = request.RecipientUserId,
-            Message = text
+            RecipientUserId = request.RecipientUserId ?? Guid.Empty,
+            GroupId = request.GroupId,
+            Message = text,
+            MessageType = request.MessageType ?? "Text",
+            MediaUrl = request.MediaUrl,
+            ClientMessageId = request.ClientMessageId ?? Guid.NewGuid().ToString("N"),
+            DeliveryStatus = "Sent",
+            ReplyToMessageId = request.ReplyToMessageId,
+            VoiceDurationSeconds = request.VoiceDurationSeconds,
+            FileName = request.FileName,
+            FileSize = request.FileSize,
+            CreatedAt = DateTimeOffset.UtcNow
         };
 
         dbContext.ChatMessages.Add(message);
         await dbContext.SaveChangesAsync(Context.ConnectionAborted);
 
-        var dto = new ChatMessageDto(message.Id, message.SenderUserId, message.RecipientUserId, message.Message, message.CreatedAt);
-        await Clients.Group(UserGroup(request.RecipientUserId)).SendAsync("ChatMessageReceived", dto, Context.ConnectionAborted);
-        await Clients.Group(UserGroup(senderUserId)).SendAsync("ChatMessageReceived", dto, Context.ConnectionAborted);
+        var dto = new ChatMessageDto(
+            message.Id,
+            message.SenderUserId,
+            message.RecipientUserId,
+            message.Message,
+            message.CreatedAt,
+            message.MessageType,
+            message.MediaUrl,
+            message.ClientMessageId,
+            message.DeliveryStatus,
+            message.GroupId,
+            message.ReplyToMessageId,
+            message.VoiceDurationSeconds
+        );
+
+        if (request.GroupId.HasValue && request.GroupId.Value != Guid.Empty)
+        {
+            await Clients.Group($"group:{request.GroupId.Value:N}").SendAsync("GroupChatMessageReceived", dto, Context.ConnectionAborted);
+            await Clients.Group(UserGroup(senderUserId)).SendAsync("ChatMessageReceived", dto, Context.ConnectionAborted);
+        }
+        else if (request.RecipientUserId.HasValue && request.RecipientUserId.Value != Guid.Empty)
+        {
+            await Clients.Group(UserGroup(request.RecipientUserId.Value)).SendAsync("ChatMessageReceived", dto, Context.ConnectionAborted);
+            await Clients.Group(UserGroup(senderUserId)).SendAsync("ChatMessageReceived", dto, Context.ConnectionAborted);
+        }
+
         return dto;
+    }
+
+    public async Task SendTypingIndicator(Guid targetUserId, bool isTyping)
+    {
+        var senderUserId = CurrentUserId();
+        await Clients.Group(UserGroup(targetUserId)).SendAsync("UserTyping", new { senderUserId, isTyping }, Context.ConnectionAborted);
+    }
+
+    public async Task AcknowledgeDelivery(Guid messageId)
+    {
+        var msg = await dbContext.ChatMessages.FirstOrDefaultAsync(x => x.Id == messageId, Context.ConnectionAborted);
+        if (msg is not null && msg.DeliveryStatus == "Sent")
+        {
+            msg.DeliveryStatus = "Delivered";
+            msg.DeliveredAt = DateTimeOffset.UtcNow;
+            await dbContext.SaveChangesAsync(Context.ConnectionAborted);
+            await Clients.Group(UserGroup(msg.SenderUserId)).SendAsync("MessageDelivered", new { messageId, deliveredAt = msg.DeliveredAt }, Context.ConnectionAborted);
+        }
+    }
+
+    public async Task MarkMessageRead(Guid messageId)
+    {
+        var msg = await dbContext.ChatMessages.FirstOrDefaultAsync(x => x.Id == messageId, Context.ConnectionAborted);
+        if (msg is not null)
+        {
+            msg.DeliveryStatus = "Read";
+            msg.ReadAt = DateTimeOffset.UtcNow;
+            msg.DeliveredAt ??= DateTimeOffset.UtcNow;
+            await dbContext.SaveChangesAsync(Context.ConnectionAborted);
+            await Clients.Group(UserGroup(msg.SenderUserId)).SendAsync("MessageRead", new { messageId, readAt = msg.ReadAt }, Context.ConnectionAborted);
+        }
+    }
+
+    public async Task JoinGroupChat(Guid groupId)
+    {
+        await Groups.AddToGroupAsync(Context.ConnectionId, $"group:{groupId:N}");
+    }
+
+    public async Task LeaveGroupChat(Guid groupId)
+    {
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"group:{groupId:N}");
+    }
+
+    public async Task JoinMeeting(Guid roomId)
+    {
+        await Groups.AddToGroupAsync(Context.ConnectionId, $"room:{roomId:N}");
+        var userId = CurrentUserId();
+        await Clients.Group($"room:{roomId:N}").SendAsync("ParticipantJoined", new { roomId, userId }, Context.ConnectionAborted);
+    }
+
+    public async Task LeaveMeeting(Guid roomId)
+    {
+        var userId = CurrentUserId();
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, $"room:{roomId:N}");
+        await Clients.Group($"room:{roomId:N}").SendAsync("ParticipantLeft", new { roomId, userId }, Context.ConnectionAborted);
+    }
+
+    public async Task MeetingAction(Guid roomId, string action, Guid? targetUserId)
+    {
+        var callerUserId = CurrentUserId();
+        await Clients.Group($"room:{roomId:N}").SendAsync("MeetingActionReceived", new { roomId, callerUserId, action, targetUserId }, Context.ConnectionAborted);
     }
 
     public async Task EndCall(Guid callSessionId)
@@ -174,7 +431,89 @@ public sealed class CallHub(IApplicationDbContext dbContext, LiveTranslationProc
             participant.LeftAt = DateTimeOffset.UtcNow;
 
         await dbContext.SaveChangesAsync(Context.ConnectionAborted);
+
+        // Close Gemini Live translation sessions
+        await geminiLiveService.CloseSessionAsync(callSessionId, userId, Context.ConnectionAborted);
+
         await Clients.Groups(UserGroups(session)).SendAsync("CallEnded", new CallStatusMessage(callSessionId, "ended"), Context.ConnectionAborted);
+    }
+
+    public async Task JoinLiveStream(Guid liveStreamId)
+    {
+        var groupName = $"livestream:{liveStreamId:N}";
+        await Groups.AddToGroupAsync(Context.ConnectionId, groupName);
+
+        var stream = await dbContext.LiveStreams.FirstOrDefaultAsync(l => l.Id == liveStreamId, Context.ConnectionAborted);
+        if (stream != null)
+        {
+            stream.ViewersCount++;
+            await dbContext.SaveChangesAsync(Context.ConnectionAborted);
+            await Clients.Group(groupName).SendAsync("LiveViewerCountUpdated", new { liveStreamId, stream.ViewersCount }, Context.ConnectionAborted);
+        }
+    }
+
+    public async Task LeaveLiveStream(Guid liveStreamId)
+    {
+        var groupName = $"livestream:{liveStreamId:N}";
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, groupName);
+
+        var stream = await dbContext.LiveStreams.FirstOrDefaultAsync(l => l.Id == liveStreamId, Context.ConnectionAborted);
+        if (stream != null && stream.ViewersCount > 0)
+        {
+            stream.ViewersCount = Math.Max(0, stream.ViewersCount - 1);
+            await dbContext.SaveChangesAsync(Context.ConnectionAborted);
+            await Clients.Group(groupName).SendAsync("LiveViewerCountUpdated", new { liveStreamId, stream.ViewersCount }, Context.ConnectionAborted);
+        }
+    }
+
+    public async Task SendLiveComment(Guid liveStreamId, string message)
+    {
+        var userId = CurrentUserId();
+        var user = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == userId, Context.ConnectionAborted);
+        var dto = new
+        {
+            id = Guid.NewGuid(),
+            liveStreamId,
+            senderId = userId,
+            senderName = user?.DisplayName ?? "Viewer",
+            senderAvatar = user?.AvatarUrl ?? "https://i.pravatar.cc/150?img=8",
+            message = message.Trim(),
+            sentAt = DateTime.UtcNow
+        };
+
+        var groupName = $"livestream:{liveStreamId:N}";
+        await Clients.Group(groupName).SendAsync("LiveCommentReceived", dto, Context.ConnectionAborted);
+    }
+
+    public async Task SendLiveReaction(Guid liveStreamId, string reactionType)
+    {
+        var userId = CurrentUserId();
+        var stream = await dbContext.LiveStreams.FirstOrDefaultAsync(l => l.Id == liveStreamId, Context.ConnectionAborted);
+        if (stream != null)
+        {
+            stream.LikesCount++;
+            await dbContext.SaveChangesAsync(Context.ConnectionAborted);
+        }
+
+        var groupName = $"livestream:{liveStreamId:N}";
+        await Clients.Group(groupName).SendAsync("LiveReactionReceived", new { liveStreamId, userId, reactionType, likesCount = stream?.LikesCount ?? 1 }, Context.ConnectionAborted);
+    }
+
+    public async Task PinLiveComment(Guid liveStreamId, Guid commentId, string message, string authorName)
+    {
+        var groupName = $"livestream:{liveStreamId:N}";
+        await Clients.Group(groupName).SendAsync("LiveCommentPinned", new { liveStreamId, commentId, message, authorName }, Context.ConnectionAborted);
+    }
+
+    public async Task DeleteLiveComment(Guid liveStreamId, Guid commentId)
+    {
+        var groupName = $"livestream:{liveStreamId:N}";
+        await Clients.Group(groupName).SendAsync("LiveCommentDeleted", new { liveStreamId, commentId }, Context.ConnectionAborted);
+    }
+
+    public async Task BroadcastPostReaction(Guid postId, string reactionType, int likesCount)
+    {
+        await Clients.All.SendAsync("PostReactionUpdated", new { postId, reactionType, likesCount }, Context.ConnectionAborted);
     }
 
     private async Task RelaySignal<T>(string methodName, T message) where T : ICallSignal
@@ -218,13 +557,15 @@ public sealed class CallHub(IApplicationDbContext dbContext, LiveTranslationProc
     private static string UserGroup(Guid userId) => $"user:{userId:N}";
 }
 
+
 public sealed record StartCallRequest(
     Guid CalleeUserId,
     string CallerDisplayName,
     string SourceLanguage,
     string TargetLanguage,
     string CalleeSourceLanguage,
-    string CalleeTargetLanguage);
+    string CalleeTargetLanguage,
+    bool IsVideo = false);
 
 public sealed record StartCallResponse(Guid CallSessionId, string Status);
 
@@ -233,7 +574,8 @@ public sealed record IncomingCallMessage(
     Guid CallerUserId,
     string CallerDisplayName,
     string SourceLanguage,
-    string TargetLanguage);
+    string TargetLanguage,
+    bool IsVideo = false);
 
 public sealed record CallStatusMessage(Guid CallSessionId, string Status);
 
@@ -254,13 +596,35 @@ public sealed record TranslatedAudioMessage(
     Guid CallSessionId,
     Guid SenderUserId,
     string TranslatedText,
-    string TranslatedAudioBase64);
+    string TranslatedAudioBase64,
+    string SourceText = "",
+    long Sequence = 0,
+    string SourceLanguage = "",
+    string TargetLanguage = "");
 
-public sealed record SendChatMessageRequest(Guid RecipientUserId, string Message);
+public sealed record SendChatMessageRequest(
+    Guid? RecipientUserId = null,
+    string? Message = null,
+    string? MessageType = "Text",
+    string? MediaUrl = null,
+    string? ClientMessageId = null,
+    Guid? ReplyToMessageId = null,
+    Guid? GroupId = null,
+    int? VoiceDurationSeconds = null,
+    string? FileName = null,
+    long? FileSize = null);
 
 public sealed record ChatMessageDto(
     Guid Id,
     Guid SenderUserId,
-    Guid RecipientUserId,
+    Guid? RecipientUserId,
     string Message,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    string MessageType = "Text",
+    string? MediaUrl = null,
+    string? ClientMessageId = null,
+    string DeliveryStatus = "Sent",
+    Guid? GroupId = null,
+    Guid? ReplyToMessageId = null,
+    int? VoiceDurationSeconds = null);
+

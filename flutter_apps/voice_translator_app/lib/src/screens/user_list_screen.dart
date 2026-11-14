@@ -119,8 +119,6 @@ class _UserListScreenState extends State<UserListScreen> {
           AppConfig.hub('/hubs/calls'),
           options: signalr.HttpConnectionOptions(
             accessTokenFactory: () async => token,
-            transport: signalr.HttpTransportType.WebSockets,
-            skipNegotiation: true,
           ),
         )
         .withAutomaticReconnect()

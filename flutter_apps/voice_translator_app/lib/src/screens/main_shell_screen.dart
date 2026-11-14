@@ -63,8 +63,6 @@ class _MainShellScreenState extends State<MainShellScreen> {
             AppConfig.hub('/hubs/calls'),
             options: signalr.HttpConnectionOptions(
               accessTokenFactory: () async => token,
-              transport: signalr.HttpTransportType.WebSockets,
-              skipNegotiation: true,
             ),
           )
           .withAutomaticReconnect()
@@ -125,6 +123,11 @@ class _MainShellScreenState extends State<MainShellScreen> {
     if (callerId == null || sessionId == null) return;
     if (!_handledIncomingCallSessionIds.add(sessionId)) return;
 
+    final isVideo = _stringValue(map, 'isVideo')?.toLowerCase() == 'true' ||
+        map['isVideo'] == true ||
+        map['IsVideo'] == true ||
+        _stringValue(map, 'callType')?.toLowerCase() == 'video';
+
     final caller = state.users.firstWhere(
       (x) => x.id == callerId,
       orElse: () => AppUser(
@@ -154,6 +157,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
                 _stringValue(map, 'sourceLanguage') ?? caller.preferredSourceLanguage,
             incomingTargetLanguage:
                 _stringValue(map, 'targetLanguage') ?? caller.preferredTargetLanguage,
+            isVideo: isVideo,
           ),
         ),
       );

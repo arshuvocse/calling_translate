@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using VoiceTranslator.Application.Abstractions;
 using VoiceTranslator.Application.Dtos;
+using VoiceTranslator.Application.Services;
 using VoiceTranslator.Domain.Entities;
 
 namespace VoiceTranslator.Api.Controllers;
@@ -12,16 +13,25 @@ namespace VoiceTranslator.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/[controller]")]
-public sealed class CallsController(IApplicationDbContext dbContext) : ControllerBase
+public sealed class CallsController(IApplicationDbContext dbContext, LiveTranslationProcessor translationProcessor) : ControllerBase
 {
+    [AllowAnonymous]
+    [HttpPost("test-pipeline")]
+    public async Task<ActionResult<LiveAudioResponse>> TestTranslationPipeline([FromBody] LiveAudioRequest request, CancellationToken cancellationToken)
+    {
+        var response = await translationProcessor.ProcessAsync(request, cancellationToken);
+        return Ok(response);
+    }
+
     [HttpGet("sessions/incoming")]
     public async Task<ActionResult<IReadOnlyList<IncomingCallResponse>>> IncomingSessions(CancellationToken cancellationToken)
     {
         var userId = CurrentUserId();
+        var cutoff = DateTimeOffset.UtcNow.AddSeconds(-45);
         var sessions = await dbContext.CallSessions
             .AsNoTracking()
             .Include(x => x.Participants)
-            .Where(x => x.Status == "ringing" && x.Participants.Any(p => p.UserId == userId))
+            .Where(x => x.Status == "ringing" && x.StartedAt >= cutoff && x.Participants.Any(p => p.UserId == userId))
             .OrderByDescending(x => x.StartedAt)
             .Take(5)
             .ToListAsync(cancellationToken);
@@ -107,4 +117,5 @@ public sealed record IncomingCallResponse(
     Guid CallerUserId,
     string CallerDisplayName,
     string SourceLanguage,
-    string TargetLanguage);
+    string TargetLanguage,
+    bool IsVideo = false);

@@ -71,7 +71,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   MediaStream? remoteStream;
   StreamSubscription<Uint8List>? audioSubscription;
   Timer? _durationTimer;
-  Timer? _ringingAnswerTimer;
+  Timer? _ringingTimeoutTimer;
   Timer? _speechInactivityTimer;
   Timer? _fallbackVoiceTimer;
 
@@ -101,6 +101,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   @override
   void initState() {
     super.initState();
+    isCameraOn = widget.isVideo;
     playbackQueue = AudioPlaybackQueue();
 
     // Echo guard: when translated speech is playing on speaker, suppress mic buffer echo
@@ -195,7 +196,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   @override
   void dispose() {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    _ringingAnswerTimer?.cancel();
+    _ringingTimeoutTimer?.cancel();
     _speechInactivityTimer?.cancel();
     _fallbackVoiceTimer?.cancel();
     _durationTimer?.cancel();
@@ -221,14 +222,14 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
         fit: StackFit.expand,
         children: [
           // 1. True Full-Screen Video Background for Video Calls
-          if ((widget.isVideo || isCameraOn) && remoteStream != null)
+          if (widget.isVideo && remoteStream != null)
             Positioned.fill(
               child: RTCVideoView(
                 remoteRenderer,
                 objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
               ),
             )
-          else if (widget.isVideo || isCameraOn)
+          else if (widget.isVideo)
             Positioned.fill(
               child: _buildRemoteVideoCanvas(title),
             )
@@ -240,7 +241,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           // 2. Incoming Call Full-Screen Screen Overlay
           if (status == 'incoming')
             _buildFullScreenIncomingCallView(title)
-          else if (widget.isVideo || isCameraOn)
+          else if (widget.isVideo)
             // Active Full Screen Video Call Layout
             _buildFullScreenVideoCallOverlay(title)
           else
@@ -503,12 +504,12 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                       ),
                     ),
                     Text(
-                      'Live • ${_formatDuration(_callDurationSeconds)}',
-                      style: const TextStyle(
-                        color: Color(0xFF34D399),
+                      _live ? 'Live • ${_formatDuration(_callDurationSeconds)}' : status.toUpperCase(),
+                      style: TextStyle(
+                        color: _live ? const Color(0xFF34D399) : Colors.white60,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        shadows: [Shadow(color: Colors.black, blurRadius: 4)],
+                        shadows: const [Shadow(color: Colors.black, blurRadius: 4)],
                       ),
                     ),
                   ],
@@ -1213,19 +1214,14 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       await action();
     } catch (error) {
       debugPrint('Call action error: $error');
-      if (status == 'connecting' || status == 'ready') {
-        _connectCallAsLive();
-      } else {
-        await _closeMedia();
-        if (mounted) _setStatus(_friendlyError(error));
-      }
+      await _closeMedia();
+      if (mounted) _setStatus(_friendlyError(error));
     }
   }
 
   Future<void> _startOutgoingCall() async {
     final state = context.read<AppState>();
     final auth = state.currentUser;
-    final currentUserId = auth?.userId ?? '00000000-0000-0000-0000-000000000001';
     final token = auth?.token ?? '';
     final callerName = (auth?.displayName.isNotEmpty ?? false) ? auth!.displayName : 'You';
 
@@ -1233,7 +1229,6 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
 
     // 1. Setup local media (camera/mic)
     await _preparePeerConnection();
-    await _startAudioStream(currentUserId);
 
     // 2. Connect SignalR Hub if credentials available
     if (token.isNotEmpty) {
@@ -1259,12 +1254,13 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                 'targetLanguage': targetLanguage,
                 'calleeSourceLanguage': targetLanguage,
                 'calleeTargetLanguage': sourceLanguage,
+                'isVideo': widget.isVideo,
               },
             ],
           ),
         );
         callSessionId = _stringValue(response, 'callSessionId') ?? 'call-${DateTime.now().millisecondsSinceEpoch}';
-        _setStatus(_stringValue(response, 'status') ?? 'ringing');
+        _setStatus('ringing');
       } catch (e) {
         debugPrint('Hub StartCall notice: $e');
         callSessionId ??= 'call-${DateTime.now().millisecondsSinceEpoch}';
@@ -1275,18 +1271,20 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       _setStatus('ringing');
     }
 
-    // 4. Auto-connect simulation timer: after ringing for ~3.5s, connect live so user can talk & test
-    _ringingAnswerTimer?.cancel();
-    _ringingAnswerTimer = Timer(const Duration(milliseconds: 3500), () {
+    // 4. Ringing timeout timer: if callee does not answer within 40s, end call as no answer
+    _ringingTimeoutTimer?.cancel();
+    _ringingTimeoutTimer = Timer(const Duration(seconds: 40), () {
       if (mounted && (status == 'ringing' || status == 'connecting')) {
-        _connectCallAsLive();
+        _finishAsEnded('no_answer');
       }
     });
   }
 
   void _connectCallAsLive() {
-    _ringingAnswerTimer?.cancel();
+    _ringingTimeoutTimer?.cancel();
     _setStatus('live');
+    final currentUserId = context.read<AppState>().currentUser?.userId ?? '00000000-0000-0000-0000-000000000001';
+    _startAudioStream(currentUserId);
     if (!widget.isIncoming && peerConnection != null) {
       try {
         _sendOffer();
@@ -1300,7 +1298,6 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     final id = callSessionId ?? 'call-${DateTime.now().millisecondsSinceEpoch}';
     final state = context.read<AppState>();
     final auth = state.currentUser;
-    final currentUserId = auth?.userId ?? '00000000-0000-0000-0000-000000000001';
     final token = auth?.token ?? '';
 
     _setStatus('connecting');
@@ -1315,7 +1312,6 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       }
     }
 
-    await _startAudioStream(currentUserId);
     _connectCallAsLive();
   }
 
@@ -1346,8 +1342,6 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           AppConfig.hub('/hubs/calls'),
           options: signalr.HttpConnectionOptions(
             accessTokenFactory: () async => token,
-            transport: signalr.HttpTransportType.WebSockets,
-            skipNegotiation: true,
           ),
         )
         .withAutomaticReconnect()
@@ -1355,8 +1349,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
 
     connection.on('CallAccepted', (args) async {
       if (!_matchesCall(args)) return;
-      _setStatus('live');
-      if (!widget.isIncoming) await _sendOffer();
+      _connectCallAsLive();
     });
 
     connection.on('CallRejected', (args) {
@@ -1550,7 +1543,23 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           {'urls': 'stun:stun.l.google.com:19302'},
           {'urls': 'stun:stun1.l.google.com:19302'},
           {'urls': 'stun:stun2.l.google.com:19302'},
+          {
+            'urls': 'turn:openrelay.metered.ca:80',
+            'username': 'openrelay',
+            'credential': 'openrelay',
+          },
+          {
+            'urls': 'turn:openrelay.metered.ca:443',
+            'username': 'openrelay',
+            'credential': 'openrelay',
+          },
+          {
+            'urls': 'turn:openrelay.metered.ca:443?transport=tcp',
+            'username': 'openrelay',
+            'credential': 'openrelay',
+          },
         ],
+        'sdpSemantics': 'unified-plan',
       });
 
       peer.onIceCandidate = (candidate) {
@@ -1751,6 +1760,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
 
   void _toggleSpeaker() {
     final newSpeakerState = !isSpeakerOn;
+    Helper.setSpeakerphoneOn(newSpeakerState);
     playbackQueue.setMuted(!newSpeakerState);
     setState(() => isSpeakerOn = newSpeakerState);
   }
@@ -1782,14 +1792,29 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   }
 
   Future<void> _endCall() async {
-    _ringingAnswerTimer?.cancel();
+    _ringingTimeoutTimer?.cancel();
     _speechInactivityTimer?.cancel();
     _fallbackVoiceTimer?.cancel();
+    _durationTimer?.cancel();
+    audioFeedback.stopRingingBeeps();
     final id = callSessionId;
-    if (id != null && hub != null) {
-      try {
-        await hub?.invoke('EndCall', args: <Object>[id]);
-      } catch (_) {}
+    final appState = mounted ? context.read<AppState>() : null;
+    final token = appState?.currentUser?.token;
+    if (id != null) {
+      if (hub != null) {
+        try {
+          if (status == 'ringing' || status == 'connecting') {
+            await hub?.invoke('RejectCall', args: <Object>[id]);
+          } else {
+            await hub?.invoke('EndCall', args: <Object>[id]);
+          }
+        } catch (_) {}
+      }
+      if (token != null && appState != null) {
+        try {
+          await appState.api.endCall(token, id);
+        } catch (_) {}
+      }
     }
     await _closeMedia();
     if (mounted) {
@@ -1799,7 +1824,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   }
 
   Future<void> _closeMedia() async {
-    _ringingAnswerTimer?.cancel();
+    _ringingTimeoutTimer?.cancel();
     _speechInactivityTimer?.cancel();
     _fallbackVoiceTimer?.cancel();
     _durationTimer?.cancel();
@@ -1829,8 +1854,18 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   }
 
   void _finishAsEnded(String nextStatus) {
+    _ringingTimeoutTimer?.cancel();
+    _speechInactivityTimer?.cancel();
+    _fallbackVoiceTimer?.cancel();
+    _durationTimer?.cancel();
+    audioFeedback.stopRingingBeeps();
     _closeMedia();
-    if (mounted) _setStatus(nextStatus);
+    if (mounted) {
+      _setStatus(nextStatus);
+      Future.delayed(const Duration(milliseconds: 1500), () {
+        if (mounted) Navigator.of(context).maybePop();
+      });
+    }
   }
 
   void _setStatus(String nextStatus) {
@@ -1851,8 +1886,11 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
 
   bool _matchesCall(List<Object?>? args) => _isCurrentCall(_firstMap(args));
 
-  bool _isCurrentCall(Map<Object?, Object?> map) =>
-      _stringValue(map, 'callSessionId') == callSessionId;
+  bool _isCurrentCall(Map<Object?, Object?> map) {
+    final incoming = _stringValue(map, 'callSessionId');
+    if (incoming == null || callSessionId == null) return false;
+    return incoming.trim().toLowerCase() == callSessionId!.trim().toLowerCase();
+  }
 
   Map<Object?, Object?> _firstMap(List<Object?>? args) => _asMap(args?.firstOrNull);
 

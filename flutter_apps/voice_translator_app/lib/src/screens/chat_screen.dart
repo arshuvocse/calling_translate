@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,6 +10,7 @@ import '../config.dart';
 import '../models.dart';
 import '../services/global_countries_data.dart';
 import '../services/offline_messaging_queue.dart';
+import '../services/realtime_voice_changer_service.dart';
 import '../theme/app_theme.dart';
 import 'call_screen.dart';
 import 'user_profile_screen.dart';
@@ -1159,7 +1161,30 @@ class _ChatScreenState extends State<ChatScreen> {
                           ),
                           icon: const Icon(Icons.volume_up, color: Color(0xFF8B5CF6), size: 18),
                           label: const Text('Test Sample', style: TextStyle(fontSize: 12)),
-                          onPressed: () {
+                          onPressed: () async {
+                            final presetMap = {
+                              'Robotic AI': 'robotic_ai',
+                              'Chipmunk': 'bright_high',
+                              'Deep Studio': 'deep_studio',
+                              'Melodic Sweet': 'warm_clear',
+                              'Broadcast Radio': 'broadcast_pro',
+                              'Galaxy Echo': 'galaxy_echo',
+                            };
+                            final preset = RealtimeVoiceChangerService.byId(
+                              presetMap[selectedEffect],
+                            );
+                            final previewWav =
+                                RealtimeVoiceChangerService.generateSampleVoiceWave(
+                              durationMs: 750,
+                              preset: preset,
+                            );
+                            final player = AudioPlayer();
+                            try {
+                              await player.setPlaybackRate(
+                                  preset.playbackRate.clamp(0.5, 2.0));
+                              await player.play(BytesSource(previewWav));
+                            } catch (_) {}
+                            if (!mounted) return;
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 backgroundColor: const Color(0xFF8B5CF6),

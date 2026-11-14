@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
+import 'realtime_voice_changer_service.dart';
 
 class AudioChunkItem {
   final String utteranceId;
@@ -38,6 +39,7 @@ class AudioPlaybackQueue {
   int _lastPlayedSequence = -1;
   bool _isPlaying = false;
   bool _isMuted = false;
+  VoiceChangerPreset _voicePreset = RealtimeVoiceChangerService.presets.first;
 
   final ValueNotifier<bool> isPlayingNotifier = ValueNotifier<bool>(false);
   final ValueNotifier<String> currentSubtitleNotifier = ValueNotifier<String>('');
@@ -55,6 +57,25 @@ class AudioPlaybackQueue {
   bool get isPlaying => _isPlaying;
   bool get isMuted => _isMuted;
   int get queueLength => _queue.length;
+  VoiceChangerPreset get voicePreset => _voicePreset;
+
+  void setVoicePreset(VoiceChangerPreset preset) {
+    _voicePreset = preset;
+    try {
+      _player.setPlaybackRate(preset.playbackRate.clamp(0.5, 2.0));
+    } catch (_) {}
+  }
+
+  /// Plays a standalone audio sample (e.g. voice effect preview) immediately.
+  Future<void> playSampleBytes(Uint8List bytes) async {
+    if (bytes.isEmpty || _isMuted) return;
+    try {
+      await _player.setPlaybackRate(_voicePreset.playbackRate.clamp(0.5, 2.0));
+      await _player.play(BytesSource(bytes));
+    } catch (e) {
+      debugPrint('[AudioQueue] Sample playback exception: $e');
+    }
+  }
 
   void setMuted(bool muted) {
     _isMuted = muted;
@@ -114,8 +135,13 @@ class AudioPlaybackQueue {
     }
 
     try {
-      final bytes = base64Decode(next.audioBase64);
+      final rawBytes = base64Decode(next.audioBase64);
+      final bytes = RealtimeVoiceChangerService.transformWavIfApplicable(
+        rawBytes,
+        _voicePreset,
+      );
       if (bytes.isNotEmpty) {
+        await _player.setPlaybackRate(_voicePreset.playbackRate.clamp(0.5, 2.0));
         await _player.play(BytesSource(bytes));
       } else {
         _onChunkCompleted();

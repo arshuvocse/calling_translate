@@ -77,7 +77,7 @@ void main() {
   }
 
   group('Live Stream Broadcast & Viewer Tests (FB / TikTok Style Gifts & Likes)', () {
-    testWidgets('1. LiveStreamBroadcastScreen mounts with LIVE badge, speaking language, and earned stars chip', (tester) async {
+    testWidgets('1. LiveStreamBroadcastScreen mounts with studio preview, speaking language, voice FX, and Go Live CTA', (tester) async {
       await tester.pumpWidget(
         createTestWidget(
           const LiveStreamBroadcastScreen(title: '🔴 SkayHigh Live Broadcast'),
@@ -88,14 +88,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.byType(LiveStreamBroadcastScreen), findsOneWidget);
       expect(find.textContaining('bn-BD'), findsWidgets);
-      expect(find.textContaining('⭐ 1450'), findsOneWidget);
-      expect(find.text('END LIVE'), findsOneWidget);
-
-      // Advance timers to complete demo gift timer
-      await tester.pump(const Duration(seconds: 5));
+      expect(find.text('STUDIO PREVIEW'), findsOneWidget);
+      expect(find.text('Go Live Now'), findsOneWidget);
+      expect(find.textContaining('⭐ 1450'), findsNothing);
     });
 
-    testWidgets('2. LiveStreamViewerScreen renders Live header, comments, floating reaction, and opens Gift Drawer', (tester) async {
+    testWidgets('2. LiveStreamViewerScreen renders Live header, model-backed reaction count, floating reaction, and opens Gift Drawer', (tester) async {
       final mockStream = LiveStreamModel(
         id: 'stream-1',
         hostUserId: 'host-123',
@@ -107,6 +105,7 @@ void main() {
         speakingLanguage: 'bn-BD',
         status: 'Live',
         viewersCount: 250,
+        likesCount: 0,
         startedAt: DateTime.now(),
       );
 
@@ -122,15 +121,15 @@ void main() {
       expect(find.text('LIVE'), findsOneWidget);
       expect(find.text('Sadia Islam'), findsOneWidget);
 
-      // Verify Reaction Heart Counter
-      expect(find.text('48'), findsOneWidget);
+      // Verify model-backed reaction Heart Counter (starts at mockStream.likesCount == 0)
+      expect(find.text('0'), findsOneWidget);
 
       // Tap Heart button to trigger reaction
       final heartButton = find.byIcon(Icons.favorite);
       expect(heartButton, findsOneWidget);
       await tester.tap(heartButton);
       await tester.pump();
-      expect(find.text('49'), findsOneWidget); // incremented!
+      expect(find.text('1'), findsOneWidget); // incremented cleanly from model!
 
       // Open Gift Drawer (Giftcard / Star rounded icon)
       final giftButton = find.byIcon(Icons.star_rounded);

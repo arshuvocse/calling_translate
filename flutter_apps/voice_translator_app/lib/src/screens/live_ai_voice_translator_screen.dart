@@ -1,5 +1,5 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
+import '../widgets/live_interpreter_panel.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
@@ -30,16 +30,10 @@ class _LiveAiVoiceTranslatorScreenState
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final TextEditingController _searchController = TextEditingController();
-  final TextEditingController _interpreterInputController =
-      TextEditingController();
 
   String _searchQuery = '';
-  bool _isTranslating = false;
   String _sourceLang = 'bn-BD';
   String _targetLang = 'en-US';
-
-  // Interpreter Conversation History
-  final List<Map<String, dynamic>> _translationHistory = [];
 
   @override
   void initState() {
@@ -70,7 +64,6 @@ class _LiveAiVoiceTranslatorScreenState
   void dispose() {
     _tabController.dispose();
     _searchController.dispose();
-    _interpreterInputController.dispose();
     super.dispose();
   }
 
@@ -95,59 +88,6 @@ class _LiveAiVoiceTranslatorScreenState
         },
       ),
     );
-  }
-
-  Future<void> _performInterpreterTranslation(String text) async {
-    if (text.trim().isEmpty) return;
-    setState(() => _isTranslating = true);
-
-    try {
-      final appState = context.read<AppState>();
-
-      // Extract simple 2-letter lang code if composite (e.g. 'bn-BD' -> 'bn')
-      final tgtCode = _targetLang.contains('-') ? _targetLang.split('-').first : _targetLang;
-      
-      // Perform translation via ApiClient / MyMemory backend
-      String translatedResult = '';
-      try {
-        final mockPostTrans = await appState.api.translatePost('test', tgtCode);
-        if (mockPostTrans != null && mockPostTrans.isNotEmpty) {
-          translatedResult = mockPostTrans;
-        }
-      } catch (_) {
-        // Fallback translation preview
-      }
-
-      if (translatedResult.isEmpty) {
-        // Fallback demo translation mapping for common test phrases
-        final lower = text.toLowerCase().trim();
-        if (lower.contains('hello') || lower.contains('hi')) {
-          translatedResult = _targetLang.startsWith('bn') ? 'হ্যালো! কেমন আছেন?' : 'Hello! How are you?';
-        } else if (lower.contains('কেমন আছ') || lower.contains('kemon')) {
-          translatedResult = _targetLang.startsWith('en') ? 'How are you doing today?' : 'কেমন আছেন?';
-        } else if (lower.contains('dhonnobad') || lower.contains('ধন্যবাদ')) {
-          translatedResult = 'Thank you very much!';
-        } else {
-          translatedResult = '[AI Translated to $_targetLang]: $text';
-        }
-      }
-
-      setState(() {
-        _translationHistory.insert(0, {
-          'id': DateTime.now().millisecondsSinceEpoch.toString(),
-          'sourceText': text,
-          'sourceLang': _sourceLang,
-          'targetText': translatedResult,
-          'targetLang': _targetLang,
-          'timestamp': DateTime.now(),
-        });
-        _interpreterInputController.clear();
-      });
-    } finally {
-      if (mounted) {
-        setState(() => _isTranslating = false);
-      }
-    }
   }
 
   @override
@@ -590,235 +530,20 @@ class _LiveAiVoiceTranslatorScreenState
   }
 
   // -------------------------------------------------------------
-  // Tab 2: Live Face-to-Face Speech Interpreter
+  // Tab 2: Live Face-to-Face Speech & Text Interpreter
   // -------------------------------------------------------------
   Widget _buildLiveInterpreterTab(BuildContext context) {
-    return Column(
-      children: [
-        // Language Switch Bar
-        Container(
-          margin: const EdgeInsets.all(16),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: AppTheme.cosmicCardBg,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppTheme.cosmicCardBorder),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: InkWell(
-                  onTap: _openLanguageSelector,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('SPEAKING IN', style: TextStyle(color: Colors.white38, fontSize: 10, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 2),
-                      Text(_sourceLang, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.swap_horiz, color: AppTheme.cosmicAccentCyan, size: 28),
-                onPressed: () {
-                  setState(() {
-                    final temp = _sourceLang;
-                    _sourceLang = _targetLang;
-                    _targetLang = temp;
-                  });
-                },
-              ),
-              Expanded(
-                child: InkWell(
-                  onTap: _openLanguageSelector,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      const Text('TRANSLATING TO', style: TextStyle(color: Colors.white38, fontSize: 10, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 2),
-                      Text(_targetLang, style: const TextStyle(color: AppTheme.cosmicAccentPink, fontSize: 15, fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        // Quick Input / Mic trigger box
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(
-              color: AppTheme.cosmicCardBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppTheme.cosmicCardBorder),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _interpreterInputController,
-                    style: const TextStyle(color: Colors.white, fontSize: 14),
-                    decoration: const InputDecoration(
-                      hintText: 'Type or speak sentence to translate live...',
-                      hintStyle: TextStyle(color: Colors.white38, fontSize: 13),
-                      border: InputBorder.none,
-                    ),
-                    onSubmitted: _performInterpreterTranslation,
-                  ),
-                ),
-                if (_isTranslating)
-                  const SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(color: AppTheme.cosmicAccentCyan, strokeWidth: 2),
-                  )
-                else
-                  IconButton(
-                    icon: const Icon(Icons.send, color: AppTheme.cosmicAccentCyan),
-                    onPressed: () => _performInterpreterTranslation(_interpreterInputController.text),
-                  ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // Live Voice Speak Action Hub
-        Center(
-          child: Column(
-            children: [
-              GestureDetector(
-                onTap: () {
-                  // Simulate speaking trigger or speak demo phrase
-                  _performInterpreterTranslation('Hello, how can I help you today?');
-                },
-                child: Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF7F32FF), Color(0xFF06B6D4)],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF7F32FF).withValues(alpha: 0.5),
-                        blurRadius: 20,
-                        spreadRadius: 2,
-                      ),
-                    ],
-                  ),
-                  child: const Icon(Icons.mic, color: Colors.white, size: 36),
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Tap Mic for Instant AI Voice Interpretation',
-                style: TextStyle(color: Colors.white70, fontSize: 11),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        // Translation Cards Log
-        Expanded(
-          child: _translationHistory.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.record_voice_over, color: Colors.white.withValues(alpha: 0.2), size: 48),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Speak or type anything above',
-                        style: TextStyle(color: Colors.white54, fontSize: 13),
-                      ),
-                      const Text(
-                        'AI will translate & synthesize voice in real time',
-                        style: TextStyle(color: Colors.white24, fontSize: 11),
-                      ),
-                    ],
-                  ),
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  itemCount: _translationHistory.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 12),
-                  itemBuilder: (context, index) {
-                    final item = _translationHistory[index];
-                    return Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: AppTheme.cosmicCardBg,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppTheme.cosmicCardBorder),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: Colors.white10,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  item['sourceLang'],
-                                  style: const TextStyle(color: Colors.white70, fontSize: 10),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  item['sourceText'],
-                                  style: const TextStyle(color: Colors.white, fontSize: 13),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const Divider(color: Colors.white10, height: 16),
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.cosmicAccentCyan.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  item['targetLang'],
-                                  style: const TextStyle(color: AppTheme.cosmicAccentCyan, fontSize: 10, fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  item['targetText'],
-                                  style: const TextStyle(
-                                    color: AppTheme.cosmicAccentCyan,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                              const Icon(Icons.volume_up, color: AppTheme.cosmicAccentCyan, size: 20),
-                            ],
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-        ),
-      ],
+    return LiveInterpreterPanel(
+      sourceLang: _sourceLang,
+      targetLang: _targetLang,
+      onOpenLanguageSelector: _openLanguageSelector,
+      onSwapLanguages: () {
+        setState(() {
+          final temp = _sourceLang;
+          _sourceLang = _targetLang;
+          _targetLang = temp;
+        });
+      },
     );
   }
 

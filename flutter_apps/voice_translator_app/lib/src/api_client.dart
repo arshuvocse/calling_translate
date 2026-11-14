@@ -300,6 +300,78 @@ class ApiClient {
     return null;
   }
 
+  /// Translates free-form text via MyMemory translation API (matching backend MyMemoryTranslationService).
+  /// Returns `null` if translation fails rather than fabricating placeholder text.
+  Future<String?> translateText(
+    String text, {
+    required String sourceLanguage,
+    required String targetLanguage,
+  }) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return '';
+
+    final src = sourceLanguage.split('-').first.trim().toLowerCase();
+    final tgt = targetLanguage.split('-').first.trim().toLowerCase();
+    if (src == tgt) return trimmed;
+
+    try {
+      final uri = Uri.https('api.mymemory.translated.net', '/get', {
+        'q': trimmed,
+        'langpair': '$src|$tgt',
+      });
+      final response = await http.get(uri).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final respData = data['responseData'];
+        if (respData is Map<String, dynamic>) {
+          final translated = respData['translatedText']?.toString().trim();
+          if (translated != null && translated.isNotEmpty) {
+            return translated;
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Executes real-time speech translation pipeline endpoint (`/api/Calls/test-pipeline`)
+  /// using base64 PCM16 audio and returns recognized/translated text + synthesized audio.
+  Future<Map<String, dynamic>?> testSpeechTranslationPipeline({
+    required String token,
+    required String callSessionId,
+    required String senderUserId,
+    required String sourceLanguage,
+    required String targetLanguage,
+    required String audioBase64,
+    int sequence = 1,
+    String audioFormat = 'pcm16',
+  }) async {
+    try {
+      final response = await http
+          .post(
+            AppConfig.api('/api/Calls/test-pipeline'),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'callSessionId': callSessionId,
+              'senderUserId': senderUserId,
+              'sourceLanguage': sourceLanguage,
+              'targetLanguage': targetLanguage,
+              'audioBase64': audioBase64,
+              'sequence': sequence,
+              'audioFormat': audioFormat,
+            }),
+          )
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode < 400) {
+        return jsonDecode(response.body) as Map<String, dynamic>;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   // --- Quick Videos (Shorts / Reels) ---
   Future<List<QuickVideoModel>> fetchShorts({String? token, int page = 1}) async {
     try {
@@ -618,6 +690,18 @@ class ApiClient {
         AppConfig.api('/api/livestreams/$streamId/end'),
         headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
         body: jsonEncode({'publishAsFullVideo': publishAsFullVideo}),
+      );
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> likeLiveStream(String token, String streamId) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/livestreams/$streamId/like'),
+        headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
       );
       return response.statusCode < 400;
     } catch (_) {

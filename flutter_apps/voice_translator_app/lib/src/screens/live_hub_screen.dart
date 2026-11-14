@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../api_client.dart';
 import '../models.dart';
+import 'live_stream_broadcast_screen.dart';
 import 'live_stream_viewer_screen.dart';
 
 /// Implements the 4-category Live Hub Screen (Friends, Following, Nearby, Worldwide)
@@ -13,7 +15,31 @@ class LiveHubScreen extends StatefulWidget {
 }
 
 class _LiveHubScreenState extends State<LiveHubScreen> {
+  final ApiClient _api = ApiClient();
   int _selectedCategoryIndex = 0; // 0: Friends, 1: Following, 2: Nearby, 3: Worldwide
+  List<LiveStreamModel> _remoteLiveStreams = [];
+  bool _isLoadingRemoteStreams = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRemoteLiveStreams();
+  }
+
+  Future<void> _loadRemoteLiveStreams() async {
+    if (_isLoadingRemoteStreams) return;
+    setState(() => _isLoadingRemoteStreams = true);
+    try {
+      final live = await _api.fetchLiveStreams(status: 'Live');
+      if (mounted) {
+        setState(() => _remoteLiveStreams = live);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingRemoteStreams = false);
+      }
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // 1. DATA STREAMS FOR EACH OF THE 4 CATEGORIES (Exact from design screenshots)
@@ -227,9 +253,34 @@ class _LiveHubScreenState extends State<LiveHubScreen> {
         ),
         centerTitle: true,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.person_outline_rounded, color: Color(0xFF0F172A), size: 24),
-            onPressed: () {},
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFEF4444),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                elevation: 0,
+              ),
+              icon: const Icon(Icons.videocam_rounded, size: 17),
+              label: const Text(
+                'Go Live',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+              ),
+              onPressed: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const LiveStreamBroadcastScreen(
+                      title: 'Live Broadcast',
+                    ),
+                  ),
+                );
+                _loadRemoteLiveStreams();
+              },
+            ),
           ),
         ],
       ),
@@ -240,21 +291,37 @@ class _LiveHubScreenState extends State<LiveHubScreen> {
 
           // 2. Tab Content: Category Header Banner + Live Streams List
           Expanded(
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              children: [
-                // Top Banner with Category Icon, Title, Subtitle, and Chevron Arrow
-                // Note: No live count (e.g. 12, 48, 8, 1.2M) is displayed per instruction.
-                _buildActiveCategoryBanner(),
+            child: RefreshIndicator(
+              onRefresh: _loadRemoteLiveStreams,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                children: [
+                  // Top Banner with Category Icon, Title, Subtitle, and Chevron Arrow
+                  _buildActiveCategoryBanner(),
 
-                const SizedBox(height: 14),
+                  if (_remoteLiveStreams.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Live Broadcasts Now',
+                      style: TextStyle(
+                        color: Color(0xFF0F172A),
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ..._remoteLiveStreams.map(_buildRemoteLiveCard),
+                  ],
 
-                // Live Streams for the selected category
-                ..._getCurrentStreams().map((stream) => _buildLiveStreamCard(stream)),
+                  const SizedBox(height: 14),
 
-                const SizedBox(height: 24),
-              ],
+                  // Curated Live Streams for the selected category
+                  ..._getCurrentStreams().map((stream) => _buildLiveStreamCard(stream)),
+
+                  const SizedBox(height: 24),
+                ],
+              ),
             ),
           ),
         ],
@@ -404,6 +471,76 @@ class _LiveHubScreenState extends State<LiveHubScreen> {
           // Chevron Arrow ONLY (No count numbers like 12, 48, 8, 1.2M+)
           const Icon(Icons.chevron_right_rounded, color: Color(0xFF2563EB), size: 22),
         ],
+      ),
+    );
+  }
+
+  Widget _buildRemoteLiveCard(LiveStreamModel stream) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.4)),
+        boxShadow: const [
+          BoxShadow(color: Color(0x06000000), blurRadius: 8, offset: Offset(0, 2)),
+        ],
+      ),
+      child: InkWell(
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => LiveStreamViewerScreen(liveStream: stream),
+            ),
+          );
+        },
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 24,
+              backgroundImage: NetworkImage(
+                stream.hostAvatar.isNotEmpty
+                    ? stream.hostAvatar
+                    : 'https://i.pravatar.cc/150?u=${stream.hostUserId}',
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          stream.hostName,
+                          style: const TextStyle(
+                            color: Color(0xFF0F172A),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _buildCleanLiveBadge(),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    stream.title,
+                    style: const TextStyle(color: Color(0xFF475569), fontSize: 12.5),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.arrow_forward_ios_rounded, size: 15, color: Color(0xFF94A3B8)),
+          ],
+        ),
       ),
     );
   }
@@ -734,78 +871,82 @@ class _LiveHubScreenState extends State<LiveHubScreen> {
     const activeColor = Color(0xFF2563EB);
     const inactiveColor = Color(0xFF64748B);
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(
-                  icon,
-                  size: 24,
-                  color: isSelected ? activeColor : inactiveColor,
-                ),
-                if (hasLiveBadge)
-                  Positioned(
-                    top: -6,
-                    right: -10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEF4444),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        'LIVE',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 7.5,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.3,
-                        ),
-                      ),
-                    ),
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(
+                    icon,
+                    size: 24,
+                    color: isSelected ? activeColor : inactiveColor,
                   ),
-                if (badgeCount != null)
-                  Positioned(
-                    top: -4,
-                    right: -6,
-                    child: Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFEF4444),
-                        shape: BoxShape.circle,
-                      ),
-                      constraints: const BoxConstraints(minWidth: 14, minHeight: 14),
-                      child: Center(
-                        child: Text(
-                          badgeCount,
-                          style: const TextStyle(
+                  if (hasLiveBadge)
+                    Positioned(
+                      top: -6,
+                      right: -10,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEF4444),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'LIVE',
+                          style: TextStyle(
                             color: Colors.white,
-                            fontSize: 8,
+                            fontSize: 7.5,
                             fontWeight: FontWeight.bold,
+                            letterSpacing: 0.3,
                           ),
                         ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 3),
-            Text(
-              label,
-              style: TextStyle(
-                color: isSelected ? activeColor : inactiveColor,
-                fontSize: 10,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                  if (badgeCount != null)
+                    Positioned(
+                      top: -4,
+                      right: -6,
+                      child: Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFEF4444),
+                          shape: BoxShape.circle,
+                        ),
+                        constraints: const BoxConstraints(minWidth: 14, minHeight: 14),
+                        child: Center(
+                          child: Text(
+                            badgeCount,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 8,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 3),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: isSelected ? activeColor : inactiveColor,
+                  fontSize: 10,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

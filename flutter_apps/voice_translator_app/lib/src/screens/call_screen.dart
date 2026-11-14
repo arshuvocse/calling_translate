@@ -17,6 +17,8 @@ import '../models.dart';
 import '../services/audio_playback_queue.dart';
 import '../services/client_vad.dart';
 import '../services/language_config.dart';
+import '../services/realtime_voice_changer_service.dart';
+import '../widgets/voice_changer_sheet.dart';
 
 class CallScreen extends StatefulWidget {
   const CallScreen.outgoing({
@@ -93,6 +95,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   bool isFrontCamera = true;
   bool isLocalSpeaking = false;
   bool isRemoteSpeaking = false;
+  VoiceChangerPreset _voicePreset = RealtimeVoiceChangerService.presets.first;
 
   late final AnimationController _waveController;
 
@@ -406,26 +409,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                 ),
                 // Language Configuration Selector Pill
                 GestureDetector(
-                  onTap: () {
-                    showModalBottomSheet(
-                      context: context,
-                      backgroundColor: const Color(0xFF1E293B),
-                      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-                      builder: (_) => SafeArea(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              _buildHeaderBanner(),
-                              const SizedBox(height: 12),
-                              _buildLanguageSelectorPanel(),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
+                  onTap: _openCallLanguageSheet,
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
@@ -451,11 +435,19 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
 
           // Centered Audio Visualizer with Pulsing Caller Avatar
           _buildCenterVisualizer(),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
 
-          // Live Subtitle Indicator
+          // Live Subtitle Indicator + Real-Time Voice Effect Selector
           _buildLiveStatusBadge(),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: VoiceChangerBadgePill(
+              preset: _voicePreset,
+              onTap: _openCallVoiceChangerSheet,
+            ),
+          ),
+          const SizedBox(height: 12),
 
           // Real-Time Subtitles Card
           Padding(
@@ -478,46 +470,89 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     return Stack(
       fit: StackFit.expand,
       children: [
-        // Top Floating Header Bar
+        // Top Floating Header Bar + Compact Language & Voice FX Row
         Positioned(
           top: MediaQuery.of(context).padding.top + 8,
           left: 16,
           right: 16,
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              IconButton(
-                icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
-                onPressed: () => Navigator.of(context).maybePop(),
+              Row(
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+                    onPressed: () => Navigator.of(context).maybePop(),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                            shadows: [Shadow(color: Colors.black, blurRadius: 4)],
+                          ),
+                        ),
+                        Text(
+                          _live ? 'Live • ${_formatDuration(_callDurationSeconds)}' : status.toUpperCase(),
+                          style: TextStyle(
+                            color: _live ? const Color(0xFF34D399) : Colors.white60,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            shadows: const [Shadow(color: Colors.black, blurRadius: 4)],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.cameraswitch_rounded, color: Colors.white, size: 24),
+                    tooltip: 'Switch Camera',
+                    onPressed: _switchCamera,
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                        shadows: [Shadow(color: Colors.black, blurRadius: 4)],
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  GestureDetector(
+                    onTap: _openCallLanguageSheet,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0F172A).withValues(alpha: 0.78),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: Colors.white24),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(LanguageConfig.resolve(sourceLanguage).flagEmoji, style: const TextStyle(fontSize: 13)),
+                          const Text(' ⇄ ', style: TextStyle(color: Color(0xFF38BDF8), fontSize: 11, fontWeight: FontWeight.bold)),
+                          Text(LanguageConfig.resolve(targetLanguage).flagEmoji, style: const TextStyle(fontSize: 13)),
+                          const SizedBox(width: 4),
+                          const Icon(Icons.translate_rounded, color: Color(0xFF38BDF8), size: 13),
+                        ],
                       ),
                     ),
-                    Text(
-                      _live ? 'Live • ${_formatDuration(_callDurationSeconds)}' : status.toUpperCase(),
-                      style: TextStyle(
-                        color: _live ? const Color(0xFF34D399) : Colors.white60,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        shadows: const [Shadow(color: Colors.black, blurRadius: 4)],
-                      ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: VoiceChangerBadgePill(
+                      preset: _voicePreset,
+                      compact: true,
+                      onTap: _openCallVoiceChangerSheet,
                     ),
-                  ],
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.cameraswitch_rounded, color: Colors.white, size: 24),
-                onPressed: _switchCamera,
+                  ),
+                ],
               ),
             ],
           ),
@@ -583,9 +618,9 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: const [
-                            Icon(Icons.videocam_rounded, color: Color(0xFF38BDF8), size: 28),
+                            Icon(Icons.videocam_outlined, color: Color(0xFF38BDF8), size: 28),
                             SizedBox(height: 4),
-                            Text('Camera Ready', style: TextStyle(color: Colors.white70, fontSize: 10)),
+                            Text('Local Preview', style: TextStyle(color: Colors.white70, fontSize: 10)),
                           ],
                         ),
                       ),
@@ -994,24 +1029,31 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     }
 
     return Center(
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        decoration: BoxDecoration(
-          color: statusColor.withValues(alpha: 0.15),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: statusColor.withValues(alpha: 0.4)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(statusIcon, color: statusColor, size: 16),
-            const SizedBox(width: 8),
-            Text(
-              statusText,
-              style: TextStyle(color: statusColor, fontWeight: FontWeight.bold, fontSize: 11),
-            ),
-          ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: statusColor.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: statusColor.withValues(alpha: 0.4)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(statusIcon, color: statusColor, size: 16),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  statusText,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: statusColor, fontWeight: FontWeight.bold, fontSize: 11),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1704,26 +1746,68 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
         }
       });
     } catch (e) {
-      debugPrint('Audio stream recorder notice: $e - starting voice animation fallback');
-      _startFallbackVoiceDetection();
+      debugPrint('Audio stream recorder unavailable on this platform/device: $e');
+      if (mounted) {
+        setState(() {
+          isLocalSpeaking = false;
+          statusMessage = 'WebRTC voice connected (PCM AI stream unavailable on this browser)';
+        });
+      }
     }
   }
 
-  void _startFallbackVoiceDetection() {
-    _fallbackVoiceTimer?.cancel();
-    _fallbackVoiceTimer = Timer.periodic(const Duration(milliseconds: 320), (timer) {
-      if (!mounted || status != 'live') return;
-      if (!isMuted) {
-        setState(() {
-          isLocalSpeaking = !isLocalSpeaking;
-        });
-      }
-    });
+  void _openCallLanguageSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF1E293B),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildHeaderBanner(),
+              const SizedBox(height: 12),
+              _buildLanguageSelectorPanel(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openCallVoiceChangerSheet() async {
+    final chosen = await showVoiceChangerModal(
+      context,
+      currentPreset: _voicePreset,
+      onPreviewAudio: (preset) async {
+        playbackQueue.setVoicePreset(preset);
+        final sampleWav = RealtimeVoiceChangerService.generateSampleVoiceWave(
+          durationMs: 750,
+          preset: preset,
+        );
+        await playbackQueue.playSampleBytes(sampleWav);
+      },
+    );
+    if (chosen != null && mounted) {
+      setState(() {
+        _voicePreset = chosen;
+        statusMessage = 'Voice Effect Active: ${chosen.name}';
+      });
+      playbackQueue.setVoicePreset(chosen);
+    }
   }
 
   void _sendAudioChunk(String userId, Uint8List chunk, int seq) {
     final id = callSessionId;
     if (id == null || hub == null) return;
+
+    final processedChunk = RealtimeVoiceChangerService.transformPcm16(
+      chunk,
+      _voicePreset,
+      sampleRate: _sampleRate,
+    );
 
     hub?.invoke(
       'SendAudioChunk',
@@ -1733,10 +1817,11 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           'senderUserId': userId,
           'sourceLanguage': sourceLanguage,
           'targetLanguage': targetLanguage,
-          'audioBase64': base64Encode(chunk),
+          'audioBase64': base64Encode(processedChunk),
           'sequence': seq,
           'timestamp': DateTime.now().millisecondsSinceEpoch,
           'audioFormat': 'pcm16',
+          'voicePreset': _voicePreset.id,
         },
       ],
     );

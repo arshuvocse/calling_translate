@@ -3,9 +3,11 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:signalr_netcore/signalr_client.dart' as signalr;
 
 import '../api_client.dart';
 import '../app_state.dart';
+import '../config.dart';
 import '../models.dart';
 import '../theme/app_theme.dart';
 
@@ -33,10 +35,11 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
   String _selectedSubLanguage = 'en-US';
   bool _audioTranslationEnabled = true;
   bool _showSubtitles = true;
-  String _liveSubtitleText = '🔴 [Gemini AI Translation]: "Welcome everyone to our live broadcast! Streaming stunning scenery in real-time."';
+  String _liveSubtitleText = '';
+  signalr.HubConnection? _viewerHub;
   
   // Floating reactions counter
-  int _reactionHearts = 48;
+  int _reactionHearts = 0;
   int _starBalance = 250;
   bool _hasRequestedCoHost = false;
   Map<String, dynamic>? _activeGiftBanner;
@@ -55,7 +58,7 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
     {'name': 'Super Star', 'icon': '⭐', 'stars': 5000, 'subtitle': 'Galaxy'},
   ];
 
-  void _triggerFloatingReaction(String emoji) {
+  void _triggerFloatingReaction(String emoji, {bool broadcast = true}) {
     final rand = Random();
     final xOffset = (rand.nextDouble() * 70) - 35;
     final item = _ReactionItem(
@@ -67,6 +70,18 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
       _reactionHearts++;
       _activeReactionParticles.add(item);
     });
+    if (broadcast) {
+      if (_viewerHub != null) {
+        try {
+          _viewerHub!.invoke('SendLiveReaction', args: <Object>[_stream.id, emoji]);
+        } catch (_) {}
+      }
+      final appState = Provider.of<AppState>(context, listen: false);
+      final token = appState.currentUser?.token;
+      if (token != null && emoji == '❤️') {
+        _api.likeLiveStream(token, _stream.id);
+      }
+    }
   }
 
   void _showSendStarsSheet(BuildContext context) {
@@ -155,6 +170,7 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
                             _showBuyStarsStoreModal(context);
                             return;
                           }
+                          final giftMsg = 'Sent Gift: ${gift['icon']} ${gift['name']} ($cost Stars) to ${_stream.hostName}!';
                           setState(() {
                             _starBalance -= cost;
                             _activeGiftBanner = {
@@ -165,11 +181,22 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
                               'stars': cost,
                             };
                             _chatMessages.add({
+                              'id': 'gift-${DateTime.now().millisecondsSinceEpoch}',
                               'name': '⭐ ${gift['name']} Gift',
                               'avatar': userAvatar,
-                              'text': '🎁 Sent a ${gift['name']} ${gift['icon']} ($cost Stars) to ${_stream.hostName}!',
+                              'text': '🎁 $giftMsg',
                             });
                           });
+
+                          if (_viewerHub != null) {
+                            try {
+                              _viewerHub!.invoke('SendLiveComment', args: <Object>[_stream.id, giftMsg]);
+                            } catch (_) {}
+                          }
+                          final token = appState.currentUser?.token;
+                          if (token != null && token.isNotEmpty) {
+                            _api.sendLiveStreamChat(token, _stream.id, giftMsg);
+                          }
 
                           _giftBannerTimer?.cancel();
                           _giftBannerTimer = Timer(const Duration(milliseconds: 3500), () {
@@ -372,40 +399,113 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
     );
   }
 
-  // Comments matching Screen 6 mockup
-  final List<Map<String, String>> _chatMessages = [
-    {
-      'name': 'Rafiq Hasan',
-      'avatar': 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=100&q=80',
-      'text': 'Wow! So beautiful 😍',
-    },
-    {
-      'name': 'Nusrat Jahan',
-      'avatar': 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=100&q=80',
-      'text': 'Which place is this?',
-    },
-    {
-      'name': 'Tanzim Ahmed',
-      'avatar': 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=100&q=80',
-      'text': 'Amazing view bro! 🔥',
-    },
-    {
-      'name': 'Sadia Islam',
-      'avatar': 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80',
-      'text': "Can't wait to visit here ❤️",
-    },
-    {
-      'name': 'Arif Hossain',
-      'avatar': 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=100&q=80',
-      'text': 'Looks so peaceful! ❤️',
-    },
-  ];
+  final List<Map<String, String>> _chatMessages = [];
 
   @override
   void initState() {
     super.initState();
     _stream = widget.liveStream;
+    _reactionHearts = _stream.likesCount;
+    _liveSubtitleText = _stream.title.isNotEmpty
+        ? 'Live Stream (${_stream.speakingLanguage}): ${_stream.title}'
+        : 'Live Stream Active';
     _loadLiveChats();
+    _connectViewerHub();
+  }
+
+  Future<void> _connectViewerHub() async {
+    final appState = Provider.of<AppState>(context, listen: false);
+    final token = appState.currentUser?.token;
+    if (token == null || token.isEmpty) return;
+
+    try {
+      final conn = signalr.HubConnectionBuilder()
+          .withUrl(
+            AppConfig.hub('/hubs/calls'),
+            options: signalr.HttpConnectionOptions(
+              accessTokenFactory: () async => token,
+            ),
+          )
+          .withAutomaticReconnect()
+          .build();
+
+      conn.on('LiveCommentReceived', (args) {
+        if (args == null || args.isEmpty || !mounted) return;
+        final raw = args.first;
+        if (raw is Map) {
+          final id = (raw['id'] ?? raw['Id'] ?? '').toString();
+          final senderId =
+              (raw['senderId'] ?? raw['SenderId'] ?? raw['userId'] ?? raw['UserId'] ?? '')
+                  .toString();
+          final name = (raw['senderName'] ??
+                  raw['SenderName'] ??
+                  raw['userName'] ??
+                  raw['UserName'] ??
+                  'Viewer')
+              .toString();
+          final avatar = (raw['senderAvatar'] ??
+                  raw['SenderAvatar'] ??
+                  raw['userAvatar'] ??
+                  raw['UserAvatar'] ??
+                  'https://i.pravatar.cc/150?u=$id')
+              .toString();
+          final text = (raw['message'] ?? raw['Message'] ?? '').toString();
+          if (text.isEmpty) return;
+          if (id.isNotEmpty && _chatMessages.any((m) => m['id'] == id)) return;
+
+          final appState = Provider.of<AppState>(context, listen: false);
+          final myId = appState.currentUser?.userId ?? '';
+          final existingLocalIdx = _chatMessages.indexWhere(
+            (m) =>
+                (m['id'] ?? '').startsWith('local-') &&
+                m['text'] == text &&
+                (senderId.isEmpty || senderId == myId || m['name'] == name),
+          );
+          if (existingLocalIdx >= 0) {
+            setState(() {
+              if (id.isNotEmpty) {
+                _chatMessages[existingLocalIdx]['id'] = id;
+              }
+            });
+            return;
+          }
+
+          setState(() {
+            _chatMessages.add({
+              'id': id,
+              'name': name,
+              'avatar': avatar,
+              'text': text,
+            });
+          });
+        }
+      });
+
+      conn.on('LiveReactionReceived', (args) {
+        if (args == null || args.isEmpty || !mounted) return;
+        final raw = args.first;
+        if (raw is Map) {
+          final emoji =
+              (raw['reactionType'] ?? raw['ReactionType'] ?? '❤️').toString();
+          _triggerFloatingReaction(emoji, broadcast: false);
+        }
+      });
+
+      conn.on('LiveCommentDeleted', (args) {
+        if (args == null || args.isEmpty || !mounted) return;
+        final raw = args.first;
+        if (raw is Map) {
+          final id = (raw['commentId'] ?? raw['CommentId'] ?? '').toString();
+          setState(() {
+            _chatMessages.removeWhere((m) => m['id'] == id);
+          });
+        }
+      });
+
+      await conn.start();
+      await conn.invoke('JoinLiveStream', args: <Object>[_stream.id]);
+      _viewerHub = conn;
+    } catch (_) {}
   }
 
   Future<void> _loadLiveChats() async {
@@ -413,11 +513,14 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
     if (chats.isNotEmpty && mounted) {
       setState(() {
         for (final c in chats) {
-          _chatMessages.add({
-            'name': c.senderName,
-            'avatar': c.senderAvatar,
-            'text': c.message,
-          });
+          if (!_chatMessages.any((m) => m['id'] == c.id)) {
+            _chatMessages.add({
+              'id': c.id,
+              'name': c.senderName,
+              'avatar': c.senderAvatar,
+              'text': c.message,
+            });
+          }
         }
       });
     }
@@ -425,6 +528,16 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
 
   @override
   void dispose() {
+    final conn = _viewerHub;
+    _viewerHub = null;
+    if (conn != null) {
+      () async {
+        try {
+          await conn.invoke('LeaveLiveStream', args: <Object>[_stream.id]);
+          await conn.stop();
+        } catch (_) {}
+      }();
+    }
     _giftBannerTimer?.cancel();
     _chatController.dispose();
     super.dispose();
@@ -1029,14 +1142,21 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
     final appState = Provider.of<AppState>(context, listen: false);
+    final localId = 'local-${DateTime.now().millisecondsSinceEpoch}';
     setState(() {
       _chatMessages.add({
+        'id': localId,
         'name': appState.currentUser?.displayName ?? 'You',
         'avatar': 'https://i.pravatar.cc/150?u=${appState.currentUser?.userId ?? "guest"}',
         'text': trimmed,
       });
       _chatController.clear();
     });
+    if (_viewerHub != null) {
+      try {
+        await _viewerHub!.invoke('SendLiveComment', args: <Object>[_stream.id, trimmed]);
+      } catch (_) {}
+    }
     final token = appState.currentUser?.token;
     if (token != null && token.isNotEmpty) {
       await _api.sendLiveStreamChat(token, _stream.id, trimmed);
@@ -1085,13 +1205,28 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
         title: const Text('Select Subtitle Language'),
         children: languages.map((lang) {
           return SimpleDialogOption(
-            onPressed: () {
+            onPressed: () async {
+              Navigator.pop(context);
               setState(() {
                 _selectedSubLanguage = lang;
                 _showSubtitles = true;
-                _liveSubtitleText = '🔴 [Gemini AI Translation in $lang]: "Welcome everyone to our live broadcast! Streaming stunning scenery in real-time."';
+                _liveSubtitleText = 'Translating stream captions to $lang...';
               });
-              Navigator.pop(context);
+              final sampleText = _chatMessages.isNotEmpty
+                  ? (_chatMessages.last['text'] ?? _stream.title)
+                  : _stream.title;
+              final translated = await _api.translateText(
+                sampleText,
+                sourceLanguage: _stream.speakingLanguage,
+                targetLanguage: lang,
+              );
+              if (mounted) {
+                setState(() {
+                  _liveSubtitleText = translated != null && translated.isNotEmpty
+                      ? '[$lang] $translated'
+                      : '[$lang] Live captions active for "${_stream.title}"';
+                });
+              }
             },
             child: Text(lang),
           );

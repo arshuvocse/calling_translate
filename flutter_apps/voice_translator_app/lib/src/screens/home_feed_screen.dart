@@ -710,30 +710,35 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
           const Divider(height: 1, color: Color(0xFFF1F5F9)),
           const SizedBox(height: 8),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _buildComposerAction(
-                icon: Icons.videocam_rounded,
-                iconColor: const Color(0xFFEF4444),
-                label: 'Live Video',
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const LiveStreamBroadcastScreen(title: '🔴 SkayHigh Live Broadcast'),
+              Expanded(
+                child: _buildComposerAction(
+                  icon: Icons.videocam_rounded,
+                  iconColor: const Color(0xFFEF4444),
+                  label: 'Live Video',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const LiveStreamBroadcastScreen(title: '🔴 SkayHigh Live Broadcast'),
+                    ),
                   ),
                 ),
               ),
-              _buildComposerAction(
-                icon: Icons.photo_library_rounded,
-                iconColor: const Color(0xFF10B981),
-                label: 'Photo/Video',
-                onTap: () => CreateComposerModal.show(context),
+              Expanded(
+                child: _buildComposerAction(
+                  icon: Icons.photo_library_rounded,
+                  iconColor: const Color(0xFF10B981),
+                  label: 'Photo/Video',
+                  onTap: () => CreateComposerModal.show(context),
+                ),
               ),
-              _buildComposerAction(
-                icon: Icons.sensors_rounded,
-                iconColor: const Color(0xFF38BDF8),
-                label: 'Live Hub',
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const LiveHubScreen()),
+              Expanded(
+                child: _buildComposerAction(
+                  icon: Icons.sensors_rounded,
+                  iconColor: const Color(0xFF38BDF8),
+                  label: 'Live Hub',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const LiveHubScreen()),
+                  ),
                 ),
               ),
             ],
@@ -753,21 +758,27 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: iconColor, size: 20),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: const TextStyle(
-                color: Color(0xFF475569),
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: iconColor, size: 18),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xFF475569),
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

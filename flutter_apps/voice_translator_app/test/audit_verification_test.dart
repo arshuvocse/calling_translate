@@ -16,19 +16,77 @@ class TestHttpOverrides extends HttpOverrides {
 
 class _MockHttpClient implements HttpClient {
   @override
-  Future<HttpClientRequest> getUrl(Uri url) async => _MockHttpClientRequest();
+  Future<HttpClientRequest> getUrl(Uri url) async => _MockHttpClientRequest(url);
+  @override
+  Future<HttpClientRequest> postUrl(Uri url) async => _MockHttpClientRequest(url);
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) async => _MockHttpClientRequest(url);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _MockHttpHeaders implements HttpHeaders {
+  final Map<String, List<String>> _headers = {
+    'content-type': ['application/json; charset=utf-8'],
+  };
+
+  @override
+  void forEach(void Function(String name, List<String> values) action) {
+    _headers.forEach(action);
+  }
+
+  @override
+  List<String>? operator [](String name) => _headers[name.toLowerCase()];
+
+  @override
+  String? value(String name) => _headers[name.toLowerCase()]?.first;
+
+  @override
+  void add(String name, Object value, {bool preserveHeaderCase = false}) {
+    _headers.putIfAbsent(name.toLowerCase(), () => []).add(value.toString());
+  }
+
+  @override
+  void set(String name, Object value, {bool preserveHeaderCase = false}) {
+    _headers[name.toLowerCase()] = [value.toString()];
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
 class _MockHttpClientRequest implements HttpClientRequest {
+  final Uri? url;
+  _MockHttpClientRequest([this.url]);
+
   @override
-  Future<HttpClientResponse> close() async => _MockHttpClientResponse();
+  final HttpHeaders headers = _MockHttpHeaders();
+  @override
+  void add(List<int> data) {}
+  @override
+  void write(Object? obj) {}
+  @override
+  Future addStream(Stream<List<int>> stream) async {}
+  @override
+  Future<HttpClientResponse> close() async {
+    final path = url?.path.toLowerCase() ?? '';
+    final host = url?.host.toLowerCase() ?? '';
+    if (path.endsWith('.png') || path.endsWith('.jpg') || path.endsWith('.jpeg') || host.contains('pravatar') || host.contains('unsplash')) {
+      return _MockHttpClientResponse(_MockHttpClientResponse._transparentImage);
+    }
+    return _MockHttpClientResponse('[]'.codeUnits);
+  }
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
 class _MockHttpClientResponse implements HttpClientResponse {
+  final List<int> _bytes;
+  @override
+  final HttpHeaders headers = _MockHttpHeaders();
+
+  _MockHttpClientResponse([List<int>? bytes]) : _bytes = bytes ?? _transparentImage;
+
   static final _transparentImage = [
     0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
     0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
@@ -40,13 +98,21 @@ class _MockHttpClientResponse implements HttpClientResponse {
   @override
   int get statusCode => 200;
   @override
-  int get contentLength => _transparentImage.length;
+  String get reasonPhrase => 'OK';
+  @override
+  bool get isRedirect => false;
+  @override
+  bool get persistentConnection => false;
+  @override
+  List<RedirectInfo> get redirects => const <RedirectInfo>[];
+  @override
+  int get contentLength => _bytes.length;
   @override
   HttpClientResponseCompressionState get compressionState => HttpClientResponseCompressionState.notCompressed;
   @override
   StreamSubscription<List<int>> listen(void Function(List<int> event)? onData,
       {Function? onError, void Function()? onDone, bool? cancelOnError}) {
-    return Stream<List<int>>.fromIterable([_transparentImage]).listen(onData,
+    return Stream<List<int>>.fromIterable([_bytes]).listen(onData,
         onError: onError, onDone: onDone, cancelOnError: cancelOnError);
   }
   @override

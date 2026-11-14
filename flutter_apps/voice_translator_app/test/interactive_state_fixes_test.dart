@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:voice_translator_app/src/app_state.dart';
 import 'package:voice_translator_app/src/screens/friends_screen.dart';
+import 'package:voice_translator_app/src/screens/live_hub_screen.dart';
 import 'package:voice_translator_app/src/screens/story_viewer_screen.dart';
 import 'package:voice_translator_app/src/screens/user_profile_screen.dart';
 
@@ -192,6 +193,44 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.byIcon(Icons.favorite), findsOneWidget);
+  });
+
+  testWidgets('FriendsScreen and LiveHubScreen guard back button against root pop', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    // When FriendsScreen is the root route (canPop == false), back icon must not appear.
+    await tester.pumpWidget(_wrapWithState(const FriendsScreen()));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byIcon(Icons.arrow_back_ios_new), findsNothing);
+
+    // When LiveHubScreen is the root route (canPop == false), back icon must not appear.
+    await tester.pumpWidget(_wrapWithState(const LiveHubScreen()));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsNothing);
+
+    // When LiveHubScreen is pushed onto a parent route, back icon appears and pops back safely.
+    await tester.pumpWidget(_wrapWithState(
+      Builder(
+        builder: (context) => Scaffold(
+          body: ElevatedButton(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const LiveHubScreen()),
+              );
+            },
+            child: const Text('Open LiveHub'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Open LiveHub'));
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Open LiveHub'), findsOneWidget);
   });
 }
 

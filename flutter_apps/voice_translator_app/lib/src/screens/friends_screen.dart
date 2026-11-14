@@ -441,15 +441,18 @@ class _FriendsScreenState extends State<FriendsScreen> {
   // 2. HEADER BAR: < Friends and Search Icon
   // ---------------------------------------------------------------------------
   Widget _buildFriendsHeaderBar() {
+    final canPop = Navigator.of(context).canPop();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 6, 16, 6),
+      padding: EdgeInsets.fromLTRB(canPop ? 8 : 16, 6, 16, 6),
       child: Row(
         children: [
-          IconButton(
-            icon: const Icon(Icons.arrow_back_ios_new, color: Color(0xFF050505), size: 20),
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-          const SizedBox(width: 4),
+          if (canPop) ...[
+            IconButton(
+              icon: const Icon(Icons.arrow_back_ios_new, color: Color(0xFF050505), size: 20),
+              onPressed: () => Navigator.of(context).maybePop(),
+            ),
+            const SizedBox(width: 4),
+          ],
           Expanded(
             child: _isSearching
                 ? TextField(

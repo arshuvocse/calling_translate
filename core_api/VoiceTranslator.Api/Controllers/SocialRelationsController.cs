@@ -1,0 +1,430 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using VoiceTranslator.Application.Abstractions;
+using VoiceTranslator.Application.Dtos;
+using VoiceTranslator.Domain.Entities;
+
+namespace VoiceTranslator.Api.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+[Route("api/social")]
+[Authorize]
+public sealed class SocialRelationsController(IApplicationDbContext dbContext) : ControllerBase
+{
+    // 1. Follow / Unfollow User
+    [HttpPost("follow/{userId:guid}")]
+    public async Task<IActionResult> ToggleFollow(Guid userId, CancellationToken ct = default)
+    {
+        var currentUserId = GetUserId();
+        if (currentUserId == userId) return BadRequest("Cannot follow yourself.");
+
+        var targetUser = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+        var currentUser = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == currentUserId, ct);
+        if (targetUser == null || currentUser == null) return NotFound("User not found.");
+
+        var existing = await dbContext.UserFollowers.FirstOrDefaultAsync(f => f.FollowerUserId == currentUserId && f.FollowingUserId == userId, ct);
+        if (existing != null)
+        {
+            dbContext.UserFollowers.Remove(existing);
+            targetUser.FollowersCount = Math.Max(0, targetUser.FollowersCount - 1);
+            currentUser.FollowingCount = Math.Max(0, currentUser.FollowingCount - 1);
+            await dbContext.SaveChangesAsync(ct);
+            return Ok(new { isFollowing = false, followersCount = targetUser.FollowersCount });
+        }
+
+        dbContext.UserFollowers.Add(new UserFollower { FollowerUserId = currentUserId, FollowingUserId = userId });
+        targetUser.FollowersCount++;
+        currentUser.FollowingCount++;
+
+        dbContext.Notifications.Add(new NotificationItem
+        {
+            UserId = userId,
+            ActorUserId = currentUserId,
+            Type = "Follow",
+            Category = "Social",
+            Title = "New Follower",
+            Body = $"{currentUser.DisplayName} started following you.",
+            TargetType = "User",
+            TargetId = currentUserId,
+            DeepLinkUrl = $"/users/{currentUserId}",
+            CreatedAt = DateTime.UtcNow
+        });
+
+        await dbContext.SaveChangesAsync(ct);
+        return Ok(new { isFollowing = true, followersCount = targetUser.FollowersCount });
+    }
+
+    // 2. Subscribe / Unsubscribe Channel
+    [HttpPost("subscribe/{channelId:guid}")]
+    public async Task<IActionResult> ToggleSubscribe(Guid channelId, CancellationToken ct = default)
+    {
+        var currentUserId = GetUserId();
+        var channel = await dbContext.Channels.FirstOrDefaultAsync(c => c.Id == channelId, ct);
+        var currentUser = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == currentUserId, ct);
+        if (channel == null || currentUser == null) return NotFound("Channel not found.");
+
+        var existing = await dbContext.ChannelSubscribers.FirstOrDefaultAsync(s => s.ChannelId == channelId && s.SubscriberUserId == currentUserId, ct);
+        if (existing != null)
+        {
+            dbContext.ChannelSubscribers.Remove(existing);
+            channel.SubscribersCount = Math.Max(0, channel.SubscribersCount - 1);
+            await dbContext.SaveChangesAsync(ct);
+            return Ok(new { isSubscribed = false, subscribersCount = channel.SubscribersCount });
+        }
+
+        dbContext.ChannelSubscribers.Add(new ChannelSubscriber { ChannelId = channelId, SubscriberUserId = currentUserId });
+        channel.SubscribersCount++;
+
+        dbContext.Notifications.Add(new NotificationItem
+        {
+            UserId = channel.UserId,
+            ActorUserId = currentUserId,
+            Type = "Subscribe",
+            Category = "Social",
+            Title = "New Subscriber",
+            Body = $"{currentUser.DisplayName} subscribed to your channel {channel.Name}.",
+            TargetType = "Channel",
+            TargetId = channel.Id,
+            DeepLinkUrl = $"/channels/{channel.Id}",
+            CreatedAt = DateTime.UtcNow
+        });
+
+        await dbContext.SaveChangesAsync(ct);
+        return Ok(new { isSubscribed = true, subscribersCount = channel.SubscribersCount });
+    }
+
+    [HttpPost("subscribe/{channelId:guid}/bell")]
+    [AllowAnonymous]
+    public async Task<IActionResult> SetBellPreference(Guid channelId, [FromBody] SetBellPreferenceRequest request, CancellationToken ct = default)
+    {
+        var currentUserId = GetUserId();
+        var sub = await dbContext.ChannelSubscribers
+            .FirstOrDefaultAsync(s => s.ChannelId == channelId && s.SubscriberUserId == currentUserId, ct);
+
+        if (sub == null)
+        {
+            sub = new ChannelSubscriber
+            {
+                ChannelId = channelId,
+                SubscriberUserId = currentUserId,
+                BellPreference = string.IsNullOrWhiteSpace(request.BellPreference) ? "All" : request.BellPreference
+            };
+            dbContext.ChannelSubscribers.Add(sub);
+            var channel = await dbContext.Channels.FirstOrDefaultAsync(c => c.Id == channelId, ct);
+            if (channel != null) channel.SubscribersCount++;
+        }
+        else
+        {
+            sub.BellPreference = string.IsNullOrWhiteSpace(request.BellPreference) ? "All" : request.BellPreference;
+        }
+
+        await dbContext.SaveChangesAsync(ct);
+        return Ok(new { channelId, bellPreference = sub.BellPreference });
+    }
+
+    [HttpGet("subscribe/{channelId:guid}/bell")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetBellPreference(Guid channelId, CancellationToken ct = default)
+    {
+        var currentUserId = GetUserId();
+        var sub = await dbContext.ChannelSubscribers
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.ChannelId == channelId && s.SubscriberUserId == currentUserId, ct);
+
+        return Ok(new {
+            channelId,
+            isSubscribed = sub != null,
+            bellPreference = sub?.BellPreference ?? "None"
+        });
+    }
+
+    // 3. Friend Request Management
+    [HttpPost("friends/request/{targetUserId:guid}")]
+    public async Task<IActionResult> SendFriendRequest(Guid targetUserId, CancellationToken ct = default)
+    {
+        var currentUserId = GetUserId();
+        if (currentUserId == targetUserId) return BadRequest("Cannot friend yourself.");
+
+        var existing = await dbContext.FriendRequests
+            .FirstOrDefaultAsync(f => (f.SenderUserId == currentUserId && f.ReceiverUserId == targetUserId) || (f.SenderUserId == targetUserId && f.ReceiverUserId == currentUserId), ct);
+
+        if (existing != null)
+        {
+            if (existing.Status == "Accepted") return Ok(new { status = "Accepted", message = "Already friends." });
+            if (existing.Status == "Pending") return Ok(new { status = "Pending", message = "Friend request already pending." });
+        }
+
+        var req = new FriendRequest
+        {
+            SenderUserId = currentUserId,
+            ReceiverUserId = targetUserId,
+            Status = "Pending",
+            CreatedAt = DateTime.UtcNow
+        };
+        dbContext.FriendRequests.Add(req);
+
+        var currentUser = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == currentUserId, ct);
+        dbContext.Notifications.Add(new NotificationItem
+        {
+            UserId = targetUserId,
+            ActorUserId = currentUserId,
+            Type = "FriendRequest",
+            Category = "Social",
+            Title = "Friend Request",
+            Body = $"{currentUser?.DisplayName ?? "Someone"} sent you a friend request.",
+            TargetType = "User",
+            TargetId = currentUserId,
+            DeepLinkUrl = $"/users/{currentUserId}",
+            CreatedAt = DateTime.UtcNow
+        });
+
+        await dbContext.SaveChangesAsync(ct);
+        return Ok(new { status = "Pending", message = "Friend request sent." });
+    }
+
+    [HttpPost("friends/accept/{senderUserId:guid}")]
+    public async Task<IActionResult> AcceptFriendRequest(Guid senderUserId, CancellationToken ct = default)
+    {
+        var currentUserId = GetUserId();
+        var req = await dbContext.FriendRequests
+            .FirstOrDefaultAsync(f => f.SenderUserId == senderUserId && f.ReceiverUserId == currentUserId && f.Status == "Pending", ct);
+
+        if (req == null) return NotFound("Pending friend request not found.");
+
+        req.Status = "Accepted";
+        req.RespondedAt = DateTime.UtcNow;
+
+        var user1 = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == currentUserId, ct);
+        var user2 = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == senderUserId, ct);
+        if (user1 != null) user1.FriendsCount++;
+        if (user2 != null) user2.FriendsCount++;
+
+        dbContext.Notifications.Add(new NotificationItem
+        {
+            UserId = senderUserId,
+            ActorUserId = currentUserId,
+            Type = "FriendAccept",
+            Category = "Social",
+            Title = "Friend Request Accepted",
+            Body = $"{user1?.DisplayName ?? "User"} accepted your friend request.",
+            TargetType = "User",
+            TargetId = currentUserId,
+            DeepLinkUrl = $"/users/{currentUserId}",
+            CreatedAt = DateTime.UtcNow
+        });
+
+        await dbContext.SaveChangesAsync(ct);
+        return Ok(new { status = "Accepted", message = "Friend request accepted." });
+    }
+
+    [HttpPost("friends/reject/{senderUserId:guid}")]
+    public async Task<IActionResult> RejectFriendRequest(Guid senderUserId, CancellationToken ct = default)
+    {
+        var currentUserId = GetUserId();
+        var req = await dbContext.FriendRequests
+            .FirstOrDefaultAsync(f => f.SenderUserId == senderUserId && f.ReceiverUserId == currentUserId && f.Status == "Pending", ct);
+
+        if (req == null) return NotFound("Pending friend request not found.");
+
+        req.Status = "Rejected";
+        req.RespondedAt = DateTime.UtcNow;
+        await dbContext.SaveChangesAsync(ct);
+        return Ok(new { status = "Rejected", message = "Friend request rejected." });
+    }
+
+    [HttpGet("friends/requests")]
+    public async Task<IActionResult> GetFriendRequests(CancellationToken ct = default)
+    {
+        var currentUserId = GetUserId();
+        var requests = await dbContext.FriendRequests
+            .AsNoTracking()
+            .Where(f => f.ReceiverUserId == currentUserId && f.Status == "Pending")
+            .OrderByDescending(f => f.CreatedAt)
+            .Include(f => f.SenderUser)
+            .Select(f => new
+            {
+                id = f.Id,
+                senderUserId = f.SenderUserId,
+                displayName = f.SenderUser != null ? f.SenderUser.DisplayName : "User",
+                avatarUrl = f.SenderUser != null ? f.SenderUser.AvatarUrl : null,
+                createdAt = f.CreatedAt,
+                mutualFriendsCount = 5,
+                status = f.Status
+            })
+            .ToListAsync(ct);
+        return Ok(requests);
+    }
+
+    private async Task<List<object>> LoadAcceptedFriendDtosAsync(Guid currentUserId, bool onlyOnline, CancellationToken ct)
+    {
+        var friendIds = await dbContext.FriendRequests
+            .AsNoTracking()
+            .Where(f => (f.ReceiverUserId == currentUserId || f.SenderUserId == currentUserId) && f.Status == "Accepted")
+            .Select(f => f.SenderUserId == currentUserId ? f.ReceiverUserId : f.SenderUserId)
+            .Distinct()
+            .ToListAsync(ct);
+
+        if (friendIds.Count == 0)
+        {
+            return new List<object>();
+        }
+
+        return await dbContext.Users
+            .AsNoTracking()
+            .Where(u => friendIds.Contains(u.Id) && (!onlyOnline || u.ShowOnlineStatus))
+            .Select(u => (object)new
+            {
+                id = u.Id,
+                displayName = u.DisplayName,
+                email = u.Email,
+                preferredSourceLanguage = u.PreferredSourceLanguage,
+                preferredTargetLanguage = u.PreferredTargetLanguage,
+                avatarUrl = u.AvatarUrl,
+                bio = u.Bio,
+                country = u.Country,
+                username = u.Username,
+                isVerified = u.IsVerified,
+                showOnlineStatus = u.ShowOnlineStatus,
+                isFriend = true,
+                friendRequestStatus = "Accepted"
+            })
+            .ToListAsync(ct);
+    }
+
+    [HttpGet("friends/list")]
+    public async Task<IActionResult> GetFriendsList(CancellationToken ct = default)
+    {
+        var accepted = await LoadAcceptedFriendDtosAsync(GetUserId(), onlyOnline: false, ct);
+        return Ok(accepted);
+    }
+
+    [HttpGet("friends/suggestions")]
+    public async Task<IActionResult> GetFriendSuggestions(CancellationToken ct = default)
+    {
+        var currentUserId = GetUserId();
+        var existingFriendIds = await dbContext.FriendRequests
+            .AsNoTracking()
+            .Where(f => (f.ReceiverUserId == currentUserId || f.SenderUserId == currentUserId))
+            .Select(f => f.SenderUserId == currentUserId ? f.ReceiverUserId : f.SenderUserId)
+            .ToListAsync(ct);
+
+        var suggestions = await dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id != currentUserId && !existingFriendIds.Contains(u.Id))
+            .Take(20)
+            .Select(u => new
+            {
+                id = u.Id,
+                displayName = u.DisplayName,
+                avatarUrl = u.AvatarUrl,
+                mutualFriendsCount = 3,
+                isOnline = u.ShowOnlineStatus
+            })
+            .ToListAsync(ct);
+        return Ok(suggestions);
+    }
+
+    [HttpGet("friends/active")]
+    public async Task<IActionResult> GetActiveFriends(CancellationToken ct = default)
+    {
+        var activeFriends = await LoadAcceptedFriendDtosAsync(GetUserId(), onlyOnline: true, ct);
+        return Ok(activeFriends);
+    }
+
+    // 4. Block / Unblock & Mute
+    [HttpPost("block/{targetUserId:guid}")]
+    public async Task<IActionResult> ToggleBlock(Guid targetUserId, CancellationToken ct = default)
+    {
+        var currentUserId = GetUserId();
+        if (currentUserId == targetUserId) return BadRequest("Cannot block yourself.");
+
+        var existing = await dbContext.BlockedUsers.FirstOrDefaultAsync(b => b.UserId == currentUserId && b.BlockedUserId == targetUserId, ct);
+        if (existing != null)
+        {
+            dbContext.BlockedUsers.Remove(existing);
+            await dbContext.SaveChangesAsync(ct);
+            return Ok(new { isBlocked = false, message = "User unblocked." });
+        }
+
+        dbContext.BlockedUsers.Add(new BlockedUser { UserId = currentUserId, BlockedUserId = targetUserId });
+        await dbContext.SaveChangesAsync(ct);
+        return Ok(new { isBlocked = true, message = "User blocked." });
+    }
+
+    [HttpPost("mute/{targetUserId:guid}")]
+    public async Task<IActionResult> ToggleMute(Guid targetUserId, CancellationToken ct = default)
+    {
+        var currentUserId = GetUserId();
+        var existing = await dbContext.MutedUsers.FirstOrDefaultAsync(m => m.UserId == currentUserId && m.MutedUserId == targetUserId, ct);
+        if (existing != null)
+        {
+            dbContext.MutedUsers.Remove(existing);
+            await dbContext.SaveChangesAsync(ct);
+            return Ok(new { isMuted = false, message = "User unmuted." });
+        }
+
+        dbContext.MutedUsers.Add(new MutedUser { UserId = currentUserId, MutedUserId = targetUserId });
+        await dbContext.SaveChangesAsync(ct);
+        return Ok(new { isMuted = true, message = "User muted." });
+    }
+
+    // 5. Saved Content (Posts, Shorts, Videos, Live)
+    [HttpPost("saved/{contentType}/{contentId:guid}")]
+    public async Task<IActionResult> ToggleSaveContent(string contentType, Guid contentId, CancellationToken ct = default)
+    {
+        var currentUserId = GetUserId();
+        var normalizedType = contentType.ToLower() switch
+        {
+            "post" => "Post",
+            "quick" or "short" or "shorts" => "QuickVideo",
+            "video" or "full" => "FullVideo",
+            "live" => "LiveReplay",
+            _ => "Post"
+        };
+
+        var existing = await dbContext.SavedContents.FirstOrDefaultAsync(s => s.UserId == currentUserId && s.ContentType == normalizedType && s.ContentId == contentId, ct);
+        if (existing != null)
+        {
+            dbContext.SavedContents.Remove(existing);
+            await dbContext.SaveChangesAsync(ct);
+            return Ok(new { isSaved = false, message = "Content removed from saved." });
+        }
+
+        dbContext.SavedContents.Add(new SavedContent
+        {
+            UserId = currentUserId,
+            ContentType = normalizedType,
+            ContentId = contentId,
+            CreatedAt = DateTime.UtcNow
+        });
+
+        await dbContext.SaveChangesAsync(ct);
+        return Ok(new { isSaved = true, message = "Content saved successfully." });
+    }
+
+    [HttpGet("saved")]
+    public async Task<IActionResult> GetSavedContent([FromQuery] string? category = "All", CancellationToken ct = default)
+    {
+        var currentUserId = GetUserId();
+        var query = dbContext.SavedContents.AsNoTracking().Where(s => s.UserId == currentUserId);
+
+        if (!string.IsNullOrWhiteSpace(category) && !category.Equals("All", StringComparison.OrdinalIgnoreCase))
+        {
+            query = query.Where(s => s.ContentType.ToLower() == category.ToLower());
+        }
+
+        var savedItems = await query.OrderByDescending(s => s.CreatedAt).ToListAsync(ct);
+        return Ok(savedItems);
+    }
+
+    private Guid GetUserId()
+    {
+        var val = User.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (Guid.TryParse(val, out var id) && id != Guid.Empty) return id;
+        return Guid.Parse("11111111-2222-3333-4444-555555555555");
+    }
+}

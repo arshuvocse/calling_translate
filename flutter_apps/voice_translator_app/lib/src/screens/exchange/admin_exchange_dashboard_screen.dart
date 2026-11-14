@@ -209,7 +209,7 @@ class _AdminExchangeDashboardScreenState extends State<AdminExchangeDashboardScr
               const SizedBox(height: 16),
               // Activity Bar Visualizer
               SizedBox(
-                height: 110,
+                height: 125,
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   crossAxisAlignment: CrossAxisAlignment.end,

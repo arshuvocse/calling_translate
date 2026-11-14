@@ -38,10 +38,9 @@ def package_web():
             print(f"Copied to Desktop: {target_zip} ({zip_size_mb:.2f} MB)")
             
             target_folder = os.path.join(dt, "SkayHigh_Web")
-            if os.path.exists(target_folder):
-                shutil.rmtree(target_folder)
-            shutil.copytree(web_dir, target_folder)
+            shutil.copytree(web_dir, target_folder, dirs_exist_ok=True)
             print(f"Copied Web directory to Desktop: {target_folder}")
 
 if __name__ == "__main__":
     package_web()
+

@@ -131,8 +131,12 @@ class _UserListScreenState extends State<UserListScreen> {
       _showIncomingCall(map);
     });
 
-    hub = connection;
-    await connection.start();
+    try {
+      hub = connection;
+      await connection.start();
+    } catch (e) {
+      debugPrint('SignalR UserList Hub Connection error: $e');
+    }
   }
 
   void _startIncomingPoll(String token) {

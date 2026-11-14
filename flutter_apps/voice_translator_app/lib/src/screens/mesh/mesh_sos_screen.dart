@@ -135,7 +135,7 @@ class _MeshSosScreenState extends State<MeshSosScreen> with SingleTickerProvider
         centerTitle: true,
       ),
       body: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -297,7 +297,7 @@ class _MeshSosScreenState extends State<MeshSosScreen> with SingleTickerProvider
                 );
               }),
 
-              const Spacer(),
+              const SizedBox(height: 24),
 
               // Send SOS Button
               SizedBox(

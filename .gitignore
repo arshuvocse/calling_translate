@@ -11,6 +11,8 @@ core_api/publish/
 core_api/publish.zip
 publish_output/
 All_Publish.zip
+SkayHigh_Web_Release.zip
+*.zip
 *.apk
 *.dll
 *.pdb

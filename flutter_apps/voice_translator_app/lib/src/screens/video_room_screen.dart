@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../app_state.dart';
 import '../services/group_conference_service.dart';
 import '../services/language_config.dart';
+import '../services/platform_audio_bridge.dart';
 import '../theme/app_theme.dart';
 import '../widgets/voice_changer_sheet.dart';
 
@@ -28,6 +29,7 @@ class VideoRoomScreen extends StatefulWidget {
 class _VideoRoomScreenState extends State<VideoRoomScreen> {
   GroupConferenceService? _conference;
   final TextEditingController _speechInputController = TextEditingController();
+  String? _fullScreenUserId;
 
   @override
   void didChangeDependencies() {
@@ -179,6 +181,26 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                   const SizedBox(width: 4),
                   Text('${participants.length}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
                   IconButton(
+                    tooltip: _fullScreenUserId != null ? 'Exit Full Screen' : 'Full Screen',
+                    onPressed: () {
+                      PlatformAudioBridge.toggleWebFullscreen();
+                      if (_fullScreenUserId != null) {
+                        setState(() => _fullScreenUserId = null);
+                      } else if (participants.isNotEmpty) {
+                        final target = participants.firstWhere(
+                          (p) => !p.isSelf,
+                          orElse: () => participants.first,
+                        );
+                        setState(() => _fullScreenUserId = target.userId);
+                      }
+                    },
+                    icon: Icon(
+                      _fullScreenUserId != null ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                  ),
+                  IconButton(
                     tooltip: 'Voice Effects',
                     onPressed: () async {
                       final chosen = await showVoiceChangerModal(
@@ -195,7 +217,9 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
               ),
             ],
           ),
-          body: SafeArea(
+          body: _fullScreenUserId != null
+              ? _buildFullScreenParticipantView(conf, participants)
+              : SafeArea(
             child: Column(
               children: [
                 // My Country Language Selector & Active Voice Effect Pill
@@ -430,6 +454,126 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
     );
   }
 
+  Widget _buildFullScreenParticipantView(
+    GroupConferenceService conf,
+    List<ConferenceParticipant> participants,
+  ) {
+    final target = participants.firstWhere(
+      (p) => p.userId == _fullScreenUserId,
+      orElse: () => participants.first,
+    );
+    final renderer = conf.rendererFor(target.userId);
+    final hasLiveVideo = renderer != null &&
+        renderer.srcObject != null &&
+        target.isCameraOn &&
+        (renderer.srcObject?.getVideoTracks().isNotEmpty ?? false);
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (hasLiveVideo)
+          Positioned.fill(
+            child: RTCVideoView(
+              renderer,
+              mirror: target.isSelf,
+              objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+            ),
+          )
+        else
+          Container(
+            color: AppTheme.cosmicBackground,
+            alignment: Alignment.center,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircleAvatar(
+                  radius: 48,
+                  backgroundColor: target.isSelf ? Colors.indigo : Colors.teal,
+                  child: Text(
+                    target.displayName.isNotEmpty ? target.displayName[0].toUpperCase() : '?',
+                    style: const TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  target.isSelf ? '${target.displayName} (You)' : target.displayName,
+                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+          ),
+        Positioned(
+          top: 12,
+          right: 12,
+          child: SafeArea(
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.black54,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              ),
+              onPressed: () => setState(() => _fullScreenUserId = null),
+              icon: const Icon(Icons.fullscreen_exit_rounded, size: 18),
+              label: const Text('Grid', style: TextStyle(fontSize: 12)),
+            ),
+          ),
+        ),
+        if (conf.captions.isNotEmpty)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 84,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.68),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: Colors.white24),
+              ),
+              child: Text(
+                '${conf.captions.first.senderName}: ${conf.captions.first.translatedText}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+        Positioned(
+          left: 16,
+          right: 16,
+          bottom: 16,
+          child: SafeArea(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                _buildControlBtn(
+                  icon: conf.isMuted ? Icons.mic_off : Icons.mic,
+                  label: conf.isMuted ? 'Unmute' : 'Mic',
+                  isActive: !conf.isMuted,
+                  onTap: conf.toggleMute,
+                ),
+                _buildControlBtn(
+                  icon: conf.isCameraOn ? Icons.videocam : Icons.videocam_off,
+                  label: 'Cam',
+                  isActive: conf.isCameraOn,
+                  onTap: conf.toggleCamera,
+                ),
+                GestureDetector(
+                  onTap: () => Navigator.pop(context),
+                  child: const CircleAvatar(
+                    radius: 24,
+                    backgroundColor: Colors.redAccent,
+                    child: Icon(Icons.call_end, color: Colors.white, size: 22),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildVideoTile(GroupConferenceService conf, ConferenceParticipant item) {
     final color = item.isSelf ? Colors.indigo : Colors.teal;
     final lang = item.language;
@@ -439,7 +583,9 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
         item.isCameraOn &&
         (renderer.srcObject?.getVideoTracks().isNotEmpty ?? false);
 
-    return Container(
+    return GestureDetector(
+      onTap: () => setState(() => _fullScreenUserId = item.userId),
+      child: Container(
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.28),
         borderRadius: BorderRadius.circular(16),
@@ -480,6 +626,15 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
           ],
           Positioned(
             top: 8,
+            left: 8,
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(6)),
+              child: const Icon(Icons.fullscreen_rounded, color: Colors.white70, size: 14),
+            ),
+          ),
+          Positioned(
+            top: 8,
             right: 8,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -511,6 +666,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

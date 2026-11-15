@@ -81,4 +81,6 @@ class PlatformAudioBridge {
       false;
 
   static void stopWebSpeechRecognition() {}
+
+  static bool toggleWebFullscreen() => false;
 }

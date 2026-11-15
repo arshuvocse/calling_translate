@@ -629,6 +629,32 @@
     }
   }
 
+  function toggleFullscreen() {
+    if (typeof document === 'undefined') return false;
+    try {
+      var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      if (!fsEl) {
+        var el = document.documentElement;
+        var req = el.requestFullscreen || el.webkitRequestFullscreen;
+        if (req) {
+          var p = req.call(el);
+          if (p && typeof p.catch === 'function') p.catch(function () {});
+          return true;
+        }
+        return false;
+      } else {
+        var exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) {
+          var ep = exit.call(document);
+          if (ep && typeof ep.catch === 'function') ep.catch(function () {});
+        }
+        return false;
+      }
+    } catch (_) {
+      return false;
+    }
+  }
+
   global.SkayHighAudio = {
     startIncomingRingtone: startIncomingRingtone,
     startOutgoingRingback: startOutgoingRingback,
@@ -644,6 +670,7 @@
     initMeshChannel: initMeshChannel,
     postMeshMessage: postMeshMessage,
     startSpeechRecognition: startSpeechRecognition,
-    stopSpeechRecognition: stopSpeechRecognition
+    stopSpeechRecognition: stopSpeechRecognition,
+    toggleFullscreen: toggleFullscreen
   };
 })(window);

@@ -99,9 +99,13 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   bool isFrontCamera = true;
   bool isLocalSpeaking = false;
   bool isRemoteSpeaking = false;
+  bool _isLocalFullScreen = false;
+  bool _isImmersiveVideo = false;
+  bool _isBrowserFullscreen = false;
   VoiceChangerPreset _voicePreset = RealtimeVoiceChangerService.presets.first;
   VoiceChangerPreset _remoteVoicePreset = RealtimeVoiceChangerService.presets.first;
   String? _currentUserIdCache;
+  late final Future<void> _renderersReady;
 
   late final AnimationController _waveController;
 
@@ -148,7 +152,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
 
     callSessionId = widget.incomingCallSessionId;
 
-    _initRenderers();
+    _renderersReady = _initRenderers();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     if (widget.isIncoming) {
       status = 'incoming';
@@ -225,6 +229,12 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     final title = widget.isIncoming
         ? (widget.incomingCallerName ?? widget.remoteUser.displayName)
         : widget.remoteUser.displayName;
+    final hasRemoteVideo =
+        remoteStream != null && (remoteStream!.getVideoTracks().isNotEmpty);
+    final hasLocalVideo =
+        localStream != null && (localStream!.getVideoTracks().isNotEmpty) && isCameraOn;
+    final showRemoteMain = widget.isVideo && hasRemoteVideo && (!_isLocalFullScreen || !hasLocalVideo);
+    final showLocalMain = widget.isVideo && !showRemoteMain && hasLocalVideo;
 
     return Scaffold(
       backgroundColor: const Color(0xFF020617),
@@ -232,11 +242,27 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
         fit: StackFit.expand,
         children: [
           // 1. True Full-Screen Video Background for Video Calls
-          if (widget.isVideo && remoteStream != null)
+          if (showRemoteMain)
             Positioned.fill(
-              child: RTCVideoView(
-                remoteRenderer,
-                objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => _isImmersiveVideo = !_isImmersiveVideo),
+                child: RTCVideoView(
+                  remoteRenderer,
+                  objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                ),
+              ),
+            )
+          else if (showLocalMain)
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => _isImmersiveVideo = !_isImmersiveVideo),
+                child: RTCVideoView(
+                  localRenderer,
+                  mirror: isFrontCamera,
+                  objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                ),
               ),
             )
           else if (widget.isVideo)
@@ -248,7 +274,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
               child: _buildCosmicAudioBackground(),
             ),
 
-          if (!widget.isVideo && remoteStream != null)
+          if (!showRemoteMain && remoteStream != null)
             Positioned(
               left: 0,
               top: 0,
@@ -265,7 +291,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
             _buildFullScreenIncomingCallView(title)
           else if (widget.isVideo)
             // Active Full Screen Video Call Layout
-            _buildFullScreenVideoCallOverlay(title)
+            _buildFullScreenVideoCallOverlay(title, hasRemoteVideo: hasRemoteVideo, showRemoteMain: showRemoteMain)
           else
             // Audio Call / Ringing Full Screen Layout
             _buildFullScreenAudioCallView(title),
@@ -481,175 +507,214 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   }
 
   // Full Screen Video Call Overlay (Edge-to-Edge with floating PIP)
-  Widget _buildFullScreenVideoCallOverlay(String title) {
+  Widget _buildFullScreenVideoCallOverlay(
+    String title, {
+    bool hasRemoteVideo = false,
+    bool showRemoteMain = false,
+  }) {
+    final showLocalPip = isCameraOn && (showRemoteMain || !hasRemoteVideo);
+    final showRemotePip = !showRemoteMain && hasRemoteVideo;
+
     return Stack(
       fit: StackFit.expand,
       children: [
         // Top Floating Header Bar + Compact Language & Voice FX Row
-        Positioned(
-          top: MediaQuery.of(context).padding.top + 8,
-          left: 16,
-          right: 16,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
-                    onPressed: () => Navigator.of(context).maybePop(),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                            shadows: [Shadow(color: Colors.black, blurRadius: 4)],
-                          ),
-                        ),
-                        Text(
-                          _live ? 'Live • ${_formatDuration(_callDurationSeconds)}' : status.toUpperCase(),
-                          style: TextStyle(
-                            color: _live ? const Color(0xFF34D399) : Colors.white60,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            shadows: const [Shadow(color: Colors.black, blurRadius: 4)],
-                          ),
-                        ),
-                      ],
+        if (!_isImmersiveVideo)
+          Positioned(
+            top: MediaQuery.of(context).padding.top + 8,
+            left: 16,
+            right: 16,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+                      onPressed: () => Navigator.of(context).maybePop(),
                     ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.cameraswitch_rounded, color: Colors.white, size: 24),
-                    tooltip: 'Switch Camera',
-                    onPressed: _switchCamera,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  GestureDetector(
-                    onTap: _openCallLanguageSheet,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0F172A).withValues(alpha: 0.78),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: Colors.white24),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(LanguageConfig.resolve(sourceLanguage).flagEmoji, style: const TextStyle(fontSize: 13)),
-                          const Text(' ⇄ ', style: TextStyle(color: Color(0xFF38BDF8), fontSize: 11, fontWeight: FontWeight.bold)),
-                          Text(LanguageConfig.resolve(targetLanguage).flagEmoji, style: const TextStyle(fontSize: 13)),
-                          const SizedBox(width: 4),
-                          const Icon(Icons.translate_rounded, color: Color(0xFF38BDF8), size: 13),
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 17,
+                              fontWeight: FontWeight.bold,
+                              shadows: [Shadow(color: Colors.black, blurRadius: 4)],
+                            ),
+                          ),
+                          Text(
+                            _live ? 'Live • ${_formatDuration(_callDurationSeconds)}' : status.toUpperCase(),
+                            style: TextStyle(
+                              color: _live ? const Color(0xFF34D399) : Colors.white60,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              shadows: const [Shadow(color: Colors.black, blurRadius: 4)],
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: VoiceChangerBadgePill(
-                      preset: _voicePreset,
-                      compact: true,
-                      onTap: _openCallVoiceChangerSheet,
+                    IconButton(
+                      icon: Icon(
+                        _isBrowserFullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+                        color: Colors.white,
+                        size: 24,
+                      ),
+                      tooltip: 'Toggle Full Screen',
+                      onPressed: () {
+                        final fs = PlatformAudioBridge.toggleWebFullscreen();
+                        setState(() {
+                          _isBrowserFullscreen = fs;
+                          if (!kIsWeb) {
+                            _isImmersiveVideo = !_isImmersiveVideo;
+                          }
+                        });
+                      },
                     ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-
-        // Real-Time Translated Subtitle Floating Bubble (Lower Third)
-        Positioned(
-          left: 20,
-          right: 20,
-          bottom: 110,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.65),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFF38BDF8).withValues(alpha: 0.5)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.translate_rounded, color: Color(0xFF38BDF8), size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    translatedSubtitle.isNotEmpty
-                        ? translatedSubtitle
-                        : (originalSubtitle.isNotEmpty ? originalSubtitle : 'Live voice translation streaming...'),
-                    style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                    IconButton(
+                      icon: const Icon(Icons.cameraswitch_rounded, color: Colors.white, size: 24),
+                      tooltip: 'Switch Camera',
+                      onPressed: _switchCamera,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    GestureDetector(
+                      onTap: _openCallLanguageSheet,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0F172A).withValues(alpha: 0.78),
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: Colors.white24),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(LanguageConfig.resolve(sourceLanguage).flagEmoji, style: const TextStyle(fontSize: 13)),
+                            const Text(' ⇄ ', style: TextStyle(color: Color(0xFF38BDF8), fontSize: 11, fontWeight: FontWeight.bold)),
+                            Text(LanguageConfig.resolve(targetLanguage).flagEmoji, style: const TextStyle(fontSize: 13)),
+                            const SizedBox(width: 4),
+                            const Icon(Icons.translate_rounded, color: Color(0xFF38BDF8), size: 13),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: VoiceChangerBadgePill(
+                        preset: _voicePreset,
+                        compact: true,
+                        onTap: _openCallVoiceChangerSheet,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
-        ),
 
-        // Local Camera PiP Tile (Bottom Right)
-        if (isCameraOn)
+        // Real-Time Translated Subtitle Floating Bubble (Lower Third)
+        if (!_isImmersiveVideo)
           Positioned(
-            right: 16,
-            bottom: 170,
-            width: 108,
-            height: 152,
+            left: 20,
+            right: 20,
+            bottom: 110,
             child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
-                color: const Color(0xFF0F172A),
+                color: Colors.black.withValues(alpha: 0.65),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFF38BDF8), width: 2),
-                boxShadow: const [
-                  BoxShadow(color: Colors.black54, blurRadius: 14, offset: Offset(0, 4)),
+                border: Border.all(color: const Color(0xFF38BDF8).withValues(alpha: 0.5)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.translate_rounded, color: Color(0xFF38BDF8), size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      translatedSubtitle.isNotEmpty
+                          ? translatedSubtitle
+                          : (originalSubtitle.isNotEmpty ? originalSubtitle : 'Live voice translation streaming...'),
+                      style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                 ],
               ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: localStream != null
-                    ? RTCVideoView(
-                        localRenderer,
-                        mirror: isFrontCamera,
-                        objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
-                      )
-                    : Container(
-                        color: const Color(0xFF1E293B),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: const [
-                            Icon(Icons.videocam_outlined, color: Color(0xFF38BDF8), size: 28),
-                            SizedBox(height: 4),
-                            Text('Local Preview', style: TextStyle(color: Colors.white70, fontSize: 10)),
-                          ],
-                        ),
-                      ),
+            ),
+          ),
+
+        // PiP Camera Tile (Bottom Right — tap to swap Local/Remote Full Screen)
+        if ((showLocalPip && showRemoteMain) || showRemotePip)
+          Positioned(
+            right: 16,
+            bottom: _isImmersiveVideo ? 24 : 170,
+            width: 108,
+            height: 152,
+            child: GestureDetector(
+              onTap: () {
+                if (hasRemoteVideo) {
+                  setState(() => _isLocalFullScreen = !_isLocalFullScreen);
+                }
+              },
+              child: Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0F172A),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFF38BDF8), width: 2),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black54, blurRadius: 14, offset: Offset(0, 4)),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: showRemotePip
+                      ? RTCVideoView(
+                          remoteRenderer,
+                          objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                        )
+                      : (localStream != null
+                          ? RTCVideoView(
+                              localRenderer,
+                              mirror: isFrontCamera,
+                              objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                            )
+                          : Container(
+                              color: const Color(0xFF1E293B),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: const [
+                                  Icon(Icons.videocam_outlined, color: Color(0xFF38BDF8), size: 28),
+                                  SizedBox(height: 4),
+                                  Text('Local Preview', style: TextStyle(color: Colors.white70, fontSize: 10)),
+                                ],
+                              ),
+                            )),
+                ),
               ),
             ),
           ),
 
         // Bottom Call Controls Bar
-        Positioned(
-          left: 16,
-          right: 16,
-          bottom: MediaQuery.of(context).padding.bottom + 12,
-          child: _buildControlsBar(),
-        ),
+        if (!_isImmersiveVideo)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: MediaQuery.of(context).padding.bottom + 12,
+            child: _buildControlsBar(),
+          ),
       ],
     );
   }
@@ -1610,26 +1675,58 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       }
     }
 
+    await _renderersReady;
+
     final mediaConstraints = {
       'audio': {'echoCancellation': true, 'noiseSuppression': true},
       'video': widget.isVideo
-          ? {
-              'facingMode': isFrontCamera ? 'user' : 'environment',
-              'mandatory': {
-                'minWidth': '640',
-                'minHeight': '480',
-                'minFrameRate': '30',
-              },
-            }
+          ? (kIsWeb
+              ? {
+                  'facingMode': isFrontCamera ? 'user' : 'environment',
+                  'width': {'ideal': 1280},
+                  'height': {'ideal': 720},
+                  'frameRate': {'ideal': 30},
+                }
+              : {
+                  'facingMode': isFrontCamera ? 'user' : 'environment',
+                  'mandatory': {
+                    'minWidth': '640',
+                    'minHeight': '480',
+                    'minFrameRate': '24',
+                  },
+                })
           : false,
     };
 
     try {
       localStream = await navigator.mediaDevices.getUserMedia(mediaConstraints);
-      if (widget.isVideo && localStream != null) {
+    } catch (e) {
+      debugPrint('Primary getUserMedia notice: $e');
+      if (widget.isVideo) {
+        try {
+          localStream = await navigator.mediaDevices.getUserMedia({
+            'audio': true,
+            'video': true,
+          });
+        } catch (e2) {
+          debugPrint('Fallback video getUserMedia notice: $e2');
+          try {
+            localStream = await navigator.mediaDevices.getUserMedia({
+              'audio': true,
+              'video': false,
+            });
+          } catch (e3) {
+            debugPrint('Audio-only getUserMedia notice: $e3');
+          }
+        }
+      }
+    }
+
+    if (localStream != null) {
+      if (widget.isVideo && localStream!.getVideoTracks().isNotEmpty) {
         localRenderer.srcObject = localStream;
       }
-      if (kIsWeb && localStream != null) {
+      if (kIsWeb) {
         final uid = _currentUserIdCache ?? '00000000-0000-0000-0000-000000000001';
         WebRtcVoiceHelper.attachAndApplyPreset(
           localStream,
@@ -1642,8 +1739,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           },
         );
       }
-    } catch (e) {
-      debugPrint('getUserMedia notice (proceeding in safe mode): $e');
+      if (mounted) setState(() {});
     }
 
     try {
@@ -1665,12 +1761,18 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
         );
       };
 
-      peer.onTrack = (event) {
+      peer.onTrack = (event) async {
         if (event.streams.isNotEmpty) {
           remoteStream = event.streams[0];
-          remoteRenderer.srcObject = remoteStream;
-          if (mounted) setState(() {});
+        } else {
+          remoteStream ??= await createLocalMediaStream('remote_${callSessionId ?? "call"}');
+          await remoteStream!.addTrack(event.track);
         }
+        remoteRenderer.srcObject = remoteStream;
+        event.track.onUnMute = () {
+          if (mounted) setState(() {});
+        };
+        if (mounted) setState(() {});
       };
 
       if (localStream != null) {

@@ -249,4 +249,15 @@ class PlatformAudioBridge {
       _skayHighAudio?.callMethod('stopSpeechRecognition'.toJS);
     } catch (_) {}
   }
+
+  static bool toggleWebFullscreen() {
+    final bridge = _skayHighAudio;
+    if (bridge == null) return false;
+    try {
+      final res = bridge.callMethod('toggleFullscreen'.toJS);
+      return (res as JSBoolean?)?.toDart ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
 }

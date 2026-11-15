@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -12,14 +11,35 @@ public sealed class MyMemoryTranslationService(
     ILogger<MyMemoryTranslationService> logger,
     OpenAiTranslationService openAiTranslationService) : ITranslationService
 {
-    public async Task<string> TranslateAsync(string text, string sourceLanguage, string targetLanguage, CancellationToken cancellationToken)
+    public async Task<TranslationResult> TranslateAsync(
+        string text,
+        string sourceLanguage,
+        string targetLanguage,
+        TranslationContext context,
+        CancellationToken cancellationToken)
+    {
+        var translated = await TranslateWithContextAsync(text, sourceLanguage, targetLanguage, context?.ConversationHistory, cancellationToken);
+        return new TranslationResult(translated, sourceLanguage, targetLanguage, text.Length, true);
+    }
+
+    public Task<string> TranslateAsync(string text, string sourceLanguage, string targetLanguage, CancellationToken cancellationToken)
+    {
+        return TranslateWithContextAsync(text, sourceLanguage, targetLanguage, null, cancellationToken);
+    }
+
+    public async Task<string> TranslateWithContextAsync(
+        string text,
+        string sourceLanguage,
+        string targetLanguage,
+        IReadOnlyList<string>? conversationContext,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(text)) return "";
 
         var openApiKey = configuration["AiServices:OpenApiKey"];
         if (!string.IsNullOrWhiteSpace(openApiKey))
         {
-            return await openAiTranslationService.TranslateAsync(text, sourceLanguage, targetLanguage, cancellationToken);
+            return await openAiTranslationService.TranslateWithContextAsync(text, sourceLanguage, targetLanguage, conversationContext, cancellationToken);
         }
 
         try
@@ -49,6 +69,6 @@ public sealed class MyMemoryTranslationService(
             logger.LogError(ex, "MyMemory Free Translation API failed. Falling back to default.");
         }
 
-        return $"[{targetLanguage.Split('-')[0].ToUpper()}]: {text}";
+        return await openAiTranslationService.TranslateWithContextAsync(text, sourceLanguage, targetLanguage, conversationContext, cancellationToken);
     }
 }

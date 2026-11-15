@@ -159,23 +159,23 @@ class _MeshMapScreenState extends State<MeshMapScreen> with SingleTickerProvider
                     ],
                   ),
                   const SizedBox(height: 8),
-                  const Text(
-                    '22.3636° N, 91.7883° E',
-                    style: TextStyle(
+                  Text(
+                    '${MeshNetworkManager.instance.myLatitude.toStringAsFixed(4)}° N, ${MeshNetworkManager.instance.myLongitude.toStringAsFixed(4)}° E',
+                    style: const TextStyle(
                       color: Color(0xFF1E60F4),
                       fontWeight: FontWeight.bold,
                       fontSize: 13,
                     ),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
-                    'Mirpur, Dhaka, Bangladesh',
-                    style: TextStyle(color: Color(0xFF475569), fontSize: 12),
+                  Text(
+                    MeshNetworkManager.instance.myAddress,
+                    style: const TextStyle(color: Color(0xFF475569), fontSize: 12),
                   ),
                   const SizedBox(height: 2),
-                  const Text(
-                    'Altitude: 12 meters',
-                    style: TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                  Text(
+                    'Altitude: ${MeshNetworkManager.instance.myAltitudeMeters} meters',
+                    style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
                   ),
                 ],
               ),
@@ -187,18 +187,13 @@ class _MeshMapScreenState extends State<MeshMapScreen> with SingleTickerProvider
   }
 
   List<Widget> _buildPeerPins(List<MeshDevice> devices) {
-    final list = [
-      {'name': 'Arafat Rahman', 'dx': 0.28, 'dy': 0.32},
-      {'name': 'Sadia Islam', 'dx': 0.72, 'dy': 0.38},
-      {'name': 'Rakib Hasan', 'dx': 0.22, 'dy': 0.58},
-      {'name': 'Mim Akter', 'dx': 0.78, 'dy': 0.62},
-      {'name': 'Taufiq Ahmed', 'dx': 0.48, 'dy': 0.22},
-    ];
-
-    return list.map((p) {
-      final dx = p['dx'] as double;
-      final dy = p['dy'] as double;
-      final name = p['name'] as String;
+    if (devices.isEmpty) return const [];
+    return devices.asMap().entries.map((entry) {
+      final idx = entry.key;
+      final d = entry.value;
+      final dx = (0.20 + (idx % 3) * 0.25).clamp(0.15, 0.80);
+      final dy = (0.25 + ((idx ~/ 3) % 3) * 0.18).clamp(0.18, 0.72);
+      final name = d.name;
 
       return Positioned(
         left: MediaQuery.of(context).size.width * dx,

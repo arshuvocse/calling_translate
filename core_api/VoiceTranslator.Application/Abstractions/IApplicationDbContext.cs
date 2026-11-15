@@ -16,5 +16,45 @@ public interface IApplicationDbContext
     DbSet<RoomParticipant> RoomParticipants { get; }
     DbSet<VideoItem> VideoItems { get; }
     DbSet<VideoComment> VideoComments { get; }
+    DbSet<Channel> Channels { get; }
+    DbSet<ChannelPost> ChannelPosts { get; }
+    DbSet<LiveStream> LiveStreams { get; }
+
+    // Social Platform Collections
+    DbSet<UserFollower> UserFollowers { get; }
+    DbSet<ChannelSubscriber> ChannelSubscribers { get; }
+    DbSet<FriendRequest> FriendRequests { get; }
+    DbSet<PostReaction> PostReactions { get; }
+    DbSet<PostComment> PostComments { get; }
+    DbSet<CommentReply> CommentReplies { get; }
+    DbSet<SavedContent> SavedContents { get; }
+    DbSet<WatchHistory> WatchHistories { get; }
+    DbSet<Playlist> Playlists { get; }
+    DbSet<PlaylistItem> PlaylistItems { get; }
+    DbSet<Hashtag> Hashtags { get; }
+    DbSet<ContentHashtag> ContentHashtags { get; }
+    DbSet<NotificationItem> Notifications { get; }
+    DbSet<Report> Reports { get; }
+    DbSet<BlockedUser> BlockedUsers { get; }
+    DbSet<MutedUser> MutedUsers { get; }
+    DbSet<CreatorAnalyticsRecord> CreatorAnalytics { get; }
+    DbSet<VideoView> VideoViews { get; }
+    DbSet<UsernameHistory> UsernameHistories { get; }
+    DbSet<ChatGroup> ChatGroups { get; }
+    DbSet<ChatGroupMember> ChatGroupMembers { get; }
+
+    // Boost & Advertising System
+    DbSet<BoostCampaign> BoostCampaigns { get; }
+    DbSet<BoostWallet> BoostWallets { get; }
+    DbSet<BoostWalletTransaction> BoostWalletTransactions { get; }
+
+    // International KYC Verification System
+    DbSet<KycVerification> KycVerifications { get; }
+    DbSet<KycVerificationLog> KycVerificationLogs { get; }
+
+    // Stories & Notes
+    DbSet<UserStory> UserStories { get; }
+    DbSet<UserNote> UserNotes { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

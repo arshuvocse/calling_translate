@@ -4,9 +4,9 @@ namespace VoiceTranslator.Infrastructure.Ai;
 
 public sealed class MockSpeechToTextService : ISpeechToTextService
 {
-    public Task<string> TranscribeAsync(byte[] audioBytes, string sourceLanguage, CancellationToken cancellationToken)
+    public Task<SpeechRecognitionResult> RecognizeAsync(AudioInput audio, string languageCode, CancellationToken cancellationToken)
     {
-        // Replace this class with Whisper, Google STT, Azure Speech, or another real STT provider.
-        return Task.FromResult(sourceLanguage == "bn" ? "Hello, how are you?" : "Ami bhalo achi.");
+        var text = languageCode.StartsWith("bn", StringComparison.OrdinalIgnoreCase) ? "আপনি কেমন আছেন?" : "How are you?";
+        return Task.FromResult(new SpeechRecognitionResult(text, languageCode, 0.95, true, 1000));
     }
 }

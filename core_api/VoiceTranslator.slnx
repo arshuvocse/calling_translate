@@ -1,2 +1,7 @@
 <Solution>
+  <Project Path="VoiceTranslator.Api/VoiceTranslator.Api.csproj" />
+  <Project Path="VoiceTranslator.Application/VoiceTranslator.Application.csproj" />
+  <Project Path="VoiceTranslator.Domain/VoiceTranslator.Domain.csproj" />
+  <Project Path="VoiceTranslator.Infrastructure/VoiceTranslator.Infrastructure.csproj" />
+  <Project Path="VoiceTranslator.Tests/VoiceTranslator.Tests.csproj" />
 </Solution>

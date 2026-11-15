@@ -13,159 +13,312 @@ class MeshChatListScreen extends StatefulWidget {
 
 class _MeshChatListScreenState extends State<MeshChatListScreen> {
   String _selectedFilter = 'All';
+  String _searchQuery = '';
+  bool _searching = false;
+  final TextEditingController _searchController = TextEditingController();
   final List<String> _filters = ['All', 'Direct', 'Group', 'Broadcast'];
 
   @override
-  Widget build(BuildContext context) {
-    final manager = MeshNetworkManager.instance;
-    final conversations = manager.conversations;
+  void initState() {
+    super.initState();
+    MeshNetworkManager.instance.ensureInitialized();
+  }
 
-    // Filter conversations based on selected tab
-    final filtered = conversations.where((c) {
-      if (_selectedFilter == 'All') return true;
-      if (_selectedFilter == 'Direct') return c.isDirectPeer;
-      if (_selectedFilter == 'Group') return c.isGroup;
-      if (_selectedFilter == 'Broadcast') return c.isBroadcast;
-      return true;
-    }).toList();
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0.5,
-        title: const Text(
-          'Chats',
-          style: TextStyle(
-            color: Color(0xFF0F172A),
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-          ),
+  void _openConversation(MeshConversation c) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MeshConversationScreen(
+          conversationId: c.id,
+          title: c.title,
+          peerDistance: c.distanceMeters != null
+              ? '${c.distanceMeters}m away • Offline Mesh'
+              : 'Offline P2P Mesh',
+          conversationType: c.type,
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.search, color: Color(0xFF1E293B)),
-            onPressed: () {},
-          ),
-          IconButton(
-            icon: const Icon(Icons.more_vert, color: Color(0xFF1E293B)),
-            onPressed: () {},
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          // Filter Tabs (Horizontal Pill Selector)
-          Container(
-            color: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Row(
-              children: _filters.map((filter) {
-                final isSelected = _selectedFilter == filter;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: GestureDetector(
-                    onTap: () => setState(() => _selectedFilter = filter),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: isSelected ? const Color(0xFF1E60F4) : const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Text(
-                        filter,
-                        style: TextStyle(
-                          color: isSelected ? Colors.white : const Color(0xFF475569),
-                          fontSize: 12,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-          const Divider(height: 1, color: Color(0xFFE2E8F0)),
-
-          // Conversations List
-          Expanded(
-            child: ListView.separated(
-              itemCount: filtered.isNotEmpty ? filtered.length : _fallbackConversations.length,
-              separatorBuilder: (_, __) => const Divider(height: 1, indent: 70, color: Color(0xFFF1F5F9)),
-              itemBuilder: (ctx, idx) {
-                final c = filtered.isNotEmpty ? filtered[idx] : _fallbackConversations[idx];
-                return _buildConversationTile(c);
-              },
-            ),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: const Color(0xFF1E60F4),
-        elevation: 3,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.add, color: Colors.white, size: 24),
-        onPressed: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              backgroundColor: Color(0xFF1E60F4),
-              content: Text('Connect new mesh peer or join a group'),
-            ),
-          );
-        },
       ),
     );
   }
 
-  Widget _buildConversationTile(dynamic item) {
-    final title = item is MeshConversation ? item.title : item['title'] as String;
-    final lastMsg = item is MeshConversation ? item.lastMessage : item['lastMessage'] as String;
-    final time = item is MeshConversation ? item.lastMessageTime : item['time'] as String;
-    final unread = item is MeshConversation ? item.unreadCount : (item['unread'] ?? 0) as int;
-    final isGroup = item is MeshConversation ? item.isGroup : (item['isGroup'] ?? false) as bool;
-    final isBroadcast = item is MeshConversation ? item.isBroadcast : (item['isBroadcast'] ?? false) as bool;
-    final convId = item is MeshConversation ? item.id : item['id'] as String;
-    final dist = item is MeshConversation ? '${item.distanceMeters}m away • Offline' : '12m away • Offline';
+  void _showNewOfflineChatDialog() {
+    final nameCtrl = TextEditingController();
+    String chatType = 'direct';
 
-    return InkWell(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => MeshConversationScreen(
-              conversationId: convId,
-              title: title,
-              peerDistance: dist,
-            ),
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Start Offline Mesh Chat',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Messages are stored locally and delivered over offline P2P / Broadcast channels.',
+                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: nameCtrl,
+                decoration: InputDecoration(
+                  hintText: chatType == 'broadcast'
+                      ? 'Broadcast Channel Name (e.g. Local Broadcast)'
+                      : chatType == 'group'
+                          ? 'Group Name (e.g. Neighborhood Group)'
+                          : 'Peer Name or Node ID',
+                  filled: true,
+                  fillColor: const Color(0xFFF1F5F9),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  ChoiceChip(
+                    label: const Text('Direct'),
+                    selected: chatType == 'direct',
+                    onSelected: (_) => setModalState(() => chatType = 'direct'),
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('Group'),
+                    selected: chatType == 'group',
+                    onSelected: (_) => setModalState(() => chatType = 'group'),
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('Broadcast'),
+                    selected: chatType == 'broadcast',
+                    onSelected: (_) => setModalState(() => chatType = 'broadcast'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1E60F4),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: () {
+                    final title = nameCtrl.text.trim().isEmpty
+                        ? (chatType == 'broadcast' ? 'Local Broadcast' : 'Offline Peer')
+                        : nameCtrl.text.trim();
+                    final conv = MeshNetworkManager.instance.createOrOpenConversation(
+                      title: title,
+                      type: chatType,
+                    );
+                    Navigator.pop(ctx);
+                    _openConversation(conv);
+                  },
+                  child: const Text('Open Offline Chat', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final manager = MeshNetworkManager.instance;
+
+    return AnimatedBuilder(
+      animation: manager,
+      builder: (context, _) {
+        final filtered = manager.conversations.where((c) {
+          if (_selectedFilter == 'Direct' && !c.isDirectPeer) return false;
+          if (_selectedFilter == 'Group' && !c.isGroup) return false;
+          if (_selectedFilter == 'Broadcast' && !c.isBroadcast) return false;
+          if (_searchQuery.isNotEmpty) {
+            final q = _searchQuery.toLowerCase();
+            return c.title.toLowerCase().contains(q) || c.lastMessage.toLowerCase().contains(q);
+          }
+          return true;
+        }).toList();
+
+        return Scaffold(
+          backgroundColor: const Color(0xFFF8FAFC),
+          appBar: AppBar(
+            backgroundColor: Colors.white,
+            elevation: 0.5,
+            title: _searching
+                ? TextField(
+                    controller: _searchController,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      hintText: 'Search offline chats...',
+                      border: InputBorder.none,
+                    ),
+                    onChanged: (v) => setState(() => _searchQuery = v.trim()),
+                  )
+                : const Text(
+                    'Offline Chats',
+                    style: TextStyle(
+                      color: Color(0xFF0F172A),
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+            actions: [
+              IconButton(
+                icon: Icon(_searching ? Icons.close : Icons.search, color: const Color(0xFF1E293B)),
+                onPressed: () {
+                  setState(() {
+                    _searching = !_searching;
+                    if (!_searching) {
+                      _searchController.clear();
+                      _searchQuery = '';
+                    }
+                  });
+                },
+              ),
+              IconButton(
+                icon: const Icon(Icons.refresh_rounded, color: Color(0xFF1E293B)),
+                tooltip: 'Rescan nearby peers',
+                onPressed: () => manager.rescanNearbyDevices(),
+              ),
+            ],
+          ),
+          body: Column(
+            children: [
+              Container(
+                color: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                child: Row(
+                  children: _filters.map((filter) {
+                    final isSelected = _selectedFilter == filter;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: GestureDetector(
+                        onTap: () => setState(() => _selectedFilter = filter),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: isSelected ? const Color(0xFF1E60F4) : const Color(0xFFF1F5F9),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Text(
+                            filter,
+                            style: TextStyle(
+                              color: isSelected ? Colors.white : const Color(0xFF475569),
+                              fontSize: 12,
+                              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+              const Divider(height: 1, color: Color(0xFFE2E8F0)),
+              Expanded(
+                child: filtered.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(28),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.wifi_off_rounded, size: 52, color: Color(0xFF1E60F4)),
+                              const SizedBox(height: 12),
+                              const Text(
+                                'No Offline Mesh Chats Yet',
+                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                              ),
+                              const SizedBox(height: 6),
+                              const Text(
+                                'Start an encrypted offline peer chat, group chat, or local broadcast channel without internet.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                              ),
+                              const SizedBox(height: 16),
+                              ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF1E60F4),
+                                  foregroundColor: Colors.white,
+                                ),
+                                onPressed: _showNewOfflineChatDialog,
+                                icon: const Icon(Icons.add),
+                                label: const Text('Start Offline Chat'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1, indent: 70, color: Color(0xFFF1F5F9)),
+                        itemBuilder: (ctx, idx) => _buildConversationTile(filtered[idx]),
+                      ),
+              ),
+            ],
+          ),
+          floatingActionButton: FloatingActionButton(
+            backgroundColor: const Color(0xFF1E60F4),
+            elevation: 3,
+            shape: const CircleBorder(),
+            onPressed: _showNewOfflineChatDialog,
+            child: const Icon(Icons.add, color: Colors.white, size: 24),
           ),
         );
       },
+    );
+  }
+
+  Widget _buildConversationTile(MeshConversation item) {
+    final title = item.title;
+    final lastMsg = item.lastMessage;
+    final time = item.lastMessageTime;
+    final unread = item.unreadCount;
+
+    return InkWell(
+      onTap: () => _openConversation(item),
       child: Container(
         color: Colors.white,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Row(
           children: [
-            // Avatar
             Stack(
               children: [
                 CircleAvatar(
                   radius: 22,
-                  backgroundColor: isBroadcast
+                  backgroundColor: item.isBroadcast
                       ? const Color(0xFF10B981)
-                      : isGroup
+                      : item.isGroup
                           ? const Color(0xFF38BDF8)
                           : const Color(0xFFE2E8F0),
-                  child: isBroadcast
+                  child: item.isBroadcast
                       ? const Icon(Icons.campaign, color: Colors.white, size: 22)
-                      : isGroup
+                      : item.isGroup
                           ? const Icon(Icons.group, color: Colors.white, size: 22)
                           : Text(
-                              title.substring(0, 1),
+                              title.isNotEmpty ? title.substring(0, 1).toUpperCase() : '?',
                               style: const TextStyle(color: Color(0xFF1E293B), fontWeight: FontWeight.bold, fontSize: 16),
                             ),
                 ),
-                if (!isGroup && !isBroadcast)
+                if (!item.isGroup && !item.isBroadcast)
                   Positioned(
                     bottom: 0,
                     right: 0,
@@ -182,8 +335,6 @@ class _MeshChatListScreenState extends State<MeshChatListScreen> {
               ],
             ),
             const SizedBox(width: 14),
-
-            // Title & Subtitle
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -199,25 +350,17 @@ class _MeshChatListScreenState extends State<MeshChatListScreen> {
                   const SizedBox(height: 3),
                   Text(
                     lastMsg,
-                    style: const TextStyle(
-                      color: Color(0xFF64748B),
-                      fontSize: 12,
-                    ),
+                    style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
             ),
-
-            // Time & Unread Badge
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(
-                  time,
-                  style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
-                ),
+                Text(time, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
                 const SizedBox(height: 4),
                 if (unread > 0)
                   Container(
@@ -240,61 +383,4 @@ class _MeshChatListScreenState extends State<MeshChatListScreen> {
       ),
     );
   }
-
-  static final List<Map<String, dynamic>> _fallbackConversations = [
-    {
-      'id': 'conv_arafat',
-      'title': 'Arafat Rahman',
-      'lastMessage': 'How are you doing?',
-      'time': '09:30 AM',
-      'unread': 2,
-      'isGroup': false,
-      'isBroadcast': false,
-    },
-    {
-      'id': 'grp_rescue_team',
-      'title': 'Group: Rescue Team',
-      'lastMessage': 'Is everyone safe?',
-      'time': '09:25 AM',
-      'unread': 5,
-      'isGroup': true,
-      'isBroadcast': false,
-    },
-    {
-      'id': 'conv_sadia',
-      'title': 'Sadia Islam',
-      'lastMessage': 'I am safe and doing well, thank you',
-      'time': '09:20 AM',
-      'unread': 0,
-      'isGroup': false,
-      'isBroadcast': false,
-    },
-    {
-      'id': 'grp_mirpur_camp',
-      'title': 'Mirpur Camp',
-      'lastMessage': 'New emergency update posted',
-      'time': '09:15 AM',
-      'unread': 1,
-      'isGroup': true,
-      'isBroadcast': false,
-    },
-    {
-      'id': 'conv_rakib',
-      'title': 'Rakib Hasan',
-      'lastMessage': 'All clear, confirmed',
-      'time': '09:10 AM',
-      'unread': 0,
-      'isGroup': false,
-      'isBroadcast': false,
-    },
-    {
-      'id': 'conv_broadcast',
-      'title': 'Broadcast Message',
-      'lastMessage': 'All residents are advised to stay in safe shelter',
-      'time': '09:05 AM',
-      'unread': 0,
-      'isGroup': false,
-      'isBroadcast': true,
-    },
-  ];
 }

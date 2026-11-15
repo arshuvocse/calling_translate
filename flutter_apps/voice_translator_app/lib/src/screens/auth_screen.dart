@@ -455,6 +455,20 @@ class _AuthScreenState extends State<AuthScreen> {
                                 ),
                               ),
                             ),
+                            const SizedBox(height: 14),
+                            // Quick Demo Login Button (Tester / Offline Gateway)
+                            TextButton.icon(
+                              onPressed: () => context.read<AppState>().loginAsDemo(),
+                              icon: const Icon(Icons.bolt, color: Color(0xFF38BDF8), size: 18),
+                              label: const Text(
+                                '⚡ Quick Demo Login (Tester Mode)',
+                                style: TextStyle(
+                                  color: Color(0xFF38BDF8),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       ),

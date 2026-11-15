@@ -1,36 +1,47 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api_client.dart';
 import '../models/mesh_models.dart';
+import 'platform_audio_bridge.dart';
 
 class MeshNetworkManager extends ChangeNotifier {
   static final MeshNetworkManager instance = MeshNetworkManager._internal();
 
+  static const String _storageKey = 'skayhigh_mesh_offline_state_v1';
+
   MeshNetworkManager._internal() {
-    rescanNearbyDevices();
+    _initLocalTransport();
   }
 
-  // Current Device State
-  final String myUserId = 'MC-7A3F88';
-  final String myUserName = 'Babu Sarder';
-  final String myAvatarUrl = 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80';
-  final double myLatitude = 22.3836;
-  final double myLongitude = 91.7883;
-  final int myAltitudeMeters = 12;
-  final String myAddress = 'Mirpur, Dhaka, Bangladesh';
+  // Current Node State (populated dynamically from logged-in user)
+  String _myUserId = 'MC-LOCAL';
+  String _myUserName = 'Local Node';
+  String _myAvatarUrl = '';
+  double myLatitude = 23.8103;
+  double myLongitude = 90.4125;
+  int myAltitudeMeters = 12;
+  String myAddress = 'Local Mesh Range';
 
+  bool _initialized = false;
   bool _isMeshActive = true;
   bool _isScanning = false;
-  int _sosSentCount = 3;
-  int _totalMessagesCount = 24;
+  int _sosSentCount = 0;
+  int _totalMessagesCount = 0;
 
+  String get myUserId => _myUserId;
+  String get myUserName => _myUserName;
+  String get myAvatarUrl => _myAvatarUrl;
   bool get isMeshActive => _isMeshActive;
   bool get isScanning => _isScanning;
   int get sosSentCount => _sosSentCount;
   int get totalMessagesCount => _totalMessagesCount;
   int get totalConnectionsCount => _devices.length;
-  int get totalGroupsCount => 5;
+  int get totalGroupsCount => _conversations.where((c) => c.isGroup).length;
 
   List<MeshDevice> _devices = [];
   List<MeshConversation> _conversations = [];
@@ -42,344 +53,434 @@ class MeshNetworkManager extends ChangeNotifier {
   List<MeshSosAlert> get recentSosAlerts => List.unmodifiable(_recentSosAlerts);
 
   List<MeshMessage> getMessagesFor(String conversationId) {
-    return _conversationMessages[conversationId] ?? [];
+    return List.unmodifiable(_conversationMessages[conversationId] ?? const []);
   }
 
-  void _initSampleData() {
-    // 12 Connected Devices from UI design
-    _devices = [
-      MeshDevice(
-        id: 'dev_1',
-        name: 'Arafat Rahman',
-        distanceMeters: 12,
-        signalBars: 4,
-        avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
-        latitude: 22.3840,
-        longitude: 91.7890,
-      ),
-      MeshDevice(
-        id: 'dev_2',
-        name: 'Sadia Islam',
-        distanceMeters: 18,
-        signalBars: 3,
-        avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80',
-        latitude: 22.3830,
-        longitude: 91.7875,
-      ),
-      MeshDevice(
-        id: 'dev_3',
-        name: 'Rakib Hasan',
-        distanceMeters: 25,
-        signalBars: 3,
-        avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80',
-        latitude: 22.3845,
-        longitude: 91.7878,
-      ),
-      MeshDevice(
-        id: 'dev_4',
-        name: 'Mim Akter',
-        distanceMeters: 32,
-        signalBars: 2,
-        avatarUrl: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&w=200&q=80',
-        latitude: 22.3828,
-        longitude: 91.7895,
-      ),
-      MeshDevice(
-        id: 'dev_5',
-        name: 'Taufiq Ahmed',
-        distanceMeters: 45,
-        signalBars: 2,
-        avatarUrl: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=200&q=80',
-        latitude: 22.3850,
-        longitude: 91.7870,
-      ),
-      MeshDevice(
-        id: 'dev_6',
-        name: 'Nusrat Jahan',
-        distanceMeters: 58,
-        signalBars: 1,
-        avatarUrl: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&q=80',
-        latitude: 22.3820,
-        longitude: 91.7865,
-      ),
-      MeshDevice(
-        id: 'dev_7',
-        name: 'Tanvir Hossain',
-        distanceMeters: 65,
-        signalBars: 1,
-        avatarUrl: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=200&q=80',
-        latitude: 22.3855,
-        longitude: 91.7898,
-      ),
-      MeshDevice(
-        id: 'dev_8',
-        name: 'Farhana Mimi',
-        distanceMeters: 72,
-        signalBars: 2,
-        avatarUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=200&q=80',
-        latitude: 22.3815,
-        longitude: 91.7885,
-      ),
-      MeshDevice(
-        id: 'dev_9',
-        name: 'Shuvo Hasan',
-        distanceMeters: 85,
-        signalBars: 2,
-        avatarUrl: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=200&q=80',
-        latitude: 22.3860,
-        longitude: 91.7860,
-      ),
-      MeshDevice(
-        id: 'dev_10',
-        name: 'Zico Khan',
-        distanceMeters: 98,
-        signalBars: 1,
-        avatarUrl: 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?auto=format&fit=crop&w=200&q=80',
-        latitude: 22.3810,
-        longitude: 91.7905,
-      ),
-      MeshDevice(
-        id: 'dev_11',
-        name: 'Mahmudul Hasan',
-        distanceMeters: 110,
-        signalBars: 1,
-        avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
-        latitude: 22.3865,
-        longitude: 91.7910,
-      ),
-      MeshDevice(
-        id: 'dev_12',
-        name: 'Sumaiya Akter',
-        distanceMeters: 125,
-        signalBars: 1,
-        avatarUrl: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=200&q=80',
-        latitude: 22.3805,
-        longitude: 91.7850,
-      ),
-    ];
+  void _initLocalTransport() {
+    PlatformAudioBridge.initWebMeshChannel(_handleIncomingLocalMeshPacket);
+  }
 
-    // Chats matching Screen #5
-    _conversations = [
-      MeshConversation(
-        id: 'conv_arafat',
-        title: 'Arafat Rahman',
-        lastMessage: 'How are you doing?',
-        timeAgo: '09:30 AM',
-        unreadCount: 2,
-        type: 'direct',
-        distanceMeters: 12,
-        avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
-      ),
-      MeshConversation(
-        id: 'conv_rescue_team',
-        title: 'Group: Rescue Team',
-        lastMessage: 'Is everyone safe?',
-        timeAgo: '09:25 AM',
-        unreadCount: 5,
-        type: 'group',
-        avatarUrl: 'https://images.unsplash.com/photo-1582213782179-e0d53f98f2ca?auto=format&fit=crop&w=200&q=80',
-      ),
-      MeshConversation(
-        id: 'conv_sadia',
-        title: 'Sadia Islam',
-        lastMessage: 'I am safe and doing well, thank you',
-        timeAgo: '09:20 AM',
-        unreadCount: 0,
-        type: 'direct',
-        distanceMeters: 18,
-        avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80',
-      ),
-      MeshConversation(
-        id: 'conv_mirpur_camp',
-        title: 'Mirpur Camp',
-        lastMessage: 'New emergency update posted',
-        timeAgo: '09:15 AM',
-        unreadCount: 1,
-        type: 'group',
-        avatarUrl: 'https://images.unsplash.com/photo-1517048676732-d65bc937f952?auto=format&fit=crop&w=200&q=80',
-      ),
-      MeshConversation(
-        id: 'conv_rakib',
-        title: 'Rakib Hasan',
-        lastMessage: 'All clear, confirmed',
-        timeAgo: '09:10 AM',
-        unreadCount: 0,
-        type: 'direct',
-        distanceMeters: 25,
-        avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80',
-      ),
-      MeshConversation(
-        id: 'conv_broadcast',
-        title: 'Broadcast Message',
-        lastMessage: 'All residents are advised to stay in safe shelter',
-        timeAgo: '09:05 AM',
-        unreadCount: 0,
-        type: 'broadcast',
-        avatarUrl: 'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&w=200&q=80',
-      ),
-    ];
+  Future<void> ensureInitialized() async {
+    if (_initialized) return;
+    _initialized = true;
+    await _loadFromStorage();
+    _broadcastPresencePacket();
+    unawaited(rescanNearbyDevices());
+  }
 
-    // Messages for Arafat Rahman (Screen #6)
-    _conversationMessages['conv_arafat'] = [
-      MeshMessage(
-        id: 'msg_1',
-        senderId: 'dev_1',
-        senderName: 'Arafat Rahman',
-        receiverId: myUserId,
-        content: 'Hey, where are you located right now?',
-        timestamp: DateTime.now().subtract(const Duration(minutes: 15)),
-        isOutgoing: false,
-      ),
-      MeshMessage(
-        id: 'msg_2',
-        senderId: myUserId,
-        senderName: myUserName,
-        receiverId: 'dev_1',
-        content: 'I am in a safe zone, what about you?',
-        timestamp: DateTime.now().subtract(const Duration(minutes: 14)),
-        isOutgoing: true,
-      ),
-      MeshMessage(
-        id: 'msg_3',
-        senderId: 'dev_1',
-        senderName: 'Arafat Rahman',
-        receiverId: myUserId,
-        content: 'I am currently at the designated camp',
-        timestamp: DateTime.now().subtract(const Duration(minutes: 12)),
-        isOutgoing: false,
-      ),
-      MeshMessage(
-        id: 'msg_4',
-        senderId: myUserId,
-        senderName: myUserName,
-        receiverId: 'dev_1',
-        content: 'Let everyone know we are safe and sound',
-        timestamp: DateTime.now().subtract(const Duration(minutes: 10)),
-        isOutgoing: true,
-      ),
-    ];
+  void syncUserIdentity({
+    required String userId,
+    required String displayName,
+    String? avatarUrl,
+  }) {
+    final cleanId = userId.trim();
+    final cleanName = displayName.trim();
+    if (cleanId.isNotEmpty) {
+      final shortHex = cleanId.replaceAll('-', '').toUpperCase();
+      _myUserId = 'MC-${shortHex.substring(0, shortHex.length >= 6 ? 6 : shortHex.length)}';
+    }
+    if (cleanName.isNotEmpty) {
+      _myUserName = cleanName;
+    }
+    if (avatarUrl != null && avatarUrl.trim().isNotEmpty) {
+      _myAvatarUrl = avatarUrl.trim();
+    }
+    notifyListeners();
+    _broadcastPresencePacket();
+  }
+
+  Future<void> _loadFromStorage() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_storageKey);
+      if (raw == null || raw.isEmpty) return;
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+
+      _sosSentCount = (map['sosSentCount'] as num?)?.toInt() ?? 0;
+      _totalMessagesCount = (map['totalMessagesCount'] as num?)?.toInt() ?? 0;
+
+      final convList = (map['conversations'] as List<dynamic>?) ?? const [];
+      _conversations = convList.whereType<Map<String, dynamic>>().map((c) {
+        return MeshConversation(
+          id: c['id']?.toString() ?? '',
+          title: c['title']?.toString() ?? 'Offline Chat',
+          lastMessage: c['lastMessage']?.toString() ?? '',
+          timeAgo: c['timeAgo']?.toString() ?? '',
+          unreadCount: (c['unreadCount'] as num?)?.toInt() ?? 0,
+          type: c['type']?.toString() ?? 'direct',
+          avatarUrl: c['avatarUrl']?.toString() ?? '',
+          distanceMeters: (c['distanceMeters'] as num?)?.toInt(),
+          isEncrypted: c['isEncrypted'] != false,
+        );
+      }).where((c) => c.id.isNotEmpty).toList();
+
+      final msgMap = (map['messages'] as Map<String, dynamic>?) ?? const {};
+      _conversationMessages.clear();
+      msgMap.forEach((convId, listObj) {
+        if (listObj is List) {
+          _conversationMessages[convId] = listObj.whereType<Map<String, dynamic>>().map((m) {
+            return MeshMessage(
+              id: m['id']?.toString() ?? '',
+              senderId: m['senderId']?.toString() ?? '',
+              senderName: m['senderName']?.toString() ?? '',
+              receiverId: m['receiverId']?.toString() ?? convId,
+              content: m['content']?.toString() ?? '',
+              timestamp: DateTime.tryParse(m['timestamp']?.toString() ?? '') ?? DateTime.now(),
+              isOutgoing: m['isOutgoing'] == true,
+              isEncrypted: m['isEncrypted'] != false,
+              status: m['status']?.toString() ?? 'delivered',
+              isSos: m['isSos'] == true,
+              isBroadcast: m['isBroadcast'] == true,
+            );
+          }).toList();
+        }
+      });
+
+      final sosList = (map['sosAlerts'] as List<dynamic>?) ?? const [];
+      _recentSosAlerts
+        ..clear()
+        ..addAll(sosList.whereType<Map<String, dynamic>>().map((s) {
+          return MeshSosAlert(
+            id: s['id']?.toString() ?? '',
+            senderId: s['senderId']?.toString() ?? '',
+            senderName: s['senderName']?.toString() ?? '',
+            message: s['message']?.toString() ?? '',
+            latitude: (s['latitude'] as num?)?.toDouble() ?? myLatitude,
+            longitude: (s['longitude'] as num?)?.toDouble() ?? myLongitude,
+            altitudeMeters: (s['altitudeMeters'] as num?)?.toInt() ?? myAltitudeMeters,
+            timestamp: DateTime.tryParse(s['timestamp']?.toString() ?? '') ?? DateTime.now(),
+            severity: s['severity']?.toString() ?? 'Critical',
+          );
+        }));
+
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> _saveToStorage() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final msgMap = <String, dynamic>{};
+      _conversationMessages.forEach((convId, msgs) {
+        msgMap[convId] = msgs.map((m) => {
+              'id': m.id,
+              'senderId': m.senderId,
+              'senderName': m.senderName,
+              'receiverId': m.receiverId,
+              'content': m.content,
+              'timestamp': m.timestamp.toIso8601String(),
+              'isOutgoing': m.isOutgoing,
+              'isEncrypted': m.isEncrypted,
+              'status': m.status,
+              'isSos': m.isSos,
+              'isBroadcast': m.isBroadcast,
+            }).toList();
+      });
+
+      final payload = {
+        'sosSentCount': _sosSentCount,
+        'totalMessagesCount': _totalMessagesCount,
+        'conversations': _conversations.map((c) => {
+              'id': c.id,
+              'title': c.title,
+              'lastMessage': c.lastMessage,
+              'timeAgo': c.timeAgo,
+              'unreadCount': c.unreadCount,
+              'type': c.type,
+              'avatarUrl': c.avatarUrl,
+              'distanceMeters': c.distanceMeters,
+              'isEncrypted': c.isEncrypted,
+            }).toList(),
+        'messages': msgMap,
+        'sosAlerts': _recentSosAlerts.map((s) => {
+              'id': s.id,
+              'senderId': s.senderId,
+              'senderName': s.senderName,
+              'message': s.message,
+              'latitude': s.latitude,
+              'longitude': s.longitude,
+              'altitudeMeters': s.altitudeMeters,
+              'timestamp': s.timestamp.toIso8601String(),
+              'severity': s.severity,
+            }).toList(),
+      };
+      await prefs.setString(_storageKey, jsonEncode(payload));
+    } catch (_) {}
+  }
+
+  void _broadcastPresencePacket() {
+    if (!_isMeshActive) return;
+    PlatformAudioBridge.postWebMeshMessage(jsonEncode({
+      'kind': 'mesh_ping',
+      'nodeId': _myUserId,
+      'name': _myUserName,
+      'lat': myLatitude,
+      'lng': myLongitude,
+      'ts': DateTime.now().toIso8601String(),
+    }));
+  }
+
+  void _handleIncomingLocalMeshPacket(String jsonPayload) {
+    if (!_isMeshActive) return;
+    try {
+      final data = jsonDecode(jsonPayload) as Map<String, dynamic>;
+      final kind = data['kind']?.toString() ?? '';
+      final senderId = data['nodeId']?.toString() ?? '';
+      if (senderId == _myUserId || senderId.isEmpty) return;
+
+      if (kind == 'mesh_ping') {
+        final name = data['name']?.toString() ?? senderId;
+        final lat = (data['lat'] as num?)?.toDouble() ?? myLatitude;
+        final lng = (data['lng'] as num?)?.toDouble() ?? myLongitude;
+        final existingIdx = _devices.indexWhere((d) => d.id == senderId);
+        final device = MeshDevice(
+          id: senderId,
+          name: name,
+          distanceMeters: 5,
+          signalBars: 4,
+          avatarUrl: '',
+          latitude: lat,
+          longitude: lng,
+        );
+        if (existingIdx == -1) {
+          _devices = [device, ..._devices];
+        } else {
+          final updated = List<MeshDevice>.from(_devices);
+          updated[existingIdx] = device;
+          _devices = updated;
+        }
+        notifyListeners();
+        return;
+      }
+
+      if (kind == 'mesh_msg') {
+        final convId = data['convId']?.toString() ?? senderId;
+        final convTitle = data['senderName']?.toString() ?? 'Offline Peer';
+        final convType = data['convType']?.toString() ?? 'direct';
+        final content = data['content']?.toString() ?? '';
+        final msgId = data['msgId']?.toString() ?? 'msg_${DateTime.now().microsecondsSinceEpoch}';
+        if (content.isEmpty) return;
+
+        final existingList = _conversationMessages.putIfAbsent(convId, () => []);
+        if (existingList.any((m) => m.id == msgId)) return;
+
+        existingList.add(MeshMessage(
+          id: msgId,
+          senderId: senderId,
+          senderName: convTitle,
+          receiverId: _myUserId,
+          content: content,
+          timestamp: DateTime.now(),
+          isOutgoing: false,
+          isBroadcast: convType == 'broadcast',
+          isSos: data['isSos'] == true,
+        ));
+        _totalMessagesCount++;
+        _upsertConversation(
+          id: convId,
+          title: convType == 'direct' ? convTitle : (data['convTitle']?.toString() ?? convTitle),
+          type: convType,
+          lastMessage: content,
+          incrementUnread: true,
+        );
+        unawaited(_saveToStorage());
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  void _upsertConversation({
+    required String id,
+    required String title,
+    required String type,
+    required String lastMessage,
+    int? distanceMeters,
+    bool incrementUnread = false,
+  }) {
+    final idx = _conversations.indexWhere((c) => c.id == id);
+    if (idx != -1) {
+      final old = _conversations[idx];
+      _conversations[idx] = MeshConversation(
+        id: old.id,
+        title: title.isNotEmpty ? title : old.title,
+        lastMessage: lastMessage,
+        timeAgo: 'Just now',
+        unreadCount: incrementUnread ? old.unreadCount + 1 : 0,
+        type: old.type,
+        distanceMeters: distanceMeters ?? old.distanceMeters,
+        avatarUrl: old.avatarUrl,
+        isEncrypted: true,
+      );
+    } else {
+      _conversations.insert(
+        0,
+        MeshConversation(
+          id: id,
+          title: title,
+          lastMessage: lastMessage,
+          timeAgo: 'Just now',
+          unreadCount: incrementUnread ? 1 : 0,
+          type: type,
+          distanceMeters: distanceMeters ?? 5,
+          avatarUrl: '',
+          isEncrypted: true,
+        ),
+      );
+    }
+  }
+
+  MeshConversation createOrOpenConversation({
+    String? id,
+    required String title,
+    String type = 'direct',
+    int? distanceMeters,
+  }) {
+    final cleanTitle = title.trim().isEmpty ? 'Offline Chat' : title.trim();
+    final convId = (id != null && id.trim().isNotEmpty)
+        ? id.trim()
+        : (type == 'broadcast'
+            ? 'conv_broadcast'
+            : '${type}_${cleanTitle.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_')}');
+
+    final existingIdx = _conversations.indexWhere((c) => c.id == convId);
+    if (existingIdx != -1) {
+      return _conversations[existingIdx];
+    }
+    final created = MeshConversation(
+      id: convId,
+      title: cleanTitle,
+      lastMessage: 'Encrypted offline channel ready',
+      timeAgo: 'Now',
+      type: type,
+      distanceMeters: distanceMeters ?? 8,
+      avatarUrl: '',
+      isEncrypted: true,
+    );
+    _conversations.insert(0, created);
+    unawaited(_saveToStorage());
+    notifyListeners();
+    return created;
   }
 
   Future<void> rescanNearbyDevices() async {
     _isScanning = true;
     notifyListeners();
+    _broadcastPresencePacket();
+
     final api = ApiClient();
     try {
-      // 1. Try the dedicated mesh devices endpoint first
       final meshDevices = await api.fetchNearbyMeshDevices();
       if (meshDevices.isNotEmpty) {
         _devices = meshDevices.map((d) {
           final dist = (d['distanceMeters'] as num?)?.toInt() ?? 12;
           final bars = (d['signalBars'] as num?)?.toInt() ?? 3;
           return MeshDevice(
-            id: d['deviceIdentifier']?.toString() ?? d['id']?.toString() ?? 'dev_unknown',
-            name: d['displayName']?.toString() ?? 'Galaxy Peer',
+            id: d['deviceIdentifier']?.toString() ?? d['id']?.toString() ?? 'dev_${math.Random().nextInt(999)}',
+            name: d['displayName']?.toString() ?? 'Nearby Peer',
             distanceMeters: dist,
             signalBars: bars,
-            avatarUrl: 'https://i.pravatar.cc/150',
-            latitude: (d['latitude'] as num?)?.toDouble() ?? 22.3836,
-            longitude: (d['longitude'] as num?)?.toDouble() ?? 91.7883,
+            avatarUrl: '',
+            latitude: (d['latitude'] as num?)?.toDouble() ?? myLatitude,
+            longitude: (d['longitude'] as num?)?.toDouble() ?? myLongitude,
           );
         }).toList();
-      } else {
-        // 2. Fallback: nearby social users as mesh peers
-        final users = await api.fetchNearbyUsers();
-        if (users.isNotEmpty) {
-          final random = math.Random(DateTime.now().millisecondsSinceEpoch);
-          _devices = users.map((u) {
-            final dist = 8 + random.nextInt(75);
-            final bars = dist < 20 ? 4 : (dist < 45 ? 3 : 2);
-            return MeshDevice(
-              id: u['id']?.toString() ?? 'dev_${random.nextInt(9999)}',
-              name: u['name']?.toString() ?? 'Galaxy Peer',
-              distanceMeters: dist,
-              signalBars: bars,
-              avatarUrl: u['avatarUrl']?.toString() ?? 'https://i.pravatar.cc/150',
-              latitude: 22.3836 + (random.nextDouble() - 0.5) * 0.01,
-              longitude: 91.7883 + (random.nextDouble() - 0.5) * 0.01,
-            );
-          }).toList();
-        } else {
-          _initSampleData();
-        }
       }
 
-      // 3. Also fetch real mesh conversations
       final convData = await api.fetchMeshConversations();
       if (convData.isNotEmpty) {
-        _conversations = convData.map((c) => MeshConversation(
-          id: c['conversationId']?.toString() ?? c['id']?.toString() ?? 'conv_unknown',
-          title: c['title']?.toString() ?? 'Unknown',
-          lastMessage: c['lastMessage']?.toString() ?? '',
-          timeAgo: c['lastMessageTime']?.toString() ?? '',
-          unreadCount: (c['unreadCount'] as num?)?.toInt() ?? 0,
-          type: c['category']?.toString() ?? 'direct',
-          distanceMeters: (c['distanceMeters'] as num?)?.toInt() ?? 0,
-          avatarUrl: 'https://i.pravatar.cc/150',
-          isEncrypted: (c['isEncrypted'] as bool?) ?? true,
-        )).toList();
+        for (final c in convData) {
+          final cid = c['conversationId']?.toString() ?? c['id']?.toString() ?? '';
+          if (cid.isEmpty) continue;
+          if (_conversations.every((x) => x.id != cid)) {
+            _conversations.add(MeshConversation(
+              id: cid,
+              title: c['title']?.toString() ?? 'Offline Peer',
+              lastMessage: c['lastMessage']?.toString() ?? '',
+              timeAgo: c['lastMessageTime']?.toString() ?? '',
+              unreadCount: (c['unreadCount'] as num?)?.toInt() ?? 0,
+              type: c['category']?.toString() ?? 'direct',
+              distanceMeters: (c['distanceMeters'] as num?)?.toInt() ?? 10,
+              avatarUrl: '',
+              isEncrypted: (c['isEncrypted'] as bool?) ?? true,
+            ));
+          }
+        }
+        await _saveToStorage();
       }
     } catch (_) {
-      if (_devices.isEmpty) _initSampleData();
+      // Offline mode: preserve locally discovered BroadcastChannel peers & saved chats cleanly
     } finally {
       _isScanning = false;
       notifyListeners();
     }
   }
 
-  void sendMessage(String conversationId, String content) {
-    if (content.trim().isEmpty) return;
+  void sendMessage(
+    String conversationId,
+    String content, {
+    String? conversationTitle,
+    String conversationType = 'direct',
+  }) {
+    final clean = content.trim();
+    if (clean.isEmpty) return;
 
+    final msgId = 'msg_${DateTime.now().microsecondsSinceEpoch}';
     final newMsg = MeshMessage(
-      id: 'msg_${DateTime.now().millisecondsSinceEpoch}',
-      senderId: myUserId,
-      senderName: myUserName,
+      id: msgId,
+      senderId: _myUserId,
+      senderName: _myUserName,
       receiverId: conversationId,
-      content: content.trim(),
+      content: clean,
       timestamp: DateTime.now(),
       isOutgoing: true,
+      isBroadcast: conversationType == 'broadcast' || conversationId == 'conv_broadcast',
     );
 
-    if (!_conversationMessages.containsKey(conversationId)) {
-      _conversationMessages[conversationId] = [];
-    }
-    _conversationMessages[conversationId]!.add(newMsg);
+    _conversationMessages.putIfAbsent(conversationId, () => []).add(newMsg);
     _totalMessagesCount++;
 
-    // Update conversation last message preview
-    final idx = _conversations.indexWhere((c) => c.id == conversationId);
-    if (idx != -1) {
-      final old = _conversations[idx];
-      _conversations[idx] = MeshConversation(
-        id: old.id,
-        title: old.title,
-        lastMessage: content.trim(),
-        timeAgo: 'Just now',
-        unreadCount: 0,
-        type: old.type,
-        distanceMeters: old.distanceMeters,
-        avatarUrl: old.avatarUrl,
-        isEncrypted: old.isEncrypted,
-      );
-    }
+    _upsertConversation(
+      id: conversationId,
+      title: conversationTitle ?? (conversationId == 'conv_broadcast' ? 'Local Broadcast' : conversationId),
+      type: conversationId == 'conv_broadcast' ? 'broadcast' : conversationType,
+      lastMessage: clean,
+    );
+
+    // Broadcast across local Web BroadcastChannel immediately (works with 0 internet)
+    PlatformAudioBridge.postWebMeshMessage(jsonEncode({
+      'kind': 'mesh_msg',
+      'msgId': msgId,
+      'nodeId': _myUserId,
+      'senderName': _myUserName,
+      'convId': conversationId,
+      'convTitle': conversationTitle ?? _myUserName,
+      'convType': conversationId == 'conv_broadcast' ? 'broadcast' : conversationType,
+      'content': clean,
+      'isSos': false,
+    }));
+
+    unawaited(_saveToStorage());
     notifyListeners();
 
-    // Fire-and-forget backend sync (does not block UI)
-    ApiClient().sendMeshMessage(
-      conversationId: conversationId,
-      senderDeviceId: myUserId,
-      senderName: myUserName,
-      content: content.trim(),
+    // Best-effort cloud sync if connection is available
+    unawaited(
+      ApiClient().sendMeshMessage(
+        conversationId: conversationId,
+        senderDeviceId: _myUserId,
+        senderName: _myUserName,
+        content: clean,
+      ).catchError((_) => false),
     );
   }
 
   void sendSosAlert(String alertMessage) {
+    final cleanAlert = alertMessage.trim().isEmpty ? 'Emergency SOS Alert' : alertMessage.trim();
     final alertId = 'sos_${DateTime.now().millisecondsSinceEpoch}';
     final sos = MeshSosAlert(
       id: alertId,
-      senderId: myUserId,
-      senderName: myUserName,
-      message: alertMessage,
+      senderId: _myUserId,
+      senderName: _myUserName,
+      message: cleanAlert,
       latitude: myLatitude,
       longitude: myLongitude,
       altitudeMeters: myAltitudeMeters,
@@ -389,26 +490,41 @@ class MeshNetworkManager extends ChangeNotifier {
     _recentSosAlerts.insert(0, sos);
     _sosSentCount++;
 
-    // Broadcast message to mesh broadcast channel
-    sendMessage('conv_broadcast', '🚨 [EMERGENCY SOS]: $alertMessage (Location: $myLatitude, $myLongitude)');
+    sendMessage(
+      'conv_broadcast',
+      '🚨 [EMERGENCY SOS]: $cleanAlert (GPS: ${myLatitude.toStringAsFixed(4)}, ${myLongitude.toStringAsFixed(4)})',
+      conversationTitle: 'Emergency Broadcast',
+      conversationType: 'broadcast',
+    );
 
-    notifyListeners();
-
-    // Fire-and-forget backend sync
-    ApiClient().sendMeshSosAlert(
-      alertId: alertId,
-      senderDeviceId: myUserId,
-      senderName: myUserName,
-      emergencyMessage: alertMessage,
-      latitude: myLatitude,
-      longitude: myLongitude,
-      altitudeMeters: myAltitudeMeters.toDouble(),
-      locationAddress: myAddress,
+    unawaited(
+      ApiClient().sendMeshSosAlert(
+        alertId: alertId,
+        senderDeviceId: _myUserId,
+        senderName: _myUserName,
+        emergencyMessage: cleanAlert,
+        latitude: myLatitude,
+        longitude: myLongitude,
+        altitudeMeters: myAltitudeMeters.toDouble(),
+        locationAddress: myAddress,
+      ).catchError((_) => false),
     );
   }
 
   void toggleMeshNetwork(bool active) {
     _isMeshActive = active;
+    if (active) _broadcastPresencePacket();
+    notifyListeners();
+  }
+
+  Future<void> clearLocalHistory() async {
+    _devices = [];
+    _conversations = [];
+    _conversationMessages.clear();
+    _recentSosAlerts.clear();
+    _sosSentCount = 0;
+    _totalMessagesCount = 0;
+    await _saveToStorage();
     notifyListeners();
   }
 }

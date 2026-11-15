@@ -93,7 +93,10 @@ class _MeshSosScreenState extends State<MeshSosScreen> with SingleTickerProvider
                 children: [
                   Text('Message: "$msg"', style: const TextStyle(color: Color(0xFF991B1B), fontWeight: FontWeight.bold, fontSize: 13)),
                   const SizedBox(height: 6),
-                  const Text('GPS: 22.3636° N, 91.7883° E (Mirpur, Dhaka)', style: TextStyle(color: Color(0xFF1E60F4), fontSize: 11)),
+                  Text(
+                    'GPS: ${MeshNetworkManager.instance.myLatitude.toStringAsFixed(4)}° N, ${MeshNetworkManager.instance.myLongitude.toStringAsFixed(4)}° E (${MeshNetworkManager.instance.myAddress})',
+                    style: const TextStyle(color: Color(0xFF1E60F4), fontSize: 11),
+                  ),
                 ],
               ),
             ),

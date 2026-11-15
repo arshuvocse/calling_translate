@@ -50,8 +50,8 @@ class _UploadCreateVideoScreenState extends State<UploadCreateVideoScreen> {
   void initState() {
     super.initState();
     _selectedType = widget.initialVideoType;
-    _videoUrl = widget.recordedVideoUrl ?? 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4';
-    _thumbnailUrl = widget.initialThumbnailUrl ?? _thumbnailPresets[0];
+    _videoUrl = widget.recordedVideoUrl;
+    _thumbnailUrl = widget.initialThumbnailUrl;
     _appliedFilter = widget.activeFilter;
   }
 
@@ -213,7 +213,7 @@ class _UploadCreateVideoScreenState extends State<UploadCreateVideoScreen> {
           ),
         ),
       );
-      Navigator.pop(context);
+      Navigator.pop(context, true);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Failed to publish video. Please check connection.')),

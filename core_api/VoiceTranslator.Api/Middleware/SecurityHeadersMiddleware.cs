@@ -51,3 +51,4 @@ public sealed class SecurityHeadersMiddleware
         await _next(context);
     }
 }
+

@@ -49,25 +49,9 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
   final Set<String> _boostedPostIds = <String>{};
   final Set<String> _savedPostIds = <String>{};
   final Map<String, String> _translatedPostTexts = <String, String>{};
-  final Map<String, bool> _likedPosts = <String, bool>{
-    'post-babu-1': false,
-    'post-sadia-2': false,
-  };
-  final Map<String, int> _likeCounts = <String, int>{
-    'post-babu-1': 245,
-    'post-sadia-2': 189,
-  };
-  final Map<String, List<Map<String, String>>> _postComments = <String, List<Map<String, String>>>{
-    'post-babu-1': [
-      {'author': 'Tanjin Ahmed', 'avatar': 'https://i.pravatar.cc/150?img=1', 'time': '1h ago', 'text': 'Truly inspiring brother! Keep shining ✨'},
-      {'author': 'Nusrat Jahan', 'avatar': 'https://i.pravatar.cc/150?img=4', 'time': '45m ago', 'text': 'Subhanallah, what a breathtaking view! 🌄'},
-      {'author': 'Ariyan Shuvo', 'avatar': 'https://i.pravatar.cc/150?img=3', 'time': '20m ago', 'text': 'Awesome picture and thought! 🙌'},
-    ],
-    'post-sadia-2': [
-      {'author': 'Md Babu Sarder', 'avatar': 'https://i.pravatar.cc/150?img=11', 'time': '2h ago', 'text': 'Very true sister! Beautiful flowers 🌸'},
-      {'author': 'Tanjila Akter', 'avatar': 'https://i.pravatar.cc/150?img=6', 'time': '1h ago', 'text': 'So refreshing and peaceful! ❤️'},
-    ],
-  };
+  final Map<String, bool> _likedPosts = <String, bool>{};
+  final Map<String, int> _likeCounts = <String, int>{};
+  final Map<String, List<Map<String, String>>> _postComments = <String, List<Map<String, String>>>{};
 
   @override
   void initState() {
@@ -134,35 +118,10 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
               // 5. Social Feed Posts
               SliverList(
                 delegate: SliverChildListDelegate([
-                  // Featured Post 1: Md Babu Sarder (Exact as in screenshot)
-                  _buildPostCard(
-                    postId: 'post-babu-1',
-                    authorId: 'babu-sarder',
-                    authorName: 'Md Babu Sarder',
-                    authorAvatar: 'https://i.pravatar.cc/150?img=11',
-                    timeAgo: '2 hours ago',
-                    content: "Life is not just about reaching the destination,\nit's about enjoying the journey... 🌱",
-                    imageUrl: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1200&q=80',
-                    defaultLikes: 245,
-                    defaultComments: 32,
-                  ),
-
-                  // Featured Post 2: Sadia Islam (Exact as in screenshot)
-                  _buildPostCard(
-                    postId: 'post-sadia-2',
-                    authorId: 'sadia-islam',
-                    authorName: 'Sadia Islam',
-                    authorAvatar: 'https://i.pravatar.cc/150?img=5',
-                    timeAgo: '4 hours ago',
-                    content: 'Good people, good vibes, and beautiful moments make life more special. ❤️',
-                    imageUrl: 'https://images.unsplash.com/photo-1533038590840-1cde6e668a91?auto=format&fit=crop&w=1200&q=80',
-                    defaultLikes: 189,
-                    defaultComments: 24,
-                  ),
-
-                  // Dynamic API Posts (if any exist from backend)
                   if (_feed?.latestPosts.isNotEmpty ?? false)
-                    ...(_feed!.latestPosts.map((apiPost) => _buildApiPostCard(apiPost))),
+                    ...(_feed!.latestPosts.map((apiPost) => _buildApiPostCard(apiPost)))
+                  else if (!_isLoading)
+                    _buildEmptyFeedState(context),
 
                   const SizedBox(height: 30),
                 ]),
@@ -413,7 +372,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
               icon: Icons.home_outlined,
               activeIcon: Icons.home_rounded,
               label: 'Home',
-              badge: '3',
+              badge: (_feed?.latestPosts.isNotEmpty ?? false) ? '${_feed!.latestPosts.length}' : null,
               isActive: _activeCategoryIndex == 0,
               showActiveDot: true,
               onTap: () {
@@ -427,7 +386,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
               index: 1,
               icon: Icons.sensors_rounded,
               label: 'Live',
-              badge: '5',
+              badge: (_feed?.liveNow.isNotEmpty ?? false) ? '${_feed!.liveNow.length}' : null,
               isActive: _activeCategoryIndex == 1,
               onTap: () {
                 setState(() => _activeCategoryIndex = 1);
@@ -443,7 +402,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
               index: 2,
               icon: Icons.people_alt_outlined,
               label: 'Friends',
-              badge: '3',
+              badge: null,
               isActive: _activeCategoryIndex == 2,
               onTap: () {
                 setState(() => _activeCategoryIndex = 2);
@@ -459,7 +418,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
               index: 3,
               icon: Icons.ondemand_video_rounded,
               label: 'Video',
-              badge: '1',
+              badge: null,
               isActive: _activeCategoryIndex == 3,
               onTap: () {
                 setState(() => _activeCategoryIndex = 3);
@@ -476,7 +435,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
               icon: Icons.storefront_outlined,
               activeIcon: Icons.storefront_rounded,
               label: 'Market\nPlace',
-              badge: '2',
+              badge: null,
               isActive: _activeCategoryIndex == 4,
               onTap: () {
                 setState(() => _activeCategoryIndex = 4);
@@ -492,7 +451,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
               index: 5,
               icon: Icons.notifications_none_rounded,
               label: 'Notifications',
-              badge: '5',
+              badge: null,
               isActive: _activeCategoryIndex == 5,
               onTap: () {
                 setState(() => _activeCategoryIndex = 5);
@@ -520,7 +479,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     required IconData icon,
     IconData? activeIcon,
     required String label,
-    required String badge,
+    String? badge,
     required bool isActive,
     bool showActiveDot = false,
     required VoidCallback onTap,
@@ -544,20 +503,21 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                   size: 23,
                   color: isActive ? activeColor : inactiveColor,
                 ),
-                // Red badge
-                Positioned(
-                  top: -5,
-                  right: -7,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEF4444),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.white, width: 1),
-                    ),
-                    constraints: const BoxConstraints(minWidth: 15, minHeight: 15),
-                    child: Center(
-                      child: Text(
+                // Red badge (only when real items exist)
+                if (badge != null && badge.isNotEmpty && badge != '0')
+                  Positioned(
+                    top: -5,
+                    right: -7,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEF4444),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.white, width: 1),
+                      ),
+                      constraints: const BoxConstraints(minWidth: 15, minHeight: 15),
+                      child: Center(
+                        child: Text(
                         badge,
                         style: const TextStyle(
                           color: Colors.white,
@@ -656,7 +616,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
               // "What's on your mind?" Clickable Prompt
               Expanded(
                 child: InkWell(
-                  onTap: () => CreateComposerModal.show(context),
+                  onTap: () => CreateComposerModal.show(context, onContentCreated: _loadFeed),
                   child: const Text(
                     "What's on your mind?",
                     style: TextStyle(
@@ -670,7 +630,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
 
               // Gradient "Post" Button with Edit Icon
               InkWell(
-                onTap: () => CreateComposerModal.show(context),
+                onTap: () => CreateComposerModal.show(context, onContentCreated: _loadFeed),
                 borderRadius: BorderRadius.circular(22),
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -1731,6 +1691,58 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     },
   );
     }
+  }
+
+  Widget _buildEmptyFeedState(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: const Color(0xFF2563EB).withValues(alpha: 0.1),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.dynamic_feed_rounded, color: Color(0xFF2563EB), size: 28),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'No posts yet',
+            style: TextStyle(
+              color: Color(0xFF0F172A),
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'All old posts were cleared. Create a new post or video to share with your friends.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton.icon(
+            onPressed: () => CreateComposerModal.show(context, onContentCreated: _loadFeed),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF2563EB),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            ),
+            icon: const Icon(Icons.add_circle_outline, size: 18),
+            label: const Text('Create Fresh Post'),
+          ),
+        ],
+      ),
+    );
   }
 
   String _timeAgo(DateTime date) {

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../../app_state.dart';
 import '../../services/mesh_network_manager.dart';
 import 'mesh_chat_list_screen.dart';
 import 'mesh_home_dashboard_screen.dart';
@@ -25,8 +27,17 @@ class _MeshConnectShellScreenState extends State<MeshConnectShellScreen> {
     super.initState();
     _currentIndex = widget.initialIndex;
 
-    // Show onboarding sheet on first open if needed
+    // Initialize offline state and bind logged-in user identity
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      final user = context.read<AppState>().currentUser;
+      MeshNetworkManager.instance.ensureInitialized();
+      if (user != null) {
+        MeshNetworkManager.instance.syncUserIdentity(
+          userId: user.userId,
+          displayName: user.displayName,
+          avatarUrl: user.avatarUrl,
+        );
+      }
       MeshOnboardingModal.show(context, () {});
     });
   }

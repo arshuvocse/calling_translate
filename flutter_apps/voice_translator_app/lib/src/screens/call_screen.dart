@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
@@ -13,10 +14,12 @@ import 'package:signalr_netcore/signalr_client.dart' as signalr;
 import '../app_state.dart';
 import '../call_audio_feedback.dart';
 import '../config.dart';
+import '../incoming_ringtone.dart';
 import '../models.dart';
 import '../services/audio_playback_queue.dart';
 import '../services/client_vad.dart';
 import '../services/language_config.dart';
+import '../services/platform_audio_bridge.dart';
 import '../services/realtime_voice_changer_service.dart';
 import '../widgets/voice_changer_sheet.dart';
 
@@ -96,6 +99,8 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   bool isLocalSpeaking = false;
   bool isRemoteSpeaking = false;
   VoiceChangerPreset _voicePreset = RealtimeVoiceChangerService.presets.first;
+  VoiceChangerPreset _remoteVoicePreset = RealtimeVoiceChangerService.presets.first;
+  String? _currentUserIdCache;
 
   late final AnimationController _waveController;
 
@@ -146,6 +151,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     if (widget.isIncoming) {
       status = 'incoming';
+      unawaited(IncomingRingtone.start());
     } else {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && status == 'ready') {
@@ -1266,8 +1272,9 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     final auth = state.currentUser;
     final token = auth?.token ?? '';
     final callerName = (auth?.displayName.isNotEmpty ?? false) ? auth!.displayName : 'You';
+    _currentUserIdCache = auth?.userId;
 
-    _setStatus('connecting');
+    _setStatus('ringing');
 
     // 1. Setup local media (camera/mic)
     await _preparePeerConnection();
@@ -1337,10 +1344,13 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   }
 
   Future<void> _acceptIncomingCall() async {
+    unawaited(IncomingRingtone.stop());
+    audioFeedback.stopRingingBeeps();
     final id = callSessionId ?? 'call-${DateTime.now().millisecondsSinceEpoch}';
     final state = context.read<AppState>();
     final auth = state.currentUser;
     final token = auth?.token ?? '';
+    _currentUserIdCache = auth?.userId;
 
     _setStatus('connecting');
     await _preparePeerConnection();
@@ -1358,6 +1368,8 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   }
 
   Future<void> _rejectIncomingCall() async {
+    unawaited(IncomingRingtone.stop());
+    audioFeedback.stopRingingBeeps();
     final id = callSessionId;
     if (id != null) {
       final token = context.read<AppState>().currentUser?.token;
@@ -1453,6 +1465,12 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       final utteranceId = _stringValue(map, 'utteranceId') ?? '';
       final srcLang = _stringValue(map, 'sourceLanguage') ?? '';
       final tgtLang = _stringValue(map, 'targetLanguage') ?? '';
+      final remotePresetId = _stringValue(map, 'voicePreset');
+      if (remotePresetId != null && remotePresetId.isNotEmpty) {
+        final p = RealtimeVoiceChangerService.byId(remotePresetId);
+        _remoteVoicePreset = p;
+        playbackQueue.setVoicePreset(p);
+      }
 
       if (audioBase64.isNotEmpty) {
         playbackQueue.enqueueChunk(AudioChunkItem(
@@ -1464,6 +1482,23 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           sourceLanguage: srcLang,
           targetLanguage: tgtLang,
         ));
+      }
+    });
+
+    connection.on('VoicePresetUpdated', (args) {
+      final map = _firstMap(args);
+      if (!_isCurrentCall(map)) return;
+      final presetId = _stringValue(map, 'voicePreset');
+      if (presetId != null && presetId.isNotEmpty) {
+        final preset = RealtimeVoiceChangerService.byId(presetId);
+        if (mounted) {
+          setState(() {
+            _remoteVoicePreset = preset;
+          });
+        } else {
+          _remoteVoicePreset = preset;
+        }
+        playbackQueue.setVoicePreset(preset);
       }
     });
 
@@ -1574,6 +1609,16 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       localStream = await navigator.mediaDevices.getUserMedia(mediaConstraints);
       if (widget.isVideo && localStream != null) {
         localRenderer.srcObject = localStream;
+      }
+      if (kIsWeb && localStream != null) {
+        final uid = _currentUserIdCache ?? '00000000-0000-0000-0000-000000000001';
+        PlatformAudioBridge.attachWebVoiceChanger(localStream, (pcmBase64) {
+          if (!isMuted && _live) {
+            _longSequenceCounter++;
+            _invokeAudioChunk(uid, pcmBase64, _longSequenceCounter);
+          }
+        });
+        PlatformAudioBridge.setVoicePreset(_voicePreset);
       }
     } catch (e) {
       debugPrint('getUserMedia notice (proceeding in safe mode): $e');
@@ -1791,23 +1836,44 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       },
     );
     if (chosen != null && mounted) {
+      PlatformAudioBridge.setVoicePreset(chosen);
+      if (!kIsWeb && localStream != null) {
+        for (final track in localStream!.getAudioTracks()) {
+          // On native mobile WebRTC, dry hardware mic would bleed original voice over changed AI voice.
+          track.enabled = chosen.isIdentity ? !isMuted : false;
+        }
+      }
       setState(() {
         _voicePreset = chosen;
-        statusMessage = 'Voice Effect Active: ${chosen.name}';
+        statusMessage = chosen.isIdentity
+            ? 'Normal voice restored'
+            : 'Voice Effect Active: ${chosen.name} (Live peer voice changed)';
       });
-      playbackQueue.setVoicePreset(chosen);
+      playbackQueue.setVoicePreset(_remoteVoicePreset.isIdentity ? chosen : _remoteVoicePreset);
+
+      final id = callSessionId;
+      if (id != null && hub != null) {
+        try {
+          await hub?.invoke('UpdateVoicePreset', args: <Object>[id, chosen.id]);
+        } catch (_) {}
+      }
     }
   }
 
   void _sendAudioChunk(String userId, Uint8List chunk, int seq) {
+    final processedChunk = kIsWeb
+        ? chunk
+        : RealtimeVoiceChangerService.transformPcm16(
+            chunk,
+            _voicePreset,
+            sampleRate: _sampleRate,
+          );
+    _invokeAudioChunk(userId, base64Encode(processedChunk), seq);
+  }
+
+  void _invokeAudioChunk(String userId, String audioBase64, int seq) {
     final id = callSessionId;
     if (id == null || hub == null) return;
-
-    final processedChunk = RealtimeVoiceChangerService.transformPcm16(
-      chunk,
-      _voicePreset,
-      sampleRate: _sampleRate,
-    );
 
     hub?.invoke(
       'SendAudioChunk',
@@ -1817,7 +1883,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           'senderUserId': userId,
           'sourceLanguage': sourceLanguage,
           'targetLanguage': targetLanguage,
-          'audioBase64': base64Encode(processedChunk),
+          'audioBase64': audioBase64,
           'sequence': seq,
           'timestamp': DateTime.now().millisecondsSinceEpoch,
           'audioFormat': 'pcm16',
@@ -1830,8 +1896,9 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   void _toggleMute() {
     final newMuteState = !isMuted;
     if (localStream != null) {
+      final allowRawMic = kIsWeb || _voicePreset.isIdentity;
       for (final track in localStream!.getAudioTracks()) {
-        track.enabled = !newMuteState;
+        track.enabled = allowRawMic ? !newMuteState : false;
       }
     }
     setState(() => isMuted = newMuteState);
@@ -1931,6 +1998,8 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       await hub?.stop();
     } catch (_) {}
     audioFeedback.stopRingingBeeps();
+    unawaited(IncomingRingtone.stop());
+    PlatformAudioBridge.detachWebVoiceChanger();
 
     localStream = null;
     remoteStream = null;

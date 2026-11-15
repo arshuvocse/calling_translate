@@ -138,3 +138,4 @@ public sealed class SecurityAuditEntry
     public DateTimeOffset TimestampUtc { get; init; }
     public string ChecksumSha256 { get; init; } = string.Empty;
 }
+

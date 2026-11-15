@@ -1,192 +1,430 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
+import '../services/group_conference_service.dart';
+import '../services/language_config.dart';
 import '../theme/app_theme.dart';
+import '../widgets/voice_changer_sheet.dart';
 
 class VideoRoomScreen extends StatefulWidget {
   final String roomName;
+  final String? roomId;
 
-  const VideoRoomScreen({super.key, this.roomName = 'Product Discussion'});
+  const VideoRoomScreen({
+    super.key,
+    this.roomName = 'Video Conference',
+    this.roomId,
+  });
 
   @override
   State<VideoRoomScreen> createState() => _VideoRoomScreenState();
 }
 
 class _VideoRoomScreenState extends State<VideoRoomScreen> {
-  bool _isCameraOn = true;
-  bool _isMuted = false;
-  bool _isScreenSharing = false;
+  GroupConferenceService? _conference;
+  final TextEditingController _speechInputController = TextEditingController();
 
   @override
-  Widget build(BuildContext context) {
-    final appState = Provider.of<AppState>(context);
-    final currentUserName = appState.currentUser?.displayName ?? 'Me';
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_conference == null) {
+      final appState = Provider.of<AppState>(context, listen: false);
+      final user = appState.currentUser;
+      final svc = GroupConferenceService(
+        api: appState.api,
+        token: user?.token ?? '',
+        myUserId: user?.userId ?? 'local-${DateTime.now().millisecondsSinceEpoch}',
+        myDisplayName: user?.displayName ?? 'Host',
+        roomName: widget.roomName,
+        roomIdOrCode: widget.roomId ?? widget.roomName,
+        isVideoRoom: true,
+        initialLanguageCode: user?.preferredSourceLanguage ?? 'bn-BD',
+      );
+      _conference = svc;
+      svc.connect();
+    }
+  }
 
-    final List<Map<String, dynamic>> participants = [
-      {'name': '$currentUserName (Me)', 'color': Colors.indigo},
-      {'name': 'Nusrat', 'color': Colors.pinkAccent},
-      {'name': 'Rasel', 'color': Colors.teal},
-      {'name': 'Mim', 'color': Colors.orangeAccent},
-      {'name': 'Ariyan', 'color': Colors.purpleAccent},
-      {'name': 'Jannat', 'color': Colors.deepPurple},
-      {'name': 'Sabbir', 'color': Colors.blueAccent},
-      {'name': 'Nadia', 'color': Colors.amberAccent},
-      {'name': '+4', 'color': Colors.grey},
-    ];
+  @override
+  void dispose() {
+    _speechInputController.dispose();
+    _conference?.dispose();
+    super.dispose();
+  }
 
-    return Scaffold(
-      backgroundColor: AppTheme.cosmicBackground,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Column(
+  Future<void> _openLanguagePicker(GroupConferenceService conf) async {
+    final selected = await showModalBottomSheet<SupportedLanguage>(
+      context: context,
+      backgroundColor: const Color(0xFF1E1B4B),
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => DraggableScrollableSheet(
+        initialChildSize: 0.7,
+        maxChildSize: 0.9,
+        minChildSize: 0.4,
+        expand: false,
+        builder: (_, scrollCtrl) => Column(
           children: [
+            const SizedBox(height: 12),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+            ),
+            const SizedBox(height: 14),
             const Text(
-              'Video Room',
+              'Select My Country Language',
               style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
             ),
-            Text(
-              widget.roomName,
-              style: const TextStyle(color: Colors.white54, fontSize: 11),
-            ),
-          ],
-        ),
-        actions: [
-          Row(
-            children: [
-              const Text('12:45', style: TextStyle(color: Colors.white70, fontSize: 12)),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppTheme.liveRed,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: const Text(
-                  'LIVE',
-                  style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
-                ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+              child: Text(
+                'Every speaker in this video conference is translated live into your selected country language.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white60, fontSize: 12),
               ),
-              const SizedBox(width: 8),
-              const Icon(Icons.people_alt_outlined, color: Colors.white70, size: 16),
-              const SizedBox(width: 4),
-              const Text('12', style: TextStyle(color: Colors.white70, fontSize: 12)),
-              const SizedBox(width: 16),
-            ],
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Video Grid
+            ),
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: GridView.builder(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 8,
-                    childAspectRatio: 0.85,
-                  ),
-                  itemCount: participants.length,
-                  itemBuilder: (context, index) {
-                    final item = participants[index];
-                    return _buildVideoTile(item);
-                  },
-                ),
-              ),
-            ),
-
-            // Bottom Control Toolbar
-            Container(
-              margin: const EdgeInsets.all(16),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: AppTheme.cosmicCardBg,
-                borderRadius: BorderRadius.circular(30),
-                border: Border.all(color: AppTheme.cosmicCardBorder),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _buildControlBtn(
-                    icon: _isCameraOn ? Icons.videocam : Icons.videocam_off,
-                    label: 'Camera',
-                    isActive: _isCameraOn,
-                    onTap: () => setState(() => _isCameraOn = !_isCameraOn),
-                  ),
-                  _buildControlBtn(
-                    icon: _isMuted ? Icons.mic_off : Icons.mic,
-                    label: 'Mic',
-                    isActive: !_isMuted,
-                    onTap: () => setState(() => _isMuted = !_isMuted),
-                  ),
-                  // Red End Call Button
-                  GestureDetector(
-                    onTap: () => Navigator.of(context).pop(),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                      decoration: BoxDecoration(
-                        color: AppTheme.liveRed,
-                        borderRadius: BorderRadius.circular(20),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppTheme.liveRed.withValues(alpha: 0.5),
-                            blurRadius: 10,
-                          ),
-                        ],
-                      ),
-                      child: const Row(
-                        children: [
-                          Icon(Icons.call_end, color: Colors.white, size: 20),
-                          SizedBox(width: 6),
-                          Text('Leave', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                        ],
-                      ),
-                    ),
-                  ),
-                  _buildControlBtn(
-                    icon: Icons.screen_share_outlined,
-                    label: _isScreenSharing ? 'Sharing' : 'Screen',
-                    isActive: _isScreenSharing,
-                    onTap: () {
-                      setState(() => _isScreenSharing = !_isScreenSharing);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(_isScreenSharing ? '💻 Screen sharing started' : 'Screen sharing stopped')),
-                      );
-                    },
-                  ),
-                  _buildControlBtn(
-                    icon: Icons.shield_outlined,
-                    label: 'Host',
-                    isActive: true,
-                    onTap: _openHostControlsModal,
-                  ),
-                ],
+              child: ListView.builder(
+                controller: scrollCtrl,
+                itemCount: LanguageConfig.languages.length,
+                itemBuilder: (_, idx) {
+                  final lang = LanguageConfig.languages[idx];
+                  final isCurrent = lang.code == conf.myLanguage.code;
+                  return ListTile(
+                    leading: Text(lang.flagEmoji, style: const TextStyle(fontSize: 24)),
+                    title: Text(lang.displayName, style: const TextStyle(color: Colors.white, fontSize: 14)),
+                    subtitle: Text(lang.nativeName, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                    trailing: isCurrent
+                        ? const Icon(Icons.check_circle_rounded, color: AppTheme.onlineGreen)
+                        : null,
+                    onTap: () => Navigator.pop(ctx, lang),
+                  );
+                },
               ),
             ),
           ],
         ),
       ),
     );
+
+    if (selected != null && mounted) {
+      await conf.setMyLanguage(selected);
+    }
   }
 
-  Widget _buildVideoTile(Map<String, dynamic> item) {
-    final color = item['color'] as Color;
-    final name = item['name'] as String;
+  Future<void> _sendSpeechText(GroupConferenceService conf) async {
+    final text = _speechInputController.text.trim();
+    if (text.isEmpty) return;
+    _speechInputController.clear();
+    await conf.speakAndBroadcast(text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final conf = _conference!;
+
+    return AnimatedBuilder(
+      animation: conf,
+      builder: (context, _) {
+        final participants = conf.participants;
+
+        return Scaffold(
+          backgroundColor: AppTheme.cosmicBackground,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back, color: Colors.white),
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.roomName,
+                  style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const Text(
+                  'Multi-Country Video Conference',
+                  style: TextStyle(color: Colors.white54, fontSize: 11),
+                ),
+              ],
+            ),
+            actions: [
+              Row(
+                children: [
+                  Text(conf.formattedElapsed, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppTheme.liveRed,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Text(
+                      'LIVE',
+                      style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(Icons.people_alt_outlined, color: Colors.white70, size: 16),
+                  const SizedBox(width: 4),
+                  Text('${participants.length}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  IconButton(
+                    tooltip: 'Voice Effects',
+                    onPressed: () async {
+                      final chosen = await showVoiceChangerModal(
+                        context,
+                        currentPreset: conf.voicePreset,
+                      );
+                      if (chosen != null) {
+                        conf.setVoicePreset(chosen);
+                      }
+                    },
+                    icon: const Icon(Icons.auto_fix_high_rounded, color: Colors.amberAccent, size: 20),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          body: SafeArea(
+            child: Column(
+              children: [
+                // My Country Language Selector
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap: () => _openLanguagePicker(conf),
+                          borderRadius: BorderRadius.circular(18),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF7F32FF).withValues(alpha: 0.25),
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(color: const Color(0xFFA855F7)),
+                            ),
+                            child: Row(
+                              children: [
+                                Text(conf.myLanguage.flagEmoji, style: const TextStyle(fontSize: 16)),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Hearing & Speaking: ${conf.myLanguage.displayName}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                                const Icon(Icons.swap_horiz_rounded, color: Colors.white70, size: 16),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton(
+                        tooltip: conf.autoSpeakTranslations ? 'Auto-Voice ON' : 'Auto-Voice OFF',
+                        style: IconButton.styleFrom(
+                          backgroundColor: conf.autoSpeakTranslations ? AppTheme.onlineGreen.withValues(alpha: 0.28) : Colors.white12,
+                        ),
+                        onPressed: conf.toggleAutoSpeakTranslations,
+                        icon: Icon(
+                          conf.autoSpeakTranslations ? Icons.record_voice_over : Icons.voice_over_off,
+                          color: Colors.white,
+                          size: 18,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Video Grid
+                Expanded(
+                  flex: 5,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+                    child: GridView.builder(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: participants.length <= 2 ? 2 : 3,
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 8,
+                        childAspectRatio: 0.9,
+                      ),
+                      itemCount: participants.length,
+                      itemBuilder: (_, index) => _buildVideoTile(participants[index]),
+                    ),
+                  ),
+                ),
+
+                // Live Translated Subtitles Feed
+                Expanded(
+                  flex: 4,
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppTheme.cosmicCardBg,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppTheme.cosmicCardBorder),
+                    ),
+                    child: conf.captions.isEmpty
+                        ? Center(
+                            child: Text(
+                              'Tap Live Translate Mic or type below in ${conf.myLanguage.flagEmoji} ${conf.myLanguage.nativeName} for instant multi-country conference translation.',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white60, fontSize: 12),
+                            ),
+                          )
+                        : ListView.separated(
+                            reverse: true,
+                            itemCount: conf.captions.length,
+                            separatorBuilder: (_, __) => const SizedBox(height: 6),
+                            itemBuilder: (_, idx) {
+                              final c = conf.captions[idx];
+                              return Text.rich(
+                                TextSpan(
+                                  children: [
+                                    TextSpan(
+                                      text: '${c.sourceLangInfo.flagEmoji} ${c.senderName} → ${c.targetLangInfo.flagEmoji}: ',
+                                      style: const TextStyle(color: AppTheme.onlineGreen, fontWeight: FontWeight.bold, fontSize: 12),
+                                    ),
+                                    TextSpan(
+                                      text: c.translatedText,
+                                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ),
+
+                // Quick Multi-Language Speech Input Bar
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _speechInputController,
+                          style: const TextStyle(color: Colors.white, fontSize: 13),
+                          onSubmitted: (_) => _sendSpeechText(conf),
+                          decoration: InputDecoration(
+                            hintText: 'Speak or send in ${conf.myLanguage.nativeName}...',
+                            hintStyle: const TextStyle(color: Colors.white38, fontSize: 12),
+                            filled: true,
+                            fillColor: Colors.white10,
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      IconButton.filled(
+                        style: IconButton.styleFrom(backgroundColor: const Color(0xFF7F32FF)),
+                        onPressed: conf.toggleLiveMicTranslation,
+                        icon: Icon(
+                          conf.isCapturingLiveSpeech ? Icons.stop_rounded : Icons.translate_rounded,
+                          color: Colors.white,
+                          size: 18,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      IconButton.filled(
+                        style: IconButton.styleFrom(backgroundColor: AppTheme.onlineGreen),
+                        onPressed: () => _sendSpeechText(conf),
+                        icon: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Bottom Control Toolbar
+                Container(
+                  margin: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.cosmicCardBg,
+                    borderRadius: BorderRadius.circular(30),
+                    border: Border.all(color: AppTheme.cosmicCardBorder),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      _buildControlBtn(
+                        icon: conf.isCameraOn ? Icons.videocam : Icons.videocam_off,
+                        label: 'Camera',
+                        isActive: conf.isCameraOn,
+                        onTap: conf.toggleCamera,
+                      ),
+                      _buildControlBtn(
+                        icon: conf.isMuted ? Icons.mic_off : Icons.mic,
+                        label: 'Mic',
+                        isActive: !conf.isMuted,
+                        onTap: conf.toggleMute,
+                      ),
+                      GestureDetector(
+                        onTap: () => Navigator.of(context).pop(),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: AppTheme.liveRed,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(Icons.call_end, color: Colors.white, size: 18),
+                              SizedBox(width: 6),
+                              Text('Leave', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                            ],
+                          ),
+                        ),
+                      ),
+                      _buildControlBtn(
+                        icon: Icons.screen_share_outlined,
+                        label: conf.isScreenSharing ? 'Sharing' : 'Screen',
+                        isActive: conf.isScreenSharing,
+                        onTap: conf.toggleScreenShare,
+                      ),
+                      _buildControlBtn(
+                        icon: Icons.shield_outlined,
+                        label: 'Host',
+                        isActive: true,
+                        onTap: () => _openHostControlsModal(conf),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildVideoTile(ConferenceParticipant item) {
+    final color = item.isSelf ? Colors.indigo : Colors.teal;
+    final lang = item.language;
 
     return Container(
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.3),
+        color: color.withValues(alpha: 0.28),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.cosmicCardBorder),
+        border: Border.all(
+          color: item.isSpeaking ? AppTheme.onlineGreen : AppTheme.cosmicCardBorder,
+          width: item.isSpeaking ? 2 : 1,
+        ),
       ),
       child: Stack(
         alignment: Alignment.center,
@@ -195,23 +433,40 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
             radius: 26,
             backgroundColor: color,
             child: Text(
-              name.isNotEmpty ? name[0].toUpperCase() : '?',
+              item.displayName.isNotEmpty ? item.displayName[0].toUpperCase() : '?',
               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+            ),
+          ),
+          Positioned(
+            top: 8,
+            right: 8,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(8)),
+              child: Text('${lang.flagEmoji} ${lang.code.split('-').first.toUpperCase()}',
+                  style: const TextStyle(color: Colors.white, fontSize: 10)),
             ),
           ),
           Positioned(
             bottom: 8,
             left: 8,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: Colors.black54,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                name,
-                style: const TextStyle(color: Colors.white, fontSize: 10),
-              ),
+            right: 8,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    item.isSelf ? '${item.displayName} (You)' : item.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                Icon(
+                  item.isMuted ? Icons.mic_off : Icons.mic,
+                  color: item.isMuted ? Colors.redAccent : AppTheme.onlineGreen,
+                  size: 14,
+                ),
+              ],
             ),
           ),
         ],
@@ -241,7 +496,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
     );
   }
 
-  void _openHostControlsModal() {
+  void _openHostControlsModal(GroupConferenceService conf) {
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF1E1B4B),
@@ -264,24 +519,35 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
               ],
             ),
             const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(12)),
-              child: const Row(
-                children: [
-                  Icon(Icons.vpn_key_rounded, color: Colors.amberAccent, size: 18),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Meeting Code', style: TextStyle(color: Colors.white54, fontSize: 11)),
-                        Text('MTG-VID88', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
-                      ],
+            InkWell(
+              onTap: () {
+                Clipboard.setData(ClipboardData(text: widget.roomId ?? conf.roomGuid));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Room share code copied')),
+                );
+              },
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(12)),
+                child: Row(
+                  children: [
+                    const Icon(Icons.vpn_key_rounded, color: Colors.amberAccent, size: 18),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Room Name / Share ID', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                          Text(
+                            widget.roomName,
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  Icon(Icons.copy_rounded, color: Colors.white70, size: 18),
-                ],
+                    const Icon(Icons.copy_rounded, color: Colors.white70, size: 18),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 12),
@@ -291,27 +557,20 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
               title: const Text('Mute All Participants', style: TextStyle(color: Colors.white, fontSize: 14)),
               onTap: () {
                 Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('All participants muted by host')),
-                );
-              },
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.videocam_off_rounded, color: Colors.orangeAccent),
-              title: const Text('Turn Off All Cameras', style: TextStyle(color: Colors.white, fontSize: 14)),
-              onTap: () {
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('All participant cameras disabled')),
-                );
+                conf.muteAllParticipants();
               },
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.lock_outline_rounded, color: Color(0xFF818CF8)),
               title: const Text('Lock Meeting Room', style: TextStyle(color: Colors.white, fontSize: 14)),
-              trailing: Switch(value: false, onChanged: (_) {}),
+              trailing: Switch(
+                value: conf.isRoomLocked,
+                onChanged: (_) {
+                  conf.toggleRoomLock();
+                  Navigator.pop(ctx);
+                },
+              ),
             ),
           ],
         ),
@@ -319,4 +578,3 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
     );
   }
 }
-

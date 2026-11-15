@@ -26,13 +26,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
   final ApiClient _apiClient = ApiClient();
   bool _isLoading = false;
 
-  final Set<String> _followedChannels = {'Ahmad Tech TV', 'Bangla Natok Series', 'Independent Television', 'Drama Hub'};
-  final Map<String, String> _channelBellSettings = {
-    'Ahmad Tech TV': 'ALL',
-    'Bangla Natok Series': 'ALL',
-    'Independent Television': 'ALL',
-    'Drama Hub': 'ALL',
-  };
+  final Set<String> _followedChannels = {};
+  final Map<String, String> _channelBellSettings = {};
   String _videoSearchQuery = '';
   final TextEditingController _videoSearchController = TextEditingController();
 
@@ -207,211 +202,9 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     return catLower == selLower || titleLower.contains(selLower);
   }
 
-  final List<Map<String, dynamic>> _quickVideos = [
-    {
-      'title': 'A day in my life #vlog #bikelife',
-      'author': 'Tanzin Ahmed',
-      'views': '12.5K',
-      'duration': '00:28',
-      'category': 'Vlogs',
-      'avatar': 'https://i.pravatar.cc/150?img=1',
-      'thumbnail': 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-      'title': 'Bike stunt practice #bikelife',
-      'author': 'Rider Hridoy',
-      'views': '22.1K',
-      'duration': '00:45',
-      'category': 'Gaming',
-      'avatar': 'https://i.pravatar.cc/150?img=2',
-      'thumbnail': 'https://images.unsplash.com/photo-1558981806-ec527fa84c39?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-      'title': 'Beautiful moment in the nature 🌲',
-      'author': 'Travel With Shuvo',
-      'views': '18.7K',
-      'duration': '00:31',
-      'category': 'Vlogs',
-      'avatar': 'https://i.pravatar.cc/150?img=3',
-      'thumbnail': 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-      'title': 'Dance Vibes - Feel the beat! 💃',
-      'author': 'Nusrat Jahan',
-      'views': '9.3K',
-      'duration': '00:20',
-      'category': 'Music',
-      'avatar': 'https://i.pravatar.cc/150?img=4',
-      'thumbnail': 'https://images.unsplash.com/photo-1547153760-18fc86324498?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-      'title': 'Duniya Takaar Golam - Dramatic Teaser 🔥 #drama',
-      'author': 'Drama Hub',
-      'views': '84.2K',
-      'duration': '00:35',
-      'category': 'Drama',
-      'avatar': 'https://i.pravatar.cc/150?img=11',
-      'thumbnail': 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-      'title': 'Series Climax Scene - Watch till end! 📺 #series',
-      'author': 'Bangla Natok Series',
-      'views': '67.5K',
-      'duration': '00:42',
-      'category': 'Series',
-      'avatar': 'https://i.pravatar.cc/150?img=8',
-      'thumbnail': 'https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-      'title': 'Top 3 AI Tools You Must Use in 2026 💻 #tech',
-      'author': 'Ahmad Tech TV',
-      'views': '54.8K',
-      'duration': '00:38',
-      'category': 'Tech',
-      'avatar': 'https://i.pravatar.cc/150?img=7',
-      'thumbnail': 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-      'title': 'Breaking News Flash: Live Update 📰 #news',
-      'author': 'Independent Television',
-      'views': '41.3K',
-      'duration': '00:25',
-      'category': 'News',
-      'avatar': 'https://i.pravatar.cc/150?img=5',
-      'thumbnail': 'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-      'title': 'Insane 1v4 Clutch Win in Tournament 🎮 #gaming',
-      'author': 'Pro Gamer BD',
-      'views': '35.4K',
-      'duration': '00:29',
-      'category': 'Gaming',
-      'avatar': 'https://i.pravatar.cc/150?img=9',
-      'thumbnail': 'https://images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&w=600&q=80',
-    },
-    {
-      'title': 'Acoustic Guitar Riff Live Session 🎸 #music',
-      'author': 'Acoustic Beats',
-      'views': '29.7K',
-      'duration': '00:33',
-      'category': 'Music',
-      'avatar': 'https://i.pravatar.cc/150?img=10',
-      'thumbnail': 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=600&q=80',
-    },
-  ];
+  final List<Map<String, dynamic>> _quickVideos = [];
 
-  final List<Map<String, dynamic>> _fullVideos = [
-    {
-      'title': 'Duniya Takaar Golam | Episode 1 - The Rise',
-      'author': 'Drama Hub',
-      'views': '1.2M views',
-      'timeAgo': '3 days ago',
-      'duration': '18:42',
-      'category': 'Drama',
-      'thumbnail': 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80',
-      'avatar': 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
-      'seriesName': 'Duniya Takaar Golam',
-      'episodeNumber': 1,
-      'isVerified': true,
-    },
-    {
-      'title': 'Family Crisis | Complete Mega Series Finale',
-      'author': 'Bangla Natok Series',
-      'views': '890K views',
-      'timeAgo': '5 days ago',
-      'duration': '38:15',
-      'category': 'Series',
-      'thumbnail': 'https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&w=800&q=80',
-      'avatar': 'https://i.pravatar.cc/150?img=8',
-      'seriesName': 'Family Crisis',
-      'episodeNumber': 12,
-      'isVerified': true,
-    },
-    {
-      'title': 'New Digital Banking Era Explained | ITV Special',
-      'author': 'Independent Television',
-      'views': '341K views',
-      'timeAgo': '3 days ago',
-      'duration': '14:20',
-      'category': 'News',
-      'thumbnail': 'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?auto=format&fit=crop&w=800&q=80',
-      'avatar': 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
-      'isVerified': true,
-    },
-    {
-      'title': 'Viral Trend Analysis & Global Creator Economy',
-      'author': 'World News Network',
-      'views': '215K views',
-      'timeAgo': '4 days ago',
-      'duration': '14:10',
-      'category': 'News',
-      'thumbnail': 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=800&q=80',
-      'avatar': 'https://i.pravatar.cc/150?img=12',
-    },
-    {
-      'title': 'Exploring the Most Beautiful Places on Earth 🌍',
-      'author': 'Travel With Shuvo',
-      'views': '125K views',
-      'timeAgo': '2 days ago',
-      'duration': '24:35',
-      'category': 'Vlogs',
-      'thumbnail': 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=80',
-      'avatar': 'https://i.pravatar.cc/150?img=3',
-    },
-    {
-      'title': 'Success Mindset: Habits of Highly Successful People',
-      'author': 'Life Motivation',
-      'views': '98K views',
-      'timeAgo': '5 days ago',
-      'duration': '32:10',
-      'category': 'Trending',
-      'thumbnail': 'https://images.unsplash.com/photo-1475721027785-f74eccf877e2?auto=format&fit=crop&w=800&q=80',
-      'avatar': 'https://i.pravatar.cc/150?img=14',
-    },
-    {
-      'title': 'iPhone 16 Pro Max Deep Review & Gemini AI Test',
-      'author': 'Ahmad Tech TV',
-      'views': '390K views',
-      'timeAgo': '1 week ago',
-      'duration': '18:42',
-      'category': 'Tech',
-      'thumbnail': 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=800&q=80',
-      'avatar': 'https://i.pravatar.cc/150?img=7',
-      'isVerified': true,
-    },
-    {
-      'title': 'Street Food Tour: Best Hidden Gems 🍱',
-      'author': 'Food Explorer',
-      'views': '65K views',
-      'timeAgo': '1 week ago',
-      'duration': '15:20',
-      'category': 'Vlogs',
-      'thumbnail': 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80',
-      'avatar': 'https://i.pravatar.cc/150?img=15',
-    },
-    {
-      'title': 'Shundor Shondha | Official Acoustic Music Video 🎵',
-      'author': 'Acoustic Vibes BD',
-      'views': '850K views',
-      'timeAgo': '6 days ago',
-      'duration': '04:45',
-      'category': 'Music',
-      'thumbnail': 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=800&q=80',
-      'avatar': 'https://i.pravatar.cc/150?img=10',
-      'isVerified': true,
-    },
-    {
-      'title': 'PUBG Mobile Global Championship - Grand Final Highlights 🎮',
-      'author': 'Esports Arena',
-      'views': '1.1M views',
-      'timeAgo': '4 days ago',
-      'duration': '22:15',
-      'category': 'Gaming',
-      'thumbnail': 'https://images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&w=800&q=80',
-      'avatar': 'https://i.pravatar.cc/150?img=9',
-      'isVerified': true,
-    },
-  ];
+  final List<Map<String, dynamic>> _fullVideos = [];
 
   @override
   void initState() {
@@ -422,26 +215,28 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
   Future<void> _loadDynamicVideos() async {
     setState(() => _isLoading = true);
     final fetched = await _apiClient.fetchVideos();
-    if (fetched.isNotEmpty && mounted) {
-      setState(() {
-        final existingTitles = _quickVideos.map((v) => v['title']?.toString()).toSet();
-        for (var item in fetched) {
-          if (!existingTitles.contains(item.title)) {
-            _quickVideos.insert(0, {
-              'title': item.title,
-              'author': item.channelName ?? item.authorName,
-              'views': '${item.viewsCount}',
-              'duration': item.duration,
-              'category': item.category.isNotEmpty ? item.category : 'Vlogs',
-              'avatar': item.authorAvatar,
-              'thumbnail': item.thumbnailUrl,
-            });
-          }
-        }
-      });
-    }
     if (mounted) {
-      setState(() => _isLoading = false);
+      setState(() {
+        _quickVideos.clear();
+        _fullVideos.clear();
+        for (final item in fetched) {
+          final mapItem = {
+            'id': item.id,
+            'title': item.title,
+            'author': item.channelName ?? item.authorName,
+            'views': '${item.viewsCount} views',
+            'timeAgo': 'Recently',
+            'duration': item.duration,
+            'category': item.category.isNotEmpty ? item.category : 'General',
+            'avatar': item.authorAvatar,
+            'thumbnail': item.thumbnailUrl,
+            'videoUrl': item.videoUrl,
+          };
+          _fullVideos.add(mapItem);
+          _quickVideos.add(mapItem);
+        }
+        _isLoading = false;
+      });
     }
   }
 
@@ -1175,12 +970,20 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
               aspectRatio: 16 / 9,
               child: Stack(
                 children: [
-                  Image.network(
-                    thumbnail,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(color: const Color(0xFF1E293B)),
-                  ),
+                  if (thumbnail.trim().isNotEmpty)
+                    Image.network(
+                      thumbnail,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(color: const Color(0xFF1E293B)),
+                    )
+                  else
+                    Container(
+                      color: const Color(0xFF1E293B),
+                      child: const Center(
+                        child: Icon(Icons.play_circle_outline_rounded, color: Colors.white38, size: 48),
+                      ),
+                    ),
                   // Automatic TV Watermark Bug (Corner branding badge with avatar & name)
                   Positioned(
                     top: 8,
@@ -1209,13 +1012,15 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                           ),
                           ClipRRect(
                             borderRadius: BorderRadius.circular(8),
-                            child: Image.network(
-                              avatar,
-                              width: 15,
-                              height: 15,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => const Icon(Icons.tv_rounded, color: Colors.white, size: 12),
-                            ),
+                            child: avatar.trim().isNotEmpty
+                                ? Image.network(
+                                    avatar,
+                                    width: 15,
+                                    height: 15,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => const Icon(Icons.tv_rounded, color: Colors.white, size: 12),
+                                  )
+                                : const Icon(Icons.tv_rounded, color: Colors.white, size: 12),
                           ),
                           const SizedBox(width: 4.5),
                           Text(
@@ -1260,7 +1065,11 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                 children: [
                   CircleAvatar(
                     radius: 18,
-                    backgroundImage: NetworkImage(avatar),
+                    backgroundColor: const Color(0xFF1E293B),
+                    backgroundImage: avatar.trim().isNotEmpty ? NetworkImage(avatar) : null,
+                    child: avatar.trim().isEmpty
+                        ? const Icon(Icons.person_rounded, color: Colors.white70, size: 18)
+                        : null,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -1634,9 +1443,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                 authorName,
                                 style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
                               ),
-                              const Text(
-                                '125K Subscribers',
-                                style: TextStyle(color: Colors.white38, fontSize: 11),
+                              Text(
+                                _isSubscribed ? 'Subscribed' : 'Creator Channel',
+                                style: const TextStyle(color: Colors.white38, fontSize: 11),
                               ),
                             ],
                           ),

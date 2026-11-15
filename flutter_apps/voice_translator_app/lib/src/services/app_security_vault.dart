@@ -377,3 +377,4 @@ class AppSecurityVault {
     return diff == 0;
   }
 }
+

@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../config.dart';
 import '../incoming_ringtone.dart';
 import '../models.dart';
+import '../services/offline_messaging_queue.dart';
 import '../theme/app_theme.dart';
 import '../widgets/floating_mini_player_overlay.dart';
 import 'home_feed_screen.dart';
@@ -94,7 +95,11 @@ class _MainShellScreenState extends State<MainShellScreen> {
   Future<void> _pollIncomingCalls(String token) async {
     if (!mounted || _connectedToken != token) return;
     try {
-      final calls = await context.read<AppState>().api.incomingCalls(token);
+      final api = context.read<AppState>().api;
+      if (OfflineMessagingQueue.instance.pendingCount > 0) {
+        unawaited(OfflineMessagingQueue.instance.syncPending(api, token));
+      }
+      final calls = await api.incomingCalls(token);
       for (final call in calls) {
         if (!mounted || _connectedToken != token) return;
         await _showIncomingCall(Map<Object?, Object?>.from(call));

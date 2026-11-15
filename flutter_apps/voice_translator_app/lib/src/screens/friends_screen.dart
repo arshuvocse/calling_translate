@@ -16,7 +16,9 @@ import 'video_feed_screen.dart';
 enum FriendsTabFilter { requests, active, yourFriends, suggestions }
 
 class FriendsScreen extends StatefulWidget {
-  const FriendsScreen({super.key});
+  final List<Map<String, dynamic>>? initialSuggestions;
+
+  const FriendsScreen({super.key, this.initialSuggestions});
 
   @override
   State<FriendsScreen> createState() => _FriendsScreenState();
@@ -42,85 +44,11 @@ class _FriendsScreenState extends State<FriendsScreen> {
   List<AppUser> _apiActiveFriends = <AppUser>[];
   bool _loadedFromApi = false;
 
-  // Mock Request items exactly matching the user's provided screenshot
-  final List<Map<String, dynamic>> _initialRequests = [
-    {
-      'id': 'req-1',
-      'name': 'Alteen Islam',
-      'time': '10w',
-      'avatar': 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
-      'mutualCount': 0,
-      'mutualAvatars': <String>[],
-      'hasStoryRing': true,
-    },
-    {
-      'id': 'req-2',
-      'name': 'S M Meraz Hossain',
-      'time': '7h',
-      'avatar': 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
-      'mutualCount': 2,
-      'mutualAvatars': [
-        'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=100&q=80',
-        'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=100&q=80',
-      ],
-      'hasStoryRing': false,
-    },
-    {
-      'id': 'req-3',
-      'name': 'Sharfraz Khan',
-      'time': '41w',
-      'avatar': 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?auto=format&fit=crop&w=300&q=80',
-      'mutualCount': 72,
-      'mutualAvatars': [
-        'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=100&q=80',
-        'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=100&q=80',
-      ],
-      'hasStoryRing': false,
-    },
-    {
-      'id': 'req-4',
-      'name': 'Mim Akter',
-      'time': '5w',
-      'avatar': 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=300&q=80',
-      'mutualCount': 5,
-      'mutualAvatars': [
-        'https://images.unsplash.com/photo-1501196354995-cbb51c65aaea?auto=format&fit=crop&w=100&q=80',
-        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=100&q=80',
-      ],
-      'hasStoryRing': false,
-    },
-    {
-      'id': 'req-5',
-      'name': 'Yasin Arafat',
-      'time': '2d',
-      'avatar': 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&w=300&q=80',
-      'mutualCount': 0,
-      'mutualAvatars': <String>[],
-      'hasStoryRing': false,
-    },
-  ];
+  // Friend requests loaded strictly from API
+  final List<Map<String, dynamic>> _initialRequests = [];
 
-  // Suggestions items
-  final List<Map<String, dynamic>> _suggestions = [
-    {
-      'id': 'sug-1',
-      'name': 'Tanvir Ahmed',
-      'avatar': 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=200&q=80',
-      'mutualCount': 14,
-    },
-    {
-      'id': 'sug-2',
-      'name': 'Nabila Farhin',
-      'avatar': 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=200&q=80',
-      'mutualCount': 8,
-    },
-    {
-      'id': 'sug-3',
-      'name': 'Farhan Kabir',
-      'avatar': 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=200&q=80',
-      'mutualCount': 23,
-    },
-  ];
+  // Suggestions loaded from API
+  final List<Map<String, dynamic>> _suggestions = [];
 
   String _friendsSortOrder = 'Default';
 
@@ -128,6 +56,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
   void initState() {
     super.initState();
     _requests = List<Map<String, dynamic>>.from(_initialRequests);
+    if (widget.initialSuggestions != null) {
+      _suggestions.addAll(widget.initialSuggestions!);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadFriendsFromApi());
   }
 
@@ -795,7 +726,10 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   child: CircleAvatar(
                     radius: 35.5,
                     backgroundColor: const Color(0xFFE4E6EB),
-                    backgroundImage: NetworkImage(avatar),
+                    backgroundImage: avatar.trim().isNotEmpty ? NetworkImage(avatar) : null,
+                    child: avatar.trim().isEmpty
+                        ? const Icon(Icons.person_rounded, color: Color(0xFF64748B), size: 32)
+                        : null,
                   ),
                 ),
               )
@@ -803,7 +737,10 @@ class _FriendsScreenState extends State<FriendsScreen> {
               CircleAvatar(
                 radius: 40,
                 backgroundColor: const Color(0xFFE4E6EB),
-                backgroundImage: NetworkImage(avatar),
+                backgroundImage: avatar.trim().isNotEmpty ? NetworkImage(avatar) : null,
+                child: avatar.trim().isEmpty
+                    ? const Icon(Icons.person_rounded, color: Color(0xFF64748B), size: 36)
+                    : null,
               ),
             const SizedBox(width: 14),
 
@@ -1194,7 +1131,11 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   children: [
                     CircleAvatar(
                       radius: 36,
-                      backgroundImage: NetworkImage(avatar),
+                      backgroundColor: const Color(0xFFE4E6EB),
+                      backgroundImage: avatar.trim().isNotEmpty ? NetworkImage(avatar) : null,
+                      child: avatar.trim().isEmpty
+                          ? const Icon(Icons.person_rounded, color: Color(0xFF64748B), size: 32)
+                          : null,
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -1356,38 +1297,5 @@ class _FriendsScreenState extends State<FriendsScreen> {
     );
   }
 
-  static final List<AppUser> _fallbackFriends = [
-    AppUser(
-      id: '1',
-      displayName: 'Nusrat Jahan',
-      email: 'nusrat@example.com',
-      preferredSourceLanguage: 'bn-BD',
-      preferredTargetLanguage: 'en-US',
-      avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80',
-    ),
-    AppUser(
-      id: '2',
-      displayName: 'Rakib Hasan',
-      email: 'rakib@example.com',
-      preferredSourceLanguage: 'en-US',
-      preferredTargetLanguage: 'bn-BD',
-      avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
-    ),
-    AppUser(
-      id: '3',
-      displayName: 'Ariyan Shuvo',
-      email: 'shuvo@example.com',
-      preferredSourceLanguage: 'bn-BD',
-      preferredTargetLanguage: 'en-US',
-      avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80',
-    ),
-    AppUser(
-      id: '4',
-      displayName: 'Abir Hossain',
-      email: 'abir@example.com',
-      preferredSourceLanguage: 'en-US',
-      preferredTargetLanguage: 'bn-BD',
-      avatarUrl: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=200&q=80',
-    ),
-  ];
+  static final List<AppUser> _fallbackFriends = [];
 }

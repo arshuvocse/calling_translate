@@ -46,44 +46,8 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
         _isLoading = false;
       });
     } else if (mounted) {
-      // Fallback sample shorts if none uploaded
       setState(() {
-        _shorts = [
-          QuickVideoModel(
-            id: 'sample-short-1',
-            authorId: 'auth-1',
-            authorName: 'Tanzin Ahmed',
-            authorAvatar: 'https://i.pravatar.cc/150?img=1',
-            title: 'Exploring Cox\'s Bazar waves 🌊 #travel #bangla',
-            category: 'Travel',
-            videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
-            thumbnailUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=600&q=80',
-            duration: '00:28',
-            originalLanguage: 'bn',
-            viewsCount: 14500,
-            likesCount: 1200,
-            commentsCount: 95,
-            sharesCount: 34,
-            createdAt: DateTime.now(),
-          ),
-          QuickVideoModel(
-            id: 'sample-short-2',
-            authorId: 'auth-2',
-            authorName: 'Tech Master',
-            authorAvatar: 'https://i.pravatar.cc/150?img=11',
-            title: 'Gemini Live Voice AI in Action! 🚀 #ai #tech',
-            category: 'Tech',
-            videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyBlazes.mp4',
-            thumbnailUrl: 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=600&q=80',
-            duration: '00:45',
-            originalLanguage: 'en',
-            viewsCount: 28900,
-            likesCount: 3400,
-            commentsCount: 210,
-            sharesCount: 120,
-            createdAt: DateTime.now(),
-          ),
-        ];
+        _shorts = [];
         _isLoading = false;
       });
     }
@@ -101,6 +65,55 @@ class _ShortsFeedScreenState extends State<ShortsFeedScreen> {
       return const Scaffold(
         backgroundColor: Colors.black,
         body: Center(child: CircularProgressIndicator(color: AppTheme.cosmicAccentPurple)),
+      );
+    }
+
+    if (_shorts.isEmpty) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          backgroundColor: Colors.black,
+          elevation: 0,
+          title: const Text('Shorts', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.video_library_outlined, color: Colors.white38, size: 56),
+                const SizedBox(height: 12),
+                const Text(
+                  'No short videos yet',
+                  style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Record or upload your first short video to get started.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white60, fontSize: 13),
+                ),
+                const SizedBox(height: 18),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const HdCameraScreen()),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.cosmicAccentPurple,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                  ),
+                  icon: const Icon(Icons.videocam_rounded),
+                  label: const Text('Create Short Video'),
+                ),
+              ],
+            ),
+          ),
+        ),
       );
     }
 

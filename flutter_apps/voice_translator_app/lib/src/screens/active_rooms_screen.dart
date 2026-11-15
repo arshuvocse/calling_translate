@@ -1,15 +1,245 @@
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
-import 'voice_room_screen.dart';
-import 'video_room_screen.dart';
+import 'package:provider/provider.dart';
 
-/// Screen 5 from the Online Messaging & Communication Suite:
-/// "Rooms - Active rooms" with list of live Voice, Video, Study, and Project rooms.
-class ActiveRoomsScreen extends StatelessWidget {
+import '../app_state.dart';
+import '../models.dart';
+import '../theme/app_theme.dart';
+import 'video_room_screen.dart';
+import 'voice_room_screen.dart';
+
+/// Live multi-country Voice & Video conference rooms backed by `/api/rooms`.
+class ActiveRoomsScreen extends StatefulWidget {
   const ActiveRoomsScreen({super.key});
 
   @override
+  State<ActiveRoomsScreen> createState() => _ActiveRoomsScreenState();
+}
+
+class _ActiveRoomsScreenState extends State<ActiveRoomsScreen> {
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshRooms());
+  }
+
+  Future<void> _refreshRooms() async {
+    final appState = Provider.of<AppState>(context, listen: false);
+    if (!mounted) return;
+    setState(() => _loading = true);
+    try {
+      await appState.loadRooms();
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _openRoom(RoomModel room) {
+    final isVideo = room.roomType.toLowerCase().contains('video');
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => isVideo
+            ? VideoRoomScreen(roomName: room.name, roomId: room.id)
+            : VoiceRoomScreen(roomName: room.name, roomId: room.id),
+      ),
+    );
+  }
+
+  Future<void> _showJoinByCodeDialog() async {
+    final codeCtrl = TextEditingController();
+    bool isVideo = false;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Join Conference by Code / Name',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Participants from different countries using the same room code hear each other live in their own language.',
+                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: codeCtrl,
+                decoration: InputDecoration(
+                  hintText: 'e.g. GLOBAL-MEET-01',
+                  filled: true,
+                  fillColor: const Color(0xFFF1F5F9),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Center(child: Text('🎙️ Voice Room')),
+                      selected: !isVideo,
+                      onSelected: (_) => setModalState(() => isVideo = false),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ChoiceChip(
+                      label: const Center(child: Text('🎥 Video Room')),
+                      selected: isVideo,
+                      onSelected: (_) => setModalState(() => isVideo = true),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF7F32FF),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  onPressed: () {
+                    final code = codeCtrl.text.trim();
+                    if (code.isEmpty) return;
+                    Navigator.pop(ctx);
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => isVideo
+                            ? VideoRoomScreen(roomName: code, roomId: code)
+                            : VoiceRoomScreen(roomName: code, roomId: code),
+                      ),
+                    );
+                  },
+                  child: const Text('Join Multi-Country Room', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showCreateRoomDialog(BuildContext context) {
+    final titleController = TextEditingController();
+    bool isVideo = false;
+    bool creating = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return Padding(
+              padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2))),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text('Create Multi-Language Room', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: titleController,
+                    decoration: InputDecoration(
+                      hintText: 'Room Name (e.g. Dhaka-Tokyo Sync)',
+                      filled: true,
+                      fillColor: const Color(0xFFF1F5F9),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ChoiceChip(
+                          label: const Center(child: Text('🎙️ Voice Room')),
+                          selected: !isVideo,
+                          onSelected: (_) => setModalState(() => isVideo = false),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ChoiceChip(
+                          label: const Center(child: Text('🎥 Video Room')),
+                          selected: isVideo,
+                          onSelected: (_) => setModalState(() => isVideo = true),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF7F32FF),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      onPressed: creating
+                          ? null
+                          : () async {
+                              final name = titleController.text.trim();
+                              if (name.isEmpty) return;
+                              setModalState(() => creating = true);
+                              final appState = Provider.of<AppState>(context, listen: false);
+                              final nav = Navigator.of(context);
+                              final created = await appState.createRoom(name, isVideo ? 'Video' : 'Voice');
+                              if (!ctx.mounted || !mounted) return;
+                              Navigator.pop(ctx);
+                              nav.push(
+                                MaterialPageRoute(
+                                  builder: (_) => isVideo
+                                      ? VideoRoomScreen(roomName: name, roomId: created?.id ?? name)
+                                      : VoiceRoomScreen(roomName: name, roomId: created?.id ?? name),
+                                ),
+                              );
+                            },
+                      child: creating
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Text('Start Conference', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final appState = Provider.of<AppState>(context);
+    final rooms = appState.rooms;
+
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
@@ -31,7 +261,7 @@ class ActiveRoomsScreen extends StatelessWidget {
               ),
             ),
             Text(
-              'Active rooms',
+              'Global multi-language conference',
               style: TextStyle(
                 color: Color(0xFF64748B),
                 fontSize: 12,
@@ -39,95 +269,68 @@ class ActiveRoomsScreen extends StatelessWidget {
             ),
           ],
         ),
+        actions: [
+          TextButton.icon(
+            onPressed: _showJoinByCodeDialog,
+            icon: const Icon(Icons.vpn_key_rounded, size: 18, color: Color(0xFF7F32FF)),
+            label: const Text('Join Code', style: TextStyle(color: Color(0xFF7F32FF), fontWeight: FontWeight.bold)),
+          ),
+          IconButton(
+            onPressed: _loading ? null : _refreshRooms,
+            icon: const Icon(Icons.refresh_rounded, color: Color(0xFF0F172A)),
+          ),
+        ],
       ),
       body: Stack(
         children: [
-          ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 90),
-            children: [
-              // 1. Voice Room (Green)
-              _buildRoomCard(
-                context,
-                icon: Icons.graphic_eq_rounded,
-                iconColor: const Color(0xFF10B981),
-                bgColor: const Color(0xFFECFDF5),
-                title: 'Voice Room',
-                subtitle: '8 in room',
-                hasWaveform: true,
-                waveformColor: const Color(0xFF10B981),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const VoiceRoomScreen(roomName: 'Design Team'),
+          if (_loading && rooms.isEmpty)
+            const Center(child: CircularProgressIndicator())
+          else if (rooms.isEmpty)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.public_rounded, size: 56, color: Color(0xFF7F32FF)),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'No Active Conference Rooms Yet',
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
                     ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Create a new multi-country Voice or Video conference room or join using a shared room code. Every country hears speakers live in their own language.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            RefreshIndicator(
+              onRefresh: _refreshRooms,
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                itemCount: rooms.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 12),
+                itemBuilder: (context, idx) {
+                  final room = rooms[idx];
+                  final isVideo = room.roomType.toLowerCase().contains('video');
+                  return _buildRoomCard(
+                    context,
+                    icon: isVideo ? Icons.videocam_rounded : Icons.graphic_eq_rounded,
+                    iconColor: isVideo ? const Color(0xFF8B5CF6) : const Color(0xFF10B981),
+                    bgColor: isVideo ? const Color(0xFFF5F3FF) : const Color(0xFFECFDF5),
+                    title: room.name,
+                    subtitle: '${room.participantsCount} in room • ${room.roomType}',
+                    onTap: () => _openRoom(room),
                   );
                 },
               ),
+            ),
 
-              const SizedBox(height: 12),
-
-              // 2. Video Room (Purple)
-              _buildRoomCard(
-                context,
-                icon: Icons.videocam_rounded,
-                iconColor: const Color(0xFF8B5CF6),
-                bgColor: const Color(0xFFF5F3FF),
-                title: 'Video Room',
-                subtitle: '12 in room',
-                hasWaveform: true,
-                waveformColor: const Color(0xFF8B5CF6),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const VideoRoomScreen(roomName: 'Product Discussion'),
-                    ),
-                  );
-                },
-              ),
-
-              const SizedBox(height: 12),
-
-              // 3. Study Room (Blue)
-              _buildRoomCard(
-                context,
-                icon: Icons.school_rounded,
-                iconColor: const Color(0xFF3B82F6),
-                bgColor: const Color(0xFFEFF6FF),
-                title: 'Study Room',
-                subtitle: '4 in room',
-                hasWaveform: false,
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const VoiceRoomScreen(roomName: 'Study Room'),
-                    ),
-                  );
-                },
-              ),
-
-              const SizedBox(height: 12),
-
-              // 4. Project Room (Orange)
-              _buildRoomCard(
-                context,
-                icon: Icons.rocket_launch_rounded,
-                iconColor: const Color(0xFFF97316),
-                bgColor: const Color(0xFFFFF7ED),
-                title: 'Project Room',
-                subtitle: '6 in room',
-                hasWaveform: false,
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const VideoRoomScreen(roomName: 'Project Room'),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-
-          // Bottom Floating "+ Create Room" Pill Button
           Positioned(
             bottom: 24,
             left: 32,
@@ -154,12 +357,8 @@ class ActiveRoomsScreen extends StatelessWidget {
                     Icon(Icons.add_rounded, color: Colors.white, size: 20),
                     SizedBox(width: 8),
                     Text(
-                      'Create Room',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                      ),
+                      'Create Conference Room',
+                      style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
                     ),
                   ],
                 ),
@@ -178,8 +377,6 @@ class ActiveRoomsScreen extends StatelessWidget {
     required Color bgColor,
     required String title,
     required String subtitle,
-    required bool hasWaveform,
-    Color? waveformColor,
     required VoidCallback onTap,
   }) {
     return InkWell(
@@ -191,160 +388,33 @@ class ActiveRoomsScreen extends StatelessWidget {
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: const Color(0xFFE2E8F0)),
-          boxShadow: const [
-            BoxShadow(color: Color(0x04000000), blurRadius: 6, offset: Offset(0, 2)),
-          ],
         ),
         child: Row(
           children: [
-            // Circular Room Icon
             Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: iconColor,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, color: Colors.white, size: 22),
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(color: bgColor, shape: BoxShape.circle),
+              child: Icon(icon, color: iconColor, size: 24),
             ),
             const SizedBox(width: 14),
-
-            // Room Title & Subtitle
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF0F172A),
-                    ),
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF64748B),
-                    ),
-                  ),
+                  const SizedBox(height: 2),
+                  Text(subtitle, style: const TextStyle(fontSize: 13, color: Color(0xFF64748B))),
                 ],
               ),
             ),
-
-            // Right side: Audio Waveform graphic or Chevron
-            if (hasWaveform)
-              _buildMiniWaveform(waveformColor ?? iconColor)
-            else
-              const Icon(Icons.arrow_forward_ios_rounded, color: Color(0xFF94A3B8), size: 14),
+            const Icon(Icons.arrow_forward_ios_rounded, size: 15, color: Color(0xFF94A3B8)),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildMiniWaveform(Color color) {
-    final heights = [10.0, 18.0, 8.0, 24.0, 16.0, 28.0, 14.0, 20.0, 12.0, 26.0, 14.0, 8.0];
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: heights.map((h) {
-        return Container(
-          margin: const EdgeInsets.symmetric(horizontal: 1.5),
-          width: 3,
-          height: h,
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.8),
-            borderRadius: BorderRadius.circular(2),
-          ),
-        );
-      }).toList(),
-    );
-  }
-
-  void _showCreateRoomDialog(BuildContext context) {
-    final titleController = TextEditingController();
-    bool isVideo = false;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return Padding(
-              padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2))),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text('Create a New Room', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: titleController,
-                    decoration: InputDecoration(
-                      hintText: 'Room Name (e.g. Brainstorming)',
-                      filled: true,
-                      fillColor: const Color(0xFFF1F5F9),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ChoiceChip(
-                          label: const Center(child: Text('🎙️ Voice Room')),
-                          selected: !isVideo,
-                          onSelected: (val) => setModalState(() => isVideo = false),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ChoiceChip(
-                          label: const Center(child: Text('🎥 Video Room')),
-                          selected: isVideo,
-                          onSelected: (val) => setModalState(() => isVideo = true),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF7F32FF),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      ),
-                      onPressed: () {
-                        final name = titleController.text.trim().isEmpty ? 'Live Room' : titleController.text.trim();
-                        Navigator.pop(ctx);
-                        if (isVideo) {
-                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => VideoRoomScreen(roomName: name)));
-                        } else {
-                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => VoiceRoomScreen(roomName: name)));
-                        }
-                      },
-                      child: const Text('Start Room', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
     );
   }
 }

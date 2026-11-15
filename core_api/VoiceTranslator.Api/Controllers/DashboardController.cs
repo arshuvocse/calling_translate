@@ -12,6 +12,7 @@ namespace VoiceTranslator.Api.Controllers;
 public sealed class DashboardController(IApplicationDbContext dbContext) : ControllerBase
 {
     [HttpGet("galaxy")]
+    [HttpGet("summary")]
     public async Task<ActionResult<DashboardSummaryDto>> GetGalaxySummary(CancellationToken cancellationToken)
     {
         var users = await dbContext.Users

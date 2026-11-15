@@ -126,7 +126,7 @@ class _MeshNearbyRadarScreenState extends State<MeshNearbyRadarScreen> with Sing
           ),
           const SizedBox(height: 12),
           Text(
-            '${devices.isNotEmpty ? devices.length : 12} Devices Found',
+            '${devices.length} Devices Found',
             style: const TextStyle(
               color: Color(0xFF10B981),
               fontSize: 15,
@@ -137,15 +137,23 @@ class _MeshNearbyRadarScreenState extends State<MeshNearbyRadarScreen> with Sing
 
           // Devices List
           Expanded(
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
-              itemCount: devices.isNotEmpty ? devices.length : _fallbackDevices.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
-              itemBuilder: (ctx, idx) {
-                final d = devices.isNotEmpty ? devices[idx] : _fallbackDevices[idx];
-                return _buildDeviceItem(d);
-              },
-            ),
+            child: devices.isEmpty
+                ? const Center(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 28),
+                      child: Text(
+                        'No nearby offline peers detected yet. Tap Rescan Nearby Devices or open another offline node.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+                    itemCount: devices.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    itemBuilder: (ctx, idx) => _buildDeviceItem(devices[idx]),
+                  ),
           ),
 
           // Bottom Refresh Button
@@ -256,15 +264,6 @@ class _MeshNearbyRadarScreenState extends State<MeshNearbyRadarScreen> with Sing
       }),
     );
   }
-
-  static final List<Map<String, dynamic>> _fallbackDevices = [
-    {'name': 'Arafat Rahman', 'distance': '12 m', 'signalBars': 4},
-    {'name': 'Sadia Islam', 'distance': '18 m', 'signalBars': 4},
-    {'name': 'Rakib Hasan', 'distance': '25 m', 'signalBars': 3},
-    {'name': 'Mim Akter', 'distance': '32 m', 'signalBars': 3},
-    {'name': 'Taufiq Ahmed', 'distance': '45 m', 'signalBars': 2},
-    {'name': 'Nusrat Jahan', 'distance': '58 m', 'signalBars': 2},
-  ];
 }
 
 class _LightRadarPainter extends CustomPainter {

@@ -129,7 +129,11 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(900, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    await tester.pumpWidget(_wrapWithState(const FriendsScreen()));
+    await tester.pumpWidget(_wrapWithState(const FriendsScreen(
+      initialSuggestions: [
+        {'id': 'sug-test-1', 'name': 'Test Friend', 'avatar': '', 'mutualCount': 2},
+      ],
+    )));
     await tester.pump(const Duration(milliseconds: 300));
 
     // Switch to Suggestions tab
@@ -200,7 +204,11 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
     // When FriendsScreen is the root route (canPop == false), back icon must not appear.
-    await tester.pumpWidget(_wrapWithState(const FriendsScreen()));
+    await tester.pumpWidget(_wrapWithState(const FriendsScreen(
+      initialSuggestions: [
+        {'id': 'sug-test-1', 'name': 'Test Friend', 'avatar': '', 'mutualCount': 2},
+      ],
+    )));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.byIcon(Icons.arrow_back_ios_new), findsNothing);
 

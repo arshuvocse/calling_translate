@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../api_client.dart';
 import '../app_state.dart';
 import '../models.dart';
+import '../services/platform_audio_bridge.dart';
 import 'hd_camera_screen.dart';
 
 class CreateUnifiedPostScreen extends StatefulWidget {
@@ -159,16 +160,9 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this, initialIndex: widget.initialTabIndex);
-    _videoUrl = widget.initialVideoUrl ?? 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4';
+    _videoUrl = widget.initialVideoUrl;
     _thumbnailUrl = widget.initialThumbnailUrl;
     _hasCustomThumbnail = widget.initialThumbnailUrl != null;
-
-    // International English Defaults:
-    _videoTitleController.text = 'My Travel Vlog | Episode 1';
-    _videoDescController.text = 'Welcome to my latest video! Feel free to like, share, and comment.';
-    _seriesNameController.text = 'Travel Diaries';
-    _episodeNumberController.text = '1';
-    _tagsController.text = '#Vlog #Travel #Life';
   }
 
   @override
@@ -219,15 +213,15 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
       final newVideo = FullVideoModel(
         id: 'normal-vid-${DateTime.now().millisecondsSinceEpoch}',
         authorId: appState.currentUser?.userId ?? 'me',
-        authorName: appState.currentUser?.displayName ?? 'Md Babu Sarder',
-        authorAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80',
+        authorName: appState.currentUser?.displayName ?? 'Creator',
+        authorAvatar: '',
         title: text.isNotEmpty ? text : 'Direct Video Post',
         description: text,
         category: 'Vlog',
         videoUrl: _postAttachedVideoUrl!,
-        thumbnailUrl: _postAttachedImageUrl ?? 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80',
+        thumbnailUrl: _postAttachedImageUrl ?? '',
         duration: '01:15',
-        viewsCount: 1,
+        viewsCount: 0,
         likesCount: 0,
         commentsCount: 0,
         sharesCount: 0,
@@ -244,7 +238,7 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
           content: Text('Post published successfully! 🎉'),
         ),
       );
-      Navigator.pop(context);
+      Navigator.pop(context, true);
     }
   }
 
@@ -266,7 +260,7 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
     // Natural video frame fallback if no custom thumbnail was added:
     final effectiveThumbnail = (_hasCustomThumbnail && _thumbnailUrl != null)
         ? _thumbnailUrl!
-        : 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80';
+        : '';
 
     if (token != null) {
       await _api.uploadVideo(
@@ -276,8 +270,8 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
         videoType: 'Full',
         category: _videoCategory,
         videoUrl: _videoUrl,
-        thumbnailUrl: effectiveThumbnail,
-        duration: '18:42',
+        thumbnailUrl: effectiveThumbnail.isNotEmpty ? effectiveThumbnail : null,
+        duration: '00:00',
         tags: tags,
       );
     }
@@ -286,15 +280,15 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
     final newVideo = FullVideoModel(
       id: 'custom-vid-${DateTime.now().millisecondsSinceEpoch}',
       authorId: appState.currentUser?.userId ?? 'me',
-      authorName: appState.currentUser?.displayName ?? 'Md Babu Sarder',
-      authorAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80',
+      authorName: appState.currentUser?.displayName ?? 'Creator',
+      authorAvatar: '',
       title: title,
       description: _videoDescController.text.trim(),
       category: _videoCategory,
-      videoUrl: _videoUrl ?? 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
+      videoUrl: _videoUrl ?? '',
       thumbnailUrl: effectiveThumbnail,
-      duration: '18:42',
-      viewsCount: 1,
+      duration: '00:00',
+      viewsCount: 0,
       likesCount: 0,
       commentsCount: 0,
       sharesCount: 0,
@@ -317,7 +311,7 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
           content: Text('Video published successfully! 🎬'),
         ),
       );
-      Navigator.pop(context);
+      Navigator.pop(context, true);
     }
   }
 
@@ -781,10 +775,13 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
                     icon: Icons.image_rounded,
                     iconColor: const Color(0xFF10B981),
                     label: 'Photo',
-                    onTap: () {
-                      setState(() {
-                        _postAttachedImageUrl = _thumbnailPresets[1];
-                      });
+                    onTap: () async {
+                      final picked = await PlatformAudioBridge.pickMediaFile(accept: 'image/*');
+                      if (picked != null && picked.dataUrl.isNotEmpty && mounted) {
+                        setState(() {
+                          _postAttachedImageUrl = picked.dataUrl;
+                        });
+                      }
                     },
                   ),
                   const SizedBox(width: 14),
@@ -792,16 +789,19 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
                     icon: Icons.videocam_rounded,
                     iconColor: const Color(0xFF38BDF8),
                     label: 'Direct Video',
-                    onTap: () {
-                      setState(() {
-                        _postAttachedVideoUrl = 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4';
-                      });
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          backgroundColor: Color(0xFF10B981),
-                          content: Text('Original video attached! You can post it directly without any custom thumbnail.'),
-                        ),
-                      );
+                    onTap: () async {
+                      final picked = await PlatformAudioBridge.pickMediaFile(accept: 'video/*');
+                      if (picked != null && picked.dataUrl.isNotEmpty && mounted) {
+                        setState(() {
+                          _postAttachedVideoUrl = picked.dataUrl;
+                        });
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            backgroundColor: const Color(0xFF10B981),
+                            content: Text('Attached video: ${picked.name}'),
+                          ),
+                        );
+                      }
                     },
                   ),
                   const SizedBox(width: 14),
@@ -1002,9 +1002,12 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
                             children: [
                               Icon(_hasCustomThumbnail ? Icons.edit : Icons.add_photo_alternate_rounded, color: const Color(0xFF00C6FF), size: 16),
                               const SizedBox(width: 8),
-                              Text(
-                                _hasCustomThumbnail ? 'Change Thumbnail' : 'Add Custom Thumbnail (Optional)',
-                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                              Flexible(
+                                child: Text(
+                                  _hasCustomThumbnail ? 'Change Thumbnail' : 'Add Custom Thumbnail (Optional)',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                                ),
                               ),
                             ],
                           ),
@@ -1063,7 +1066,13 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
                 activeColor: const Color(0xFF7C3AED),
                 onChanged: (val) => setState(() => _isDramaSeries = val ?? true),
               ),
-              const Text('Drama Series / Episode Sequence', style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600)),
+              const Expanded(
+                child: Text(
+                  'Drama Series / Episode Sequence',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+              ),
             ],
           ),
           if (_isDramaSeries) ...[

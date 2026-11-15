@@ -4,17 +4,21 @@ namespace VoiceTranslator.Infrastructure.Ai;
 
 public sealed class MockTranslationService : ITranslationService
 {
-    public Task<string> TranslateAsync(string text, string sourceLanguage, string targetLanguage, CancellationToken cancellationToken)
+    public Task<TranslationResult> TranslateAsync(
+        string text,
+        string sourceLanguage,
+        string targetLanguage,
+        TranslationContext context,
+        CancellationToken cancellationToken)
     {
-        // Replace this class with Google Translate, OpenAI, Azure Translator, or another translation provider.
-        var translated = targetLanguage switch
+        var translated = targetLanguage.Split('-', '_')[0].ToLowerInvariant() switch
         {
-            "bn" => "হ্যালো, আপনি কেমন আছেন?",
-            "en" => "Hello, how are you?",
-            "hi" => "नमस्ते, आप कैसे हैं?",
-            "ar" => "مرحبا، كيف حالك؟",
+            "bn" => "আমি ভালো আছি।",
+            "en" => "I am doing well.",
+            "hi" => "मैं ठीक हूँ।",
+            "ar" => "أنا بخير.",
             _ => $"[{targetLanguage}] {text}"
         };
-        return Task.FromResult(translated);
+        return Task.FromResult(new TranslationResult(translated, sourceLanguage, targetLanguage, text.Length, true));
     }
 }

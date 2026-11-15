@@ -1244,6 +1244,18 @@ class _ChatScreenState extends State<ChatScreen> {
         if (mounted) setState(() => loading = false);
         return;
       }
+      final cached = await OfflineMessagingQueue.instance.getCachedMessagesForPeer(widget.remoteUser.id);
+      if (cached.isNotEmpty && mounted) {
+        setState(() {
+          messages
+            ..clear()
+            ..addAll(cached);
+          messageIds
+            ..clear()
+            ..addAll(cached.map((x) => x.id));
+          loading = false;
+        });
+      }
       final token = user.token;
       final connection = signalr.HubConnectionBuilder()
           .withUrl(
@@ -1316,34 +1328,49 @@ class _ChatScreenState extends State<ChatScreen> {
         }
       });
 
+      if (!mounted) return;
+      final apiClient = context.read<AppState>().api;
       hub = connection;
       await connection.start();
+
+      await OfflineMessagingQueue.instance.syncPending(
+        apiClient,
+        user.token,
+      );
 
       final result = await connection.invoke(
         'GetChatHistory',
         args: [widget.remoteUser.id],
       );
       final loaded = _messagesFromResult(result);
-      final initialMessages = loaded.isNotEmpty ? loaded : _getDefaultDemoMessages();
+      final pending = OfflineMessagingQueue.instance.getPendingMessagesForPeer(widget.remoteUser.id);
+      final combined = <ChatMessage>[...loaded];
+      final seenIds = loaded.map((x) => x.id).toSet();
+      for (final p in pending) {
+        if (seenIds.add(p.id)) combined.add(p);
+      }
+      combined.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      await OfflineMessagingQueue.instance.cacheConversation(widget.remoteUser.id, combined);
+
       if (!mounted) return;
       setState(() {
         messages
           ..clear()
-          ..addAll(initialMessages);
+          ..addAll(combined);
         messageIds
           ..clear()
-          ..addAll(initialMessages.map((x) => x.id));
+          ..addAll(combined.map((x) => x.id));
+        error = null;
         loading = false;
       });
       _scrollToBottom();
     } catch (e) {
+      final cached = await OfflineMessagingQueue.instance.getCachedMessagesForPeer(widget.remoteUser.id);
       if (!mounted) return;
-      final currentUserId = context.read<AppState>().currentUser?.userId ?? 'babu-current';
       setState(() {
-        if (messages.isEmpty) {
-          final demo = _getDefaultDemoMessages(currentUserId);
-          messages.addAll(demo);
-          messageIds.addAll(demo.map((x) => x.id));
+        if (messages.isEmpty && cached.isNotEmpty) {
+          messages.addAll(cached);
+          messageIds.addAll(cached.map((x) => x.id));
         }
         loading = false;
       });
@@ -1385,6 +1412,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
     if (hub == null) {
       OfflineMessagingQueue.instance.enqueueMessage(
+        clientMessageId: clientMessageId,
         senderUserId: currentUserId,
         recipientUserId: widget.remoteUser.id,
         message: optimisticMsg.message,
@@ -1392,6 +1420,7 @@ class _ChatScreenState extends State<ChatScreen> {
         mediaUrl: mediaUrl,
         voiceDurationSeconds: voiceDurationSeconds,
       );
+      unawaited(OfflineMessagingQueue.instance.cacheConversation(widget.remoteUser.id, messages));
       return;
     }
 
@@ -1412,15 +1441,18 @@ class _ChatScreenState extends State<ChatScreen> {
       );
       final serverMsg = _messageFromValue(result);
       if (serverMsg != null && mounted) {
+        await OfflineMessagingQueue.instance.markSent(clientMessageId);
         setState(() {
           final idx = messages.indexWhere((m) => m.clientMessageId == clientMessageId);
           if (idx != -1) {
             messages[idx] = serverMsg;
           }
         });
+        unawaited(OfflineMessagingQueue.instance.cacheConversation(widget.remoteUser.id, messages));
       }
     } catch (e) {
       OfflineMessagingQueue.instance.enqueueMessage(
+        clientMessageId: clientMessageId,
         senderUserId: currentUserId,
         recipientUserId: widget.remoteUser.id,
         message: optimisticMsg.message,
@@ -1428,7 +1460,8 @@ class _ChatScreenState extends State<ChatScreen> {
         mediaUrl: mediaUrl,
         voiceDurationSeconds: voiceDurationSeconds,
       );
-      if (mounted) setState(() => error = _friendlyError(e));
+      unawaited(OfflineMessagingQueue.instance.cacheConversation(widget.remoteUser.id, messages));
+      if (mounted) setState(() => error = 'Queued offline — will auto-send when online');
     } finally {
       if (mounted) setState(() => sending = false);
     }
@@ -1481,101 +1514,5 @@ class _ChatScreenState extends State<ChatScreen> {
         curve: Curves.easeOut,
       );
     });
-  }
-
-  String _friendlyError(Object error) {
-    final message = error.toString().replaceFirst('Exception: ', '').trim();
-    return message.isEmpty ? 'Chat failed.' : message;
-  }
-
-  List<ChatMessage> _getDefaultDemoMessages([String? userId]) {
-    final currentUserId = userId ?? (mounted ? context.read<AppState>().currentUser?.userId : null) ?? 'babu-current';
-    final remoteId = widget.remoteUser.id;
-    final now = DateTime.now();
-
-    return [
-      ChatMessage(
-        id: 'msg-demo-1',
-        senderUserId: remoteId,
-        recipientUserId: currentUserId,
-        message: 'Hi Babu! 👋',
-        messageType: 'Text',
-        createdAt: now.subtract(const Duration(minutes: 5)),
-        clientMessageId: 'demo-1',
-        deliveryStatus: 'Read',
-      ),
-      ChatMessage(
-        id: 'msg-demo-2',
-        senderUserId: currentUserId,
-        recipientUserId: remoteId,
-        message: 'Hi! How are you?',
-        messageType: 'Text',
-        createdAt: now.subtract(const Duration(minutes: 4)),
-        clientMessageId: 'demo-2',
-        deliveryStatus: 'Read',
-      ),
-      ChatMessage(
-        id: 'msg-demo-3',
-        senderUserId: remoteId,
-        recipientUserId: currentUserId,
-        message: "I'm good. Check this out 😍",
-        messageType: 'Text',
-        createdAt: now.subtract(const Duration(minutes: 3)),
-        clientMessageId: 'demo-3',
-        deliveryStatus: 'Read',
-      ),
-      ChatMessage(
-        id: 'msg-demo-4',
-        senderUserId: remoteId,
-        recipientUserId: currentUserId,
-        message: '',
-        messageType: 'Photo',
-        mediaUrl: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80',
-        createdAt: now.subtract(const Duration(minutes: 3)),
-        clientMessageId: 'demo-4',
-        deliveryStatus: 'Read',
-      ),
-      ChatMessage(
-        id: 'msg-demo-5',
-        senderUserId: currentUserId,
-        recipientUserId: remoteId,
-        message: 'Voice Note (0:18)',
-        messageType: 'Audio',
-        voiceDurationSeconds: 18,
-        createdAt: now.subtract(const Duration(minutes: 2)),
-        clientMessageId: 'demo-5',
-        deliveryStatus: 'Read',
-      ),
-      ChatMessage(
-        id: 'msg-demo-6',
-        senderUserId: currentUserId,
-        recipientUserId: remoteId,
-        message: 'Wow! Beautiful 😍',
-        messageType: 'Text',
-        createdAt: now.subtract(const Duration(minutes: 2)),
-        clientMessageId: 'demo-6',
-        deliveryStatus: 'Read',
-      ),
-      ChatMessage(
-        id: 'msg-demo-7',
-        senderUserId: remoteId,
-        recipientUserId: currentUserId,
-        message: "Let's catch up today?",
-        messageType: 'Text',
-        createdAt: now.subtract(const Duration(minutes: 1)),
-        clientMessageId: 'demo-7',
-        deliveryStatus: 'Read',
-      ),
-      ChatMessage(
-        id: 'msg-demo-8',
-        senderUserId: currentUserId,
-        recipientUserId: remoteId,
-        message: 'Sure! After 7 PM',
-        messageType: 'Text',
-        createdAt: now,
-        clientMessageId: 'demo-8',
-        deliveryStatus: 'Read',
-      ),
-    ];
   }
 }

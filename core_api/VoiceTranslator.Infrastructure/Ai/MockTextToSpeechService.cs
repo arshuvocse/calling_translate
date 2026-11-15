@@ -5,10 +5,14 @@ namespace VoiceTranslator.Infrastructure.Ai;
 
 public sealed class MockTextToSpeechService : ITextToSpeechService
 {
-    public Task<byte[]> SynthesizeAsync(string text, string targetLanguage, CancellationToken cancellationToken)
+    public Task<AudioResult> SynthesizeAsync(
+        string text,
+        string targetLanguage,
+        VoiceOptions options,
+        CancellationToken cancellationToken)
     {
-        // Replace this class with OpenAI TTS, ElevenLabs, Coqui, Azure Speech, or another TTS provider.
-        return Task.FromResult(GenerateToneWavBytes());
+        var wav = GenerateToneWavBytes();
+        return Task.FromResult(new AudioResult(wav, "audio/wav", 1000, text.Length, true));
     }
 
     private static byte[] GenerateToneWavBytes()

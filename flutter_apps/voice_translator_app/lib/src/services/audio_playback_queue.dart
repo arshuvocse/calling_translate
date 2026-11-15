@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
+import 'platform_audio_bridge.dart';
 import 'realtime_voice_changer_service.dart';
 
 class AudioChunkItem {
@@ -61,6 +62,7 @@ class AudioPlaybackQueue {
 
   void setVoicePreset(VoiceChangerPreset preset) {
     _voicePreset = preset;
+    PlatformAudioBridge.setVoicePreset(preset);
     try {
       _player.setPlaybackRate(preset.playbackRate.clamp(0.5, 2.0));
     } catch (_) {}
@@ -69,6 +71,14 @@ class AudioPlaybackQueue {
   /// Plays a standalone audio sample (e.g. voice effect preview) immediately.
   Future<void> playSampleBytes(Uint8List bytes) async {
     if (bytes.isEmpty || _isMuted) return;
+    if (kIsWeb) {
+      final played = PlatformAudioBridge.playBase64WithEffect(
+        base64Encode(bytes),
+        _voicePreset,
+        () {},
+      );
+      if (played) return;
+    }
     try {
       await _player.setPlaybackRate(_voicePreset.playbackRate.clamp(0.5, 2.0));
       await _player.play(BytesSource(bytes));
@@ -135,6 +145,15 @@ class AudioPlaybackQueue {
     }
 
     try {
+      if (kIsWeb && !_voicePreset.isIdentity) {
+        final played = PlatformAudioBridge.playBase64WithEffect(
+          next.audioBase64,
+          _voicePreset,
+          _onChunkCompleted,
+        );
+        if (played) return;
+      }
+
       final rawBytes = base64Decode(next.audioBase64);
       final bytes = RealtimeVoiceChangerService.transformWavIfApplicable(
         rawBytes,

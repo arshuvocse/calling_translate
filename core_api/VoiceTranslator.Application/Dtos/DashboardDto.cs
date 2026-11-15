@@ -11,4 +11,8 @@ public sealed record DashboardSummaryDto(
     int TotalActiveUsers,
     int ActiveRoomsCount,
     int TotalSpacesCount,
-    IReadOnlyList<ActiveUserDto> ActiveUsers);
+    IReadOnlyList<ActiveUserDto> ActiveUsers)
+{
+    public int ActiveUsersCount => TotalActiveUsers;
+    public IReadOnlyList<ActiveUserDto> RecentUsers => ActiveUsers;
+}

@@ -146,10 +146,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Your note'), findsOneWidget);
-      expect(find.text('Living my best life ✨'), findsOneWidget);
-      expect(find.text('Coffee time ☕'), findsOneWidget);
-      expect(find.text('Coding SkayHigh 💻'), findsOneWidget);
-      expect(find.text('Tanja'), findsOneWidget);
+      expect(find.text('Share a note...'), findsOneWidget);
+      expect(find.text('Tanja'), findsNothing);
     });
 
     test('Req 3: Voice changer supports 50+ countries and global regions', () {
@@ -310,8 +308,25 @@ void main() {
 
     testWidgets('Req 9 & 10: Video Feed removed subtabs, has Unified Feed with YouTube Subscribe & Bell Icon', (tester) async {
       await tester.binding.setSurfaceSize(const Size(430, 932));
+      final appState = AppState()
+        ..addUploadedVideo(FullVideoModel(
+          id: 'test-vid-1',
+          authorId: 'u1',
+          authorName: 'Creator Channel',
+          authorAvatar: '',
+          title: 'Sample Test Upload',
+          category: 'Tech',
+          videoUrl: 'https://example.com/v.mp4',
+          thumbnailUrl: '',
+          duration: '01:00',
+          viewsCount: 0,
+          likesCount: 0,
+          commentsCount: 0,
+          sharesCount: 0,
+          createdAt: DateTime.now(),
+        ));
 
-      await tester.pumpWidget(createTestApp(const VideoFeedScreen()));
+      await tester.pumpWidget(createTestApp(const VideoFeedScreen(), appState: appState));
       await tester.pumpAndSettle();
 
       // Verify tabs are removed per User Req 1
@@ -320,8 +335,12 @@ void main() {
       expect(find.text('Full Video'), findsNothing);
       expect(find.text('Subscriptions'), findsNothing);
 
-      // Verify Subscribe / Following and Notification Bell (Icons.notifications_active)
+      // Verify Subscribe -> Subscribed + Notification Bell (Icons.notifications_active)
       expect(find.text('Subscribe'), findsWidgets);
+      await tester.tap(find.text('Subscribe').first);
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.notifications_none_rounded).first);
+      await tester.pump();
       expect(find.byIcon(Icons.notifications_active), findsWidgets);
     });
 
@@ -377,15 +396,24 @@ void main() {
       expect(find.text('𝕏'), findsOneWidget);
     });
 
-    testWidgets('Req 15 (Latest): Signal Chat List displays WhatsApp-style Locked Chats folder & lock chip', (tester) async {
+    testWidgets('Req 15 (Latest): Signal Chat List hides Locked Chats by default and reveals after repeated pull-down', (tester) async {
       await tester.binding.setSurfaceSize(const Size(430, 932));
 
       await tester.pumpWidget(createTestApp(const SignalChatListScreen()));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
-      expect(find.text('Locked Chats'), findsOneWidget);
+      expect(find.text('Locked Chats'), findsNothing);
       expect(find.text('Locked 🔒'), findsOneWidget);
+
+      final chatList = find.byType(ListView).last;
+      await tester.drag(chatList, const Offset(0, 160));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Pull down again to reveal Locked Chats'), findsOneWidget);
+
+      await tester.drag(chatList, const Offset(0, 160));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Locked Chats'), findsOneWidget);
     });
 
     testWidgets('Req 16 (Latest): Create Unified Post provides Filter Groups and Direct Video Attachment', (tester) async {

@@ -26,14 +26,47 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
   String _selectedCategory = 'All';
   String _searchQuery = '';
   String _currentMood = 'Available';
-  String _myShortNote = 'Living my best life ✨';
+  String _myShortNote = 'Share a note...';
   final TextEditingController _searchController = TextEditingController();
 
   Set<String> _lockedChatIds = {};
   final Set<String> _mutedChatIds = {};
   final Set<String> _deletedChatIds = {};
   bool _isLockedUnlocked = false;
+  bool _lockedFolderRevealed = false;
+  int _topPullCount = 0;
+  bool _pullGestureHandled = false;
   static const String _lockedChatsKey = 'skayhigh_locked_chats';
+
+  void _registerTopPullAttempt({bool forceReveal = false}) {
+    if (_lockedFolderRevealed) return;
+    setState(() {
+      _topPullCount += 1;
+      if (forceReveal || _topPullCount >= 2) {
+        _lockedFolderRevealed = true;
+        _topPullCount = 0;
+      }
+    });
+  }
+
+  bool _handleChatListScroll(ScrollNotification notification) {
+    if (notification is ScrollStartNotification) {
+      _pullGestureHandled = false;
+    } else if (notification is OverscrollNotification) {
+      if (notification.overscroll < -12 && !_pullGestureHandled) {
+        _pullGestureHandled = true;
+        _registerTopPullAttempt(forceReveal: notification.overscroll.abs() > 130 && _topPullCount >= 1);
+      }
+    } else if (notification is ScrollUpdateNotification) {
+      if (notification.metrics.pixels < -24 && !_pullGestureHandled) {
+        _pullGestureHandled = true;
+        _registerTopPullAttempt(forceReveal: notification.metrics.pixels < -130 && _topPullCount >= 1);
+      }
+    } else if (notification is ScrollEndNotification) {
+      _pullGestureHandled = false;
+    }
+    return false;
+  }
 
   Future<void> _loadLockedChats() async {
     try {
@@ -228,47 +261,7 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
     );
   }
 
-  final List<Map<String, dynamic>> _storiesAndNotes = [
-    {
-      'id': 'sn-1',
-      'name': 'Tanja Becker',
-      'avatar': 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&q=80',
-      'note': 'Coffee time ☕',
-      'hasStory': true,
-      'musicTitle': 'Mon Amar',
-    },
-    {
-      'id': 'sn-2',
-      'name': 'Ariyan Shuvo',
-      'avatar': 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80',
-      'note': 'Coding SkayHigh 💻',
-      'hasStory': true,
-      'musicTitle': 'Levitating',
-    },
-    {
-      'id': 'sn-3',
-      'name': 'Sadia Islam',
-      'avatar': 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
-      'note': 'Blessed day ✨',
-      'hasStory': true,
-      'musicTitle': 'Shada Shada Kala Kala',
-    },
-    {
-      'id': 'sn-4',
-      'name': 'Abir Hossain',
-      'avatar': 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=200&q=80',
-      'note': 'Gym mode 💪',
-      'hasStory': false,
-    },
-    {
-      'id': 'sn-5',
-      'name': 'Mother',
-      'avatar': 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
-      'note': 'Stay safe ❤️',
-      'hasStory': true,
-      'musicTitle': 'Ami Banglay Gaan Gai',
-    },
-  ];
+  final List<Map<String, dynamic>> _storiesAndNotes = [];
 
   @override
   void initState() {
@@ -517,118 +510,9 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
     super.dispose();
   }
 
-  final List<Map<String, dynamic>> _mockConversations = const [
-    {
-      'id': '1',
-      'name': 'Nusrat Jahan',
-      'lastMsg': 'Typing...',
-      'isTyping': true,
-      'time': '9:41 AM',
-      'unread': 2,
-      'avatar': 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80',
-      'sourceLang': 'bn-BD',
-      'targetLang': 'en-US',
-    },
-    {
-      'id': '2',
-      'name': 'Rakib Hasan',
-      'lastMsg': 'Thanks for the file',
-      'isTyping': false,
-      'time': '9:30 AM',
-      'unread': 1,
-      'avatar': 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
-      'sourceLang': 'en-US',
-      'targetLang': 'bn-BD',
-    },
-    {
-      'id': '3',
-      'name': 'Ariyan Shuvo',
-      'lastMsg': 'Voice message',
-      'isAudio': true,
-      'time': 'Yesterday',
-      'unread': 0,
-      'avatar': 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80',
-      'sourceLang': 'bn-BD',
-      'targetLang': 'en-US',
-    },
-    {
-      'id': '4',
-      'name': 'Mother',
-      'lastMsg': 'Take care of yourself',
-      'isTyping': false,
-      'time': 'Yesterday',
-      'unread': 0,
-      'avatar': 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&q=80',
-      'sourceLang': 'bn-BD',
-      'targetLang': 'en-US',
-    },
-    {
-      'id': '5',
-      'name': 'Abir Hossain',
-      'lastMsg': 'Check this out',
-      'isTyping': false,
-      'time': 'Mon',
-      'unread': 0,
-      'avatar': 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=200&q=80',
-      'sourceLang': 'en-US',
-      'targetLang': 'bn-BD',
-    },
-    {
-      'id': '6',
-      'name': 'Jannat Islam',
-      'lastMsg': 'Photo',
-      'isPhoto': true,
-      'time': 'Mon',
-      'unread': 0,
-      'avatar': 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
-      'sourceLang': 'bn-BD',
-      'targetLang': 'en-US',
-    },
-    {
-      'id': '7',
-      'name': 'Office Group',
-      'lastMsg': 'Meeting at 10 AM',
-      'isTyping': false,
-      'time': 'Sun',
-      'unread': 0,
-      'avatar': 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=200&q=80',
-      'sourceLang': 'en-US',
-      'targetLang': 'bn-BD',
-    },
-  ];
+  final List<Map<String, dynamic>> _mockConversations = const [];
 
-  final List<Map<String, dynamic>> _mockGroups = [
-    {
-      'id': 'grp-1',
-      'name': 'SuperApp Engineering Core',
-      'lastMsg': 'Ariyan: Offline messaging queue verified 👍',
-      'membersCount': 12,
-      'inviteCode': 'GRP-CORE99',
-      'time': '10:15 AM',
-      'unread': 3,
-      'avatar': 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=300&q=80',
-    },
-    {
-      'id': 'grp-2',
-      'name': 'AI Translation Labs',
-      'lastMsg': 'Nusrat: Real-time audio stream updated',
-      'membersCount': 28,
-      'inviteCode': 'GRP-AILAB',
-      'time': 'Yesterday',
-      'unread': 0,
-      'avatar': 'https://images.unsplash.com/photo-1556761175-5973dc0f32e7?auto=format&fit=crop&w=300&q=80',
-    },
-    {
-      'id': 'grp-3',
-      'name': 'Cosmic Designers Global',
-      'lastMsg': 'Sabbir: UI mockups finalized',
-      'membersCount': 42,
-      'inviteCode': 'GRP-DESIGN',
-      'time': 'Monday',
-      'unread': 0,
-      'avatar': 'https://images.unsplash.com/photo-1542744173-8e7e53415bb0?auto=format&fit=crop&w=300&q=80',
-    },
-  ];
+  final List<Map<String, dynamic>> _mockGroups = [];
 
   void _showMoodPicker() {
     showModalBottomSheet(
@@ -960,106 +844,7 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
             ),
           ),
 
-          // Stories & Short Notes Tray (Instagram/Messenger Style)
-          _buildStoriesAndNotesTray(context, appState.currentUser),
-
-          // MeshConnect Offline Messaging Option Banner
-          Container(
-            margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF0F52BA), Color(0xFF1E60F4)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF1E60F4).withValues(alpha: 0.22),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.18),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.hub, color: Colors.white, size: 20),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 6,
-                        runSpacing: 2,
-                        children: [
-                          const Text(
-                            'MeshConnect',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: const BoxDecoration(
-                              color: Color(0xFF22C55E),
-                              borderRadius: BorderRadius.all(Radius.circular(8)),
-                            ),
-                            child: const Text(
-                              'Offline Mode',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 9,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      const Text(
-                        'Chat & send SOS via Bluetooth mesh even without internet',
-                        style: TextStyle(color: Colors.white70, fontSize: 11),
-                      ),
-                    ],
-                  ),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: const Color(0xFF1E60F4),
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const MeshConnectShellScreen()),
-                    );
-                  },
-                  child: const Text(
-                    'Open',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Message / Group List
+          // Scrollable Header + Message / Group List (Stories, MeshConnect & WhatsApp-style pull-down Locked Chats scroll naturally so lower messages stay clear)
           Expanded(
             child: _selectedCategory == 'Groups'
                 ? _buildGroupsList(_mockGroups.where((g) {
@@ -1072,337 +857,257 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                     }
                     return true;
                   }).toList())
-                : Column(
-                    children: [
-                      _buildLockedChatsFolder(),
-                      Expanded(
-                        child: liveUsers.isNotEmpty
-                            ? ListView.separated(
-                                padding: const EdgeInsets.symmetric(vertical: 4),
-                                itemCount: liveUsers.where((u) {
-                                  if (_selectedCategory == 'Locked 🔒') {
-                                    return _lockedChatIds.contains(u.id);
-                                  }
-                                  if (_lockedChatIds.contains(u.id) && !_isLockedUnlocked) {
-                                    return false;
-                                  }
-                                  return true;
-                                }).length,
-                                separatorBuilder: (_, __) => const Divider(height: 1, indent: 76, endIndent: 20, color: Color(0xFFF1F5F9)),
-                                itemBuilder: (context, index) {
-                                  final visibleUsers = liveUsers.where((u) {
-                                    if (_selectedCategory == 'Locked 🔒') {
-                                      return _lockedChatIds.contains(u.id);
-                                    }
-                                    if (_lockedChatIds.contains(u.id) && !_isLockedUnlocked) {
-                                      return false;
-                                    }
-                                    return true;
-                                  }).toList();
-                                  final user = visibleUsers[index];
-                                  final isLocked = _lockedChatIds.contains(user.id);
-                                  final colors = [
-                                    Colors.pinkAccent,
-                                    Colors.blueAccent,
-                                    Colors.purpleAccent,
-                                    Colors.teal,
-                                    Colors.indigo,
-                                    Colors.orangeAccent,
-                                  ];
-                                  final color = colors[index % colors.length];
+                : NotificationListener<ScrollNotification>(
+                    onNotification: _handleChatListScroll,
+                    child: Builder(
+                      builder: (context) {
+                        final visibleUsers = liveUsers.where((u) {
+                          if (_selectedCategory == 'Locked 🔒') {
+                            return _lockedChatIds.contains(u.id);
+                          }
+                          if (_lockedChatIds.contains(u.id) && !_isLockedUnlocked) {
+                            return false;
+                          }
+                          return true;
+                        }).toList();
 
-                                  return ListTile(
-                                    contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-                                    onLongPress: () => _showChatLongPressOptions(user.id, user.displayName),
-                                    leading: Stack(
-                                      children: [
-                                        CircleAvatar(
-                                          radius: 24,
-                                          backgroundColor: color,
-                                          child: Text(
-                                            user.displayName.isNotEmpty ? user.displayName[0].toUpperCase() : '?',
-                                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
-                                          ),
-                                        ),
-                                        Positioned(
-                                          bottom: 0,
-                                          right: 0,
-                                          child: Container(
-                                            width: 12,
-                                            height: 12,
-                                            decoration: BoxDecoration(
-                                              color: AppTheme.onlineGreen,
-                                              shape: BoxShape.circle,
-                                              border: Border.all(color: Colors.white, width: 2),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    title: Row(
-                                      children: [
-                                        Flexible(
-                                          child: Text(
-                                            user.displayName,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 15,
-                                              color: AppTheme.signalTextPrimary,
-                                            ),
-                                          ),
-                                        ),
-                                        if (isLocked) ...[
-                                          const SizedBox(width: 6),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xFFEDE9FE),
-                                              borderRadius: BorderRadius.circular(6),
-                                            ),
-                                            child: const Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Icon(Icons.lock_rounded, size: 10, color: Color(0xFF6366F1)),
-                                                SizedBox(width: 2),
-                                                Text('Locked', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: Color(0xFF6366F1))),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                    subtitle: Text(
-                                      '${user.email} • ${user.preferredSourceLanguage} ➔ ${user.preferredTargetLanguage}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: AppTheme.signalTextSecondary,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                    trailing: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        IconButton(
-                                          tooltip: isLocked ? 'Unlock Chat' : 'Lock Chat (WhatsApp Style)',
-                                          visualDensity: VisualDensity.compact,
-                                          icon: Icon(
-                                            isLocked ? Icons.lock_rounded : Icons.lock_open_outlined,
-                                            size: 18,
-                                            color: isLocked ? const Color(0xFF6366F1) : Colors.black38,
-                                          ),
-                                          onPressed: () => _toggleLockChat(user.id, user.displayName),
-                                        ),
-                                        const Text(
-                                          'Online',
-                                          style: TextStyle(color: AppTheme.onlineGreen, fontSize: 11, fontWeight: FontWeight.w600),
-                                        ),
-                                      ],
-                                    ),
-                                    onTap: () {
-                                      if (widget.onSelectUser != null) {
-                                        widget.onSelectUser!(user);
-                                      } else {
-                                        Navigator.of(context).push(
-                                          MaterialPageRoute(
-                                            builder: (_) => ChatScreen(remoteUser: user),
-                                          ),
-                                        ).then((_) => _loadLockedChats());
-                                      }
-                                    },
-                                  );
-                                },
-                              )
-                            : Builder(builder: (context) {
-                                final filteredConversations = _mockConversations.where((c) {
-                                  final id = c['id']?.toString() ?? '';
-                                  if (_deletedChatIds.contains(id)) {
-                                    return false;
-                                  }
-                                  if (_selectedCategory == 'Locked 🔒') {
-                                    return _lockedChatIds.contains(id);
-                                  }
-                                  if (_lockedChatIds.contains(id) && !_isLockedUnlocked) {
-                                    return false;
-                                  }
-                                  if (_selectedCategory == 'Unread' && (c['unread'] as int? ?? 0) == 0) return false;
-                                  if (_searchQuery.isNotEmpty) {
-                                    final name = (c['name'] as String? ?? '').toLowerCase();
-                                    final msg = (c['lastMsg'] as String? ?? '').toLowerCase();
-                                    if (!name.contains(_searchQuery.toLowerCase()) && !msg.contains(_searchQuery.toLowerCase())) {
-                                      return false;
-                                    }
-                                  }
-                                  return true;
-                                }).toList();
+                        final filteredConversations = _mockConversations.where((c) {
+                          final id = c['id']?.toString() ?? '';
+                          if (_deletedChatIds.contains(id)) return false;
+                          if (_selectedCategory == 'Locked 🔒') return _lockedChatIds.contains(id);
+                          if (_lockedChatIds.contains(id) && !_isLockedUnlocked) return false;
+                          if (_selectedCategory == 'Unread' && (c['unread'] as int? ?? 0) == 0) return false;
+                          if (_searchQuery.isNotEmpty) {
+                            final name = (c['name'] as String? ?? '').toLowerCase();
+                            final msg = (c['lastMsg'] as String? ?? '').toLowerCase();
+                            if (!name.contains(_searchQuery.toLowerCase()) && !msg.contains(_searchQuery.toLowerCase())) {
+                              return false;
+                            }
+                          }
+                          return true;
+                        }).toList();
 
-                                if (filteredConversations.isEmpty) {
-                                  return Center(
-                                    child: Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        Icon(Icons.chat_bubble_outline, size: 48, color: Colors.grey.shade400),
-                                        const SizedBox(height: 8),
-                                        Text(
-                                          _searchQuery.isNotEmpty ? 'No conversations matching "$_searchQuery"' : 'No conversations found',
-                                          style: TextStyle(color: Colors.grey.shade600, fontSize: 14),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                }
-
-                                return ListView.separated(
-                                  padding: const EdgeInsets.symmetric(vertical: 4),
-                                  itemCount: filteredConversations.length,
-                                  separatorBuilder: (_, __) => const Divider(height: 1, indent: 76, endIndent: 20, color: Color(0xFFF1F5F9)),
-                                  itemBuilder: (context, index) {
-                                    final item = filteredConversations[index];
-                                    final id = item['id']?.toString() ?? '';
-                                    final isLocked = _lockedChatIds.contains(id);
-                                    final isMuted = _mutedChatIds.contains(id);
-                                    final user = AppUser(
-                                      id: item['id'],
-                                      displayName: item['name'],
-                                      email: '${item['name'].toString().toLowerCase().replaceAll(' ', '')}@example.com',
-                                      preferredSourceLanguage: item['sourceLang'] ?? 'bn-BD',
-                                      preferredTargetLanguage: item['targetLang'] ?? 'en-US',
-                                    );
-
-                                    return ListTile(
-                                      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-                                      onLongPress: () => _showChatLongPressOptions(id, item['name']),
-                                      leading: CircleAvatar(
-                                        radius: 26,
-                                        backgroundImage: NetworkImage(item['avatar'] as String),
-                                        backgroundColor: const Color(0xFFF1F5F9),
-                                      ),
-                                      title: Row(
-                                        children: [
-                                          Flexible(
-                                            child: Text(
-                                              item['name'],
-                                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppTheme.signalTextPrimary),
-                                            ),
-                                          ),
-                                          if (isMuted) ...[
-                                            const SizedBox(width: 6),
-                                            const Icon(
-                                              Icons.notifications_off_rounded,
-                                              size: 14,
-                                              color: Color(0xFF94A3B8),
-                                            ),
-                                          ],
-                                          if (isLocked) ...[
-                                            const SizedBox(width: 6),
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                                              decoration: BoxDecoration(
-                                                color: const Color(0xFFEDE9FE),
-                                                borderRadius: BorderRadius.circular(6),
-                                              ),
-                                              child: const Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Icon(Icons.lock_rounded, size: 10, color: Color(0xFF6366F1)),
-                                                  SizedBox(width: 2),
-                                                  Text('Locked', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: Color(0xFF6366F1))),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                              subtitle: Row(
+                        final headerWidgets = <Widget>[
+                          if (_topPullCount == 1 && !_lockedFolderRevealed)
+                            Container(
+                              margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEDE9FE),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  if (item['isAudio'] == true) ...[
-                                    const Icon(Icons.mic, size: 14, color: Color(0xFF64748B)),
-                                    const SizedBox(width: 4),
-                                  ] else if (item['isPhoto'] == true) ...[
-                                    const Icon(Icons.photo_camera_outlined, size: 14, color: Color(0xFF64748B)),
-                                    const SizedBox(width: 4),
-                                  ],
-                                  Expanded(
+                                  Icon(Icons.lock_outline_rounded, size: 14, color: Color(0xFF6366F1)),
+                                  SizedBox(width: 6),
+                                  Flexible(
                                     child: Text(
-                                      item['lastMsg'],
-                                      maxLines: 1,
+                                      'Pull down again to reveal Locked Chats',
                                       overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: item['isTyping'] == true ? const Color(0xFF6366F1) : AppTheme.signalTextSecondary,
-                                        fontSize: 13,
-                                        fontWeight: item['isTyping'] == true ? FontWeight.w600 : FontWeight.normal,
-                                        fontStyle: item['isTyping'] == true ? FontStyle.italic : FontStyle.normal,
-                                      ),
+                                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF4F46E5)),
                                     ),
                                   ),
                                 ],
                               ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    tooltip: isLocked ? 'Unlock Chat' : 'Lock Chat (WhatsApp Style)',
-                                    visualDensity: VisualDensity.compact,
-                                    icon: Icon(
-                                      isLocked ? Icons.lock_rounded : Icons.lock_open_outlined,
-                                      size: 18,
-                                      color: isLocked ? const Color(0xFF6366F1) : Colors.black38,
-                                    ),
-                                    onPressed: () => _toggleLockChat(id, item['name']),
+                            ),
+                          if (_lockedFolderRevealed || _selectedCategory == 'Locked 🔒')
+                            _buildLockedChatsFolder(),
+                          _buildStoriesAndNotesTray(context, appState.currentUser),
+                          Container(
+                            margin: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFF0F52BA), Color(0xFF1E60F4)],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.hub, color: Colors.white, size: 18),
+                                const SizedBox(width: 10),
+                                const Expanded(
+                                  child: Text(
+                                    'MeshConnect • Offline Mode Chat & SOS',
+                                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                  Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      Text(
-                                        item['time'],
-                                        style: TextStyle(
-                                          color: (item['unread'] as int? ?? 0) > 0 ? const Color(0xFF6366F1) : AppTheme.signalTextSecondary,
-                                          fontSize: 11,
-                                          fontWeight: (item['unread'] as int? ?? 0) > 0 ? FontWeight.bold : FontWeight.normal,
+                                ),
+                                ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.white,
+                                    foregroundColor: const Color(0xFF1E60F4),
+                                    elevation: 0,
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  ),
+                                  onPressed: () {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(builder: (_) => const MeshConnectShellScreen()),
+                                    );
+                                  },
+                                  child: const Text('Open', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ];
+
+                        final List<Widget> chatRows = [];
+                        if (visibleUsers.isNotEmpty) {
+                          for (int index = 0; index < visibleUsers.length; index++) {
+                            final user = visibleUsers[index];
+                            final isLocked = _lockedChatIds.contains(user.id);
+                            final colors = [
+                              Colors.pinkAccent,
+                              Colors.blueAccent,
+                              Colors.purpleAccent,
+                              Colors.teal,
+                              Colors.indigo,
+                              Colors.orangeAccent,
+                            ];
+                            final color = colors[index % colors.length];
+                            chatRows.add(
+                              ListTile(
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                                onLongPress: () => _showChatLongPressOptions(user.id, user.displayName),
+                                leading: Stack(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 24,
+                                      backgroundColor: color,
+                                      child: Text(
+                                        user.displayName.isNotEmpty ? user.displayName[0].toUpperCase() : '?',
+                                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+                                      ),
+                                    ),
+                                    Positioned(
+                                      bottom: 0,
+                                      right: 0,
+                                      child: Container(
+                                        width: 12,
+                                        height: 12,
+                                        decoration: BoxDecoration(
+                                          color: AppTheme.onlineGreen,
+                                          shape: BoxShape.circle,
+                                          border: Border.all(color: Colors.white, width: 2),
                                         ),
                                       ),
-                                      if ((item['unread'] as int? ?? 0) > 0) ...[
-                                        const SizedBox(height: 4),
-                                        Container(
-                                          width: 18,
-                                          height: 18,
-                                          decoration: const BoxDecoration(
-                                            color: Color(0xFF6366F1),
-                                            shape: BoxShape.circle,
-                                          ),
-                                          child: Center(
-                                            child: Text(
-                                              '${item['unread']}',
-                                              style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
-                                            ),
-                                          ),
+                                    ),
+                                  ],
+                                ),
+                                title: Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        user.displayName,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 15,
+                                          color: AppTheme.signalTextPrimary,
                                         ),
-                                      ],
+                                      ),
+                                    ),
+                                    if (isLocked) ...[
+                                      const SizedBox(width: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFEDE9FE),
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: const Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(Icons.lock_rounded, size: 10, color: Color(0xFF6366F1)),
+                                            SizedBox(width: 2),
+                                            Text('Locked', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: Color(0xFF6366F1))),
+                                          ],
+                                        ),
+                                      ),
                                     ],
+                                  ],
+                                ),
+                                subtitle: Text(
+                                  '${user.email} • ${user.preferredSourceLanguage} ➔ ${user.preferredTargetLanguage}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: AppTheme.signalTextSecondary, fontSize: 12),
+                                ),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      tooltip: isLocked ? 'Unlock Chat' : 'Lock Chat (WhatsApp Style)',
+                                      visualDensity: VisualDensity.compact,
+                                      icon: Icon(
+                                        isLocked ? Icons.lock_rounded : Icons.lock_open_outlined,
+                                        size: 18,
+                                        color: isLocked ? const Color(0xFF6366F1) : Colors.black38,
+                                      ),
+                                      onPressed: () => _toggleLockChat(user.id, user.displayName),
+                                    ),
+                                    const Text(
+                                      'Online',
+                                      style: TextStyle(color: AppTheme.onlineGreen, fontSize: 11, fontWeight: FontWeight.w600),
+                                    ),
+                                  ],
+                                ),
+                                onTap: () {
+                                  if (widget.onSelectUser != null) {
+                                    widget.onSelectUser!(user);
+                                  } else {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => ChatScreen(remoteUser: user),
+                                      ),
+                                    ).then((_) => _loadLockedChats());
+                                  }
+                                },
+                              ),
+                            );
+                          }
+                        } else if (filteredConversations.isEmpty) {
+                          chatRows.add(
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 40),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.chat_bubble_outline, size: 48, color: Colors.grey.shade400),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    _searchQuery.isNotEmpty
+                                        ? 'No conversations matching "$_searchQuery"'
+                                        : 'No chats yet — search a friend or enter a phone number above',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(color: Colors.grey.shade600, fontSize: 14),
                                   ),
                                 ],
                               ),
-                              onTap: () {
-                                if (widget.onSelectUser != null) {
-                                  widget.onSelectUser!(user);
-                                } else {
-                                  Navigator.of(context).push(
-                                    MaterialPageRoute(
-                                      builder: (_) => ChatScreen(remoteUser: user),
-                                    ),
-                                  ).then((_) => _loadLockedChats());
-                                }
-                              },
-                            );
-                          },
+                            ),
+                          );
+                        }
+
+                        final items = <Widget>[...headerWidgets, ...chatRows];
+                        return ListView.separated(
+                          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          itemCount: items.length,
+                          separatorBuilder: (_, idx) => idx < headerWidgets.length
+                              ? const SizedBox.shrink()
+                              : const Divider(height: 1, indent: 76, endIndent: 20, color: Color(0xFFF1F5F9)),
+                          itemBuilder: (_, idx) => items[idx],
                         );
                       },
                     ),
                   ),
-                ],
-              ),
-            ),
+          ),
         ],
       ),
       floatingActionButton: Container(
@@ -1481,10 +1186,28 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                   : '${_lockedChatIds.length} protected conversations hidden • Tap to unlock with PIN/Fingerprint'),
           style: const TextStyle(fontSize: 11, color: Colors.black54),
         ),
-        trailing: Icon(
-          _isLockedUnlocked ? Icons.lock_open_rounded : Icons.fingerprint_rounded,
-          color: const Color(0xFF6366F1),
-          size: 22,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              _isLockedUnlocked ? Icons.lock_open_rounded : Icons.fingerprint_rounded,
+              color: const Color(0xFF6366F1),
+              size: 22,
+            ),
+            IconButton(
+              tooltip: 'Hide Locked Chats',
+              icon: const Icon(Icons.keyboard_arrow_up_rounded, color: Colors.black54, size: 20),
+              onPressed: () {
+                setState(() {
+                  _lockedFolderRevealed = false;
+                  _topPullCount = 0;
+                  if (_selectedCategory == 'Locked 🔒') {
+                    _selectedCategory = 'All';
+                  }
+                });
+              },
+            ),
+          ],
         ),
         onTap: () {
           if (_isLockedUnlocked) {
@@ -1873,7 +1596,8 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
   }
 
   Widget _buildStoriesAndNotesTray(BuildContext context, dynamic currentUser) {
-    final avatarUrl = currentUser?.avatarUrl ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80';
+    final String? rawAvatar = currentUser?.avatarUrl?.toString();
+    final avatarUrl = (rawAvatar != null && rawAvatar.trim().isNotEmpty) ? rawAvatar.trim() : null;
 
     return Container(
       height: 126,
@@ -1928,7 +1652,11 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                       children: [
                         CircleAvatar(
                           radius: 26,
-                          backgroundImage: NetworkImage(avatarUrl),
+                          backgroundColor: const Color(0xFFE2E8F0),
+                          backgroundImage: avatarUrl != null ? NetworkImage(avatarUrl) : null,
+                          child: avatarUrl == null
+                              ? const Icon(Icons.person_rounded, color: Color(0xFF64748B), size: 28)
+                              : null,
                         ),
                         Positioned(
                           right: 0,

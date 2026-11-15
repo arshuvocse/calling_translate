@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using VoiceTranslator.Application.Abstractions;
 using VoiceTranslator.Application.Dtos;
 using VoiceTranslator.Domain.Entities;
@@ -6,47 +8,126 @@ namespace VoiceTranslator.Application.Services;
 
 public sealed class LiveTranslationProcessor(
     IApplicationDbContext dbContext,
-    ISpeechToTextService speechToTextService,
+    IGeminiLiveTranslationService geminiLiveService,
     ITranslationService translationService,
-    ITextToSpeechService textToSpeechService)
+    ITextToSpeechService textToSpeechService,
+    IVoicePreservationService voicePreservationService,
+    IVoiceActivityDetectionService vadService,
+    ILogger<LiveTranslationProcessor> logger)
 {
     public async Task<LiveAudioResponse> ProcessAsync(LiveAudioRequest request, CancellationToken cancellationToken)
     {
+        var correlationId = Guid.NewGuid();
+        var utteranceId = request.UtteranceId ?? Guid.NewGuid();
+
         if (request.CallSessionId == Guid.Empty || request.SenderUserId == Guid.Empty)
             throw new ArgumentException("Call session and sender user are required.");
 
         if (string.IsNullOrWhiteSpace(request.SourceLanguage) || string.IsNullOrWhiteSpace(request.TargetLanguage))
             throw new ArgumentException("Source and target languages are required.");
 
-        byte[] audioBytes;
+        byte[] rawAudioBytes;
         try
         {
-            audioBytes = Convert.FromBase64String(request.AudioBase64);
+            rawAudioBytes = Convert.FromBase64String(request.AudioBase64);
         }
         catch (FormatException ex)
         {
             throw new ArgumentException("audioBase64 is not valid Base64.", ex);
         }
 
-        Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "voice-translator-chunks"));
-        var tempPath = Path.Combine(Path.GetTempPath(), "voice-translator-chunks", $"{request.CallSessionId}-{Guid.NewGuid():N}.bin");
-        await File.WriteAllBytesAsync(tempPath, audioBytes, cancellationToken);
-
-        var sourceText = await speechToTextService.TranscribeAsync(audioBytes, request.SourceLanguage, cancellationToken);
-        var translatedText = await translationService.TranslateAsync(sourceText, request.SourceLanguage, request.TargetLanguage, cancellationToken);
-        var translatedAudio = await textToSpeechService.SynthesizeAsync(translatedText, request.TargetLanguage, cancellationToken);
-
-        dbContext.TranslationLogs.Add(new TranslationLog
+        if (rawAudioBytes.Length == 0)
         {
-            CallSessionId = request.CallSessionId,
-            SenderUserId = request.SenderUserId,
-            SourceLanguage = request.SourceLanguage,
-            TargetLanguage = request.TargetLanguage,
-            SourceText = sourceText,
-            TranslatedText = translatedText
-        });
-        await dbContext.SaveChangesAsync(cancellationToken);
+            return new LiveAudioResponse(request.CallSessionId, "", "", "", request.Sequence, "none", false, 0, utteranceId);
+        }
 
-        return new LiveAudioResponse(request.CallSessionId, translatedText, Convert.ToBase64String(translatedAudio));
+        // 1. Voice Activity Detection (VAD) & Silence Trimming
+        var vadAnalysis = vadService.Analyze(rawAudioBytes);
+        if (!vadAnalysis.IsSpeaking && rawAudioBytes.Length < 4000)
+        {
+            logger.LogDebug("[{CorrelationId}] Silence detected for CallId={CallId}, Speaker={SpeakerId}, Utterance={UtteranceId}. Skipping pipeline.",
+                correlationId, request.CallSessionId, request.SenderUserId, utteranceId);
+            return new LiveAudioResponse(request.CallSessionId, "", "", "", request.Sequence, "none", false, 0, utteranceId);
+        }
+
+        var processAudioBytes = vadAnalysis.TrimmedAudio.Length > 0 ? vadAnalysis.TrimmedAudio : rawAudioBytes;
+
+        // 2. Execute Gemini Live Real-Time Speech-to-Speech Translation
+        logger.LogInformation("[{CorrelationId}] GeminiLiveStarted: CallId={CallId}, Speaker={SpeakerId}, Utterance={UtteranceId}, Pair={Src}->{Tgt}",
+            correlationId, request.CallSessionId, request.SenderUserId, utteranceId, request.SourceLanguage, request.TargetLanguage);
+
+        var stopwatch = Stopwatch.StartNew();
+        var geminiResult = await geminiLiveService.TranslateLiveAudioAsync(
+            new GeminiTranslateRequest(
+                CallSessionId: request.CallSessionId,
+                SenderUserId: request.SenderUserId,
+                SourceLanguage: request.SourceLanguage,
+                TargetLanguage: request.TargetLanguage,
+                AudioPcmBytes: processAudioBytes,
+                Sequence: request.Sequence,
+                UtteranceId: utteranceId,
+                SampleRate: 16000),
+            cancellationToken);
+        stopwatch.Stop();
+
+        var sourceText = geminiResult.RecognizedText?.Trim() ?? "";
+        var translatedText = geminiResult.TranslatedText?.Trim() ?? "";
+        var translatedAudio = geminiResult.TranslatedAudioBytes ?? Array.Empty<byte>();
+
+        // 3. Fallback to modular pipeline if Gemini output is incomplete
+        if (translatedAudio.Length == 0 && !string.IsNullOrWhiteSpace(sourceText))
+        {
+            logger.LogInformation("[{CorrelationId}] Generating voice for translated text via TTS fallback.", correlationId);
+            if (string.IsNullOrWhiteSpace(translatedText))
+            {
+                var transResult = await translationService.TranslateAsync(sourceText, request.SourceLanguage, request.TargetLanguage, cancellationToken);
+                translatedText = transResult;
+            }
+
+            var voiceProfile = voicePreservationService.ResolveVoiceProfile(processAudioBytes, request.TargetLanguage);
+            var audioResult = await textToSpeechService.SynthesizeAsync(
+                translatedText,
+                request.TargetLanguage,
+                new VoiceOptions(VoiceName: voiceProfile.VoiceId, Gender: voiceProfile.Gender),
+                cancellationToken);
+
+            translatedAudio = audioResult.AudioBytes;
+        }
+
+        logger.LogInformation("[{CorrelationId}] GeminiLiveCompleted: CallId={CallId}, Speaker={SpeakerId}, Utterance={UtteranceId}, Source='{SrcText}', Translated='{TransText}', Latency={Latency}ms",
+            correlationId, request.CallSessionId, request.SenderUserId, utteranceId, sourceText, translatedText, stopwatch.ElapsedMilliseconds);
+
+        // 4. Persistence in TranslationLog
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(sourceText) || !string.IsNullOrWhiteSpace(translatedText))
+            {
+                dbContext.TranslationLogs.Add(new TranslationLog
+                {
+                    CallSessionId = request.CallSessionId,
+                    SenderUserId = request.SenderUserId,
+                    SourceLanguage = request.SourceLanguage,
+                    TargetLanguage = request.TargetLanguage,
+                    SourceText = sourceText,
+                    TranslatedText = translatedText
+                });
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed to persist translation log for call {SessionId}.", request.CallSessionId);
+        }
+
+        return new LiveAudioResponse(
+            CallSessionId: request.CallSessionId,
+            TranslatedText: translatedText,
+            TranslatedAudioBase64: Convert.ToBase64String(translatedAudio),
+            SourceText: sourceText,
+            Sequence: request.Sequence,
+            VoiceProfileUsed: "gemini-live-natural",
+            IsSpeaking: !string.IsNullOrWhiteSpace(translatedText) && translatedAudio.Length > 0,
+            DurationMs: geminiResult.DurationMs > 0 ? geminiResult.DurationMs : vadAnalysis.DurationMs,
+            UtteranceId: utteranceId);
     }
 }

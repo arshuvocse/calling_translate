@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../api_client.dart';
 import '../app_state.dart';
+import '../services/platform_audio_bridge.dart';
 import '../theme/app_theme.dart';
 import 'hd_camera_screen.dart';
 import 'live_stream_broadcast_screen.dart';
@@ -13,14 +14,16 @@ import 'video_room_screen.dart';
 import 'create_unified_post_screen.dart';
 
 class CreateComposerModal extends StatefulWidget {
-  const CreateComposerModal({super.key});
+  const CreateComposerModal({super.key, this.onContentCreated});
 
-  static void show(BuildContext context) {
+  final VoidCallback? onContentCreated;
+
+  static void show(BuildContext context, {VoidCallback? onContentCreated}) {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (_) => const CreateComposerModal(),
+      builder: (_) => CreateComposerModal(onContentCreated: onContentCreated),
     );
   }
 
@@ -45,11 +48,6 @@ class _CreateComposerModalState extends State<CreateComposerModal> {
   bool _isPublishing = false;
 
   final List<String> _filters = ['Original', 'Vintage', 'Warm', 'Cool', 'Cinema', 'Black & White', 'Bright', 'Contrast'];
-  final List<String> _sampleImages = [
-    'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=600&q=80',
-    'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=600&q=80',
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=600&q=80',
-  ];
 
   @override
   void dispose() {
@@ -163,13 +161,16 @@ class _CreateComposerModalState extends State<CreateComposerModal> {
           iconBgColor: const Color(0xFF24143D),
           title: 'Normal Post',
           subtitle: 'Write thoughts, attach photos, or create polls',
-          onTap: () {
-            Navigator.pop(context);
-            Navigator.of(context).push(
+          onTap: () async {
+            final nav = Navigator.of(context);
+            final cb = widget.onContentCreated;
+            nav.pop();
+            final created = await nav.push<bool>(
               MaterialPageRoute(
                 builder: (_) => const CreateUnifiedPostScreen(initialTabIndex: 0),
               ),
             );
+            if (created == true) cb?.call();
           },
         ),
 
@@ -180,13 +181,16 @@ class _CreateComposerModalState extends State<CreateComposerModal> {
           iconBgColor: const Color(0xFF401222),
           title: 'Video Post (Custom Thumbnail)',
           subtitle: 'Upload series drama, episodes & YouTube-style videos',
-          onTap: () {
-            Navigator.pop(context);
-            Navigator.of(context).push(
+          onTap: () async {
+            final nav = Navigator.of(context);
+            final cb = widget.onContentCreated;
+            nav.pop();
+            final created = await nav.push<bool>(
               MaterialPageRoute(
                 builder: (_) => const CreateUnifiedPostScreen(initialTabIndex: 1),
               ),
             );
+            if (created == true) cb?.call();
           },
         ),
 
@@ -198,9 +202,11 @@ class _CreateComposerModalState extends State<CreateComposerModal> {
           title: 'Quick Video',
           subtitle: 'Short video (15-90 sec)',
           onTap: () async {
-            Navigator.pop(context);
+            final nav = Navigator.of(context);
+            final cb = widget.onContentCreated;
+            nav.pop();
             // Open HD Camera with live filters in VIDEO mode (max 90 sec)
-            final result = await Navigator.of(context).push<Map<String, dynamic>>(
+            final result = await nav.push<Map<String, dynamic>>(
               MaterialPageRoute(
                 builder: (_) => const HdCameraScreen(
                   initialCaptureMode: 'VIDEO',
@@ -209,8 +215,8 @@ class _CreateComposerModalState extends State<CreateComposerModal> {
               ),
             );
 
-            if (result != null && context.mounted) {
-              Navigator.of(context).push(
+            if (result != null) {
+              final created = await nav.push<bool>(
                 MaterialPageRoute(
                   builder: (_) => UploadCreateVideoScreen(
                     initialVideoType: 'Quick',
@@ -220,6 +226,7 @@ class _CreateComposerModalState extends State<CreateComposerModal> {
                   ),
                 ),
               );
+              if (created == true) cb?.call();
             }
           },
         ),
@@ -231,13 +238,16 @@ class _CreateComposerModalState extends State<CreateComposerModal> {
           iconBgColor: const Color(0xFF102A45),
           title: 'Full Video',
           subtitle: 'Long video (10 min+)',
-          onTap: () {
-            Navigator.pop(context);
-            Navigator.of(context).push(
+          onTap: () async {
+            final nav = Navigator.of(context);
+            final cb = widget.onContentCreated;
+            nav.pop();
+            final created = await nav.push<bool>(
               MaterialPageRoute(
                 builder: (_) => const UploadCreateVideoScreen(initialVideoType: 'Full'),
               ),
             );
+            if (created == true) cb?.call();
           },
         ),
 
@@ -440,17 +450,20 @@ class _CreateComposerModalState extends State<CreateComposerModal> {
             IconButton(
               icon: const Icon(Icons.photo_library_outlined, color: AppTheme.cosmicAccentCyan),
               tooltip: 'Attach Image',
-              onPressed: () {
-                setState(() {
-                  _attachedImageUrl = _sampleImages[DateTime.now().second % _sampleImages.length];
-                });
+              onPressed: () async {
+                final picked = await PlatformAudioBridge.pickMediaFile(accept: 'image/*');
+                if (picked != null && picked.dataUrl.isNotEmpty && mounted) {
+                  setState(() {
+                    _attachedImageUrl = picked.dataUrl;
+                  });
+                }
               },
             ),
             IconButton(
               icon: const Icon(Icons.location_on_outlined, color: Colors.orangeAccent),
               tooltip: 'Add Location',
               onPressed: () {
-                setState(() => _locationController.text = 'Dhaka, Bangladesh 🇧🇩');
+                setState(() => _locationController.text = '');
               },
             ),
             if (_locationController.text.isNotEmpty)
@@ -513,8 +526,9 @@ class _CreateComposerModalState extends State<CreateComposerModal> {
     if (mounted) {
       setState(() => _isPublishing = false);
       Navigator.pop(context);
+      widget.onContentCreated?.call();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Post published successfully to VYBE feed!')),
+        const SnackBar(content: Text('Post published successfully!')),
       );
     }
   }

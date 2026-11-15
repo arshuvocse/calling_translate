@@ -237,6 +237,19 @@ public sealed class CallHub(
         }, Context.ConnectionAborted);
     }
 
+    public async Task UpdateVoicePreset(Guid callSessionId, string voicePreset)
+    {
+        var userId = CurrentUserId();
+        var session = await LoadSession(callSessionId);
+        var recipient = OtherParticipant(session, userId);
+        await Clients.Group(UserGroup(recipient.UserId)).SendAsync("VoicePresetUpdated", new
+        {
+            callSessionId,
+            userId,
+            voicePreset = string.IsNullOrWhiteSpace(voicePreset) ? "normal" : voicePreset
+        }, Context.ConnectionAborted);
+    }
+
     public async Task<IReadOnlyList<ChatMessageDto>> GetChatHistory(Guid otherUserId)
     {
         var userId = CurrentUserId();

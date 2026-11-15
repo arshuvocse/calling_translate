@@ -72,18 +72,18 @@ class MeshProfileScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    'Babu Sarder',
-                    style: TextStyle(
+                  Text(
+                    manager.myUserName,
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
-                    'ID: MC-7A3F8B',
-                    style: TextStyle(
+                  Text(
+                    'ID: ${manager.myUserId}',
+                    style: const TextStyle(
                       color: Colors.white70,
                       fontSize: 13,
                       fontWeight: FontWeight.w500,

@@ -59,13 +59,28 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _loadInitialAppData() async {
-    await loadUsers();
-    await loadRooms();
-    await loadSpaces();
-    await loadGalaxySummary();
-    await loadMyChannel();
-    await loadChannelPosts();
-    await loadLiveStreams();
+    try { await loadUsers(); } catch (_) {}
+    try { await loadRooms(); } catch (_) {}
+    try { await loadSpaces(); } catch (_) {}
+    try { await loadGalaxySummary(); } catch (_) {}
+    try { await loadMyChannel(); } catch (_) {}
+    try { await loadChannelPosts(); } catch (_) {}
+    try { await loadLiveStreams(); } catch (_) {}
+  }
+
+  Future<void> loginAsDemo() async {
+    currentUser = AuthUser(
+      userId: '11111111-1111-1111-1111-111111111111',
+      displayName: 'Babu (Galaxy Tester)',
+      email: 'babu@test.com',
+      token: 'demo-token-qa',
+      username: 'babu',
+      preferredSourceLanguage: 'bn-BD',
+      preferredTargetLanguage: 'en-US',
+    );
+    await _saveSession(currentUser!);
+    await _loadInitialAppData();
+    notifyListeners();
   }
 
   Future<void> login(String emailOrUsername, String password) async {

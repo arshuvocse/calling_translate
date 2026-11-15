@@ -324,11 +324,11 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> with SingleTick
               }
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Subscription updated for ${ch.name}')),
+                  SnackBar(content: Text('Support updated for ${ch.name}')),
                 );
               }
             },
-            child: const Text('Subscribe', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+            child: const Text('Support', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
           ),
           onTap: () {
             Navigator.of(context).push(

@@ -121,7 +121,7 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> with Single
               const Divider(color: Colors.white10),
               ListTile(
                 leading: const Icon(Icons.person_remove_outlined, color: Colors.redAccent),
-                title: const Text('Unsubscribe from Channel', style: TextStyle(color: Colors.redAccent)),
+                title: const Text('Stop Supporting Channel', style: TextStyle(color: Colors.redAccent)),
                 onTap: () {
                   Navigator.pop(ctx);
                   _toggleSubscription();
@@ -149,12 +149,12 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> with Single
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: const Color(0xFF10B981),
-          content: Text('🔔 Subscribed to ${_channel?.name ?? "Channel"}! You will automatically receive notifications for every new video.'),
+          content: Text('🔔 Supporting ${_channel?.name ?? "Channel"}! You will automatically receive notifications for every new video.'),
         ),
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Unsubscribed from ${_channel?.name ?? "Channel"}')),
+        SnackBar(content: Text('Stopped supporting ${_channel?.name ?? "Channel"}')),
       );
     }
 
@@ -347,7 +347,7 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> with Single
                             ),
                             onPressed: _toggleSubscription,
                             child: Text(
-                              _isSubscribed ? 'Subscribed' : 'Subscribe',
+                              _isSubscribed ? 'Supporting' : 'Support',
                               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
                             ),
                           ),

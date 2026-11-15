@@ -37,7 +37,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         _followedChannels.remove(author);
         _channelBellSettings.remove(author);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Unsubscribed from $author')),
+          SnackBar(content: Text('Stopped supporting $author')),
         );
       } else {
         _followedChannels.add(author);
@@ -46,7 +46,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: const Color(0xFF2563EB),
-            content: Text('Subscribed to $author! Tap the Bell icon (🔔) to receive automatic notifications for every new video.'),
+            content: Text('Supporting $author! Tap the Bell icon (🔔) to receive automatic notifications for every new video.'),
           ),
         );
       }
@@ -152,7 +152,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
               const Divider(color: Colors.white10),
               ListTile(
                 leading: const Icon(Icons.person_remove_outlined, color: Colors.redAccent),
-                title: const Text('Unsubscribe from Channel', style: TextStyle(color: Colors.redAccent)),
+                title: const Text('Stop Supporting Channel', style: TextStyle(color: Colors.redAccent)),
                 onTap: () {
                   Navigator.pop(ctx);
                   _toggleFollowChannel(author);
@@ -905,10 +905,10 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: const [
-                                    Icon(Icons.subscriptions_rounded, color: Colors.white, size: 10),
+                                    Icon(Icons.volunteer_activism_rounded, color: Colors.white, size: 10),
                                     SizedBox(width: 3),
                                     Text(
-                                      'Subscribe',
+                                      'Support',
                                       style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
                                     ),
                                   ],
@@ -926,7 +926,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                                   border: Border.all(color: Colors.white24, width: 0.6),
                                 ),
                                 child: const Text(
-                                  'Subscribed',
+                                  'Supporting',
                                   style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
                                 ),
                               ),
@@ -1135,7 +1135,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                                     color: const Color(0xFFEF4444),
                                     borderRadius: BorderRadius.circular(14),
                                   ),
-                                  child: const Text('Subscribe', style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.bold)),
+                                  child: const Text('Support', style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.bold)),
                                 ),
                               )
                             else ...[
@@ -1145,7 +1145,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                                   color: Colors.white12,
                                   borderRadius: BorderRadius.circular(10),
                                 ),
-                                child: const Text('Subscribed', style: TextStyle(color: Colors.white70, fontSize: 10.5, fontWeight: FontWeight.bold)),
+                                child: const Text('Supporting', style: TextStyle(color: Colors.white70, fontSize: 10.5, fontWeight: FontWeight.bold)),
                               ),
                               // YouTube-Style Notification Bell Icon (🔔)
                               GestureDetector(
@@ -1480,14 +1480,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                 style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
                               ),
                               Text(
-                                _isSubscribed ? 'Subscribed' : 'Creator Channel',
+                                _isSubscribed ? 'Supporting' : 'Creator Channel',
                                 style: const TextStyle(color: Colors.white38, fontSize: 11),
                               ),
                             ],
                           ),
                         ),
 
-                        // Interactive YouTube-style Subscribe Button & Bell Icon
+                        // Interactive Support Button & Bell Icon
                         if (!_isSubscribed)
                           ElevatedButton(
                             onPressed: () {
@@ -1498,7 +1498,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   backgroundColor: const Color(0xFF2563EB),
-                                  content: Text('Subscribed to $authorName! Tap the Bell icon (🔔) to receive automatic notifications for every new video.'),
+                                  content: Text('Supporting $authorName! Tap the Bell icon (🔔) to receive automatic notifications for every new video.'),
                                 ),
                               );
                             },
@@ -1507,7 +1507,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                             ),
-                            child: const Text('Subscribe', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                            child: const Text('Support', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
                           )
                         else ...[
                           OutlinedButton(
@@ -1516,7 +1516,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                 _isSubscribed = false;
                               });
                               ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text('Unsubscribed from $authorName')),
+                                SnackBar(content: Text('Stopped supporting $authorName')),
                               );
                             },
                             style: OutlinedButton.styleFrom(
@@ -1524,7 +1524,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                             ),
-                            child: const Text('Subscribed', style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold)),
+                            child: const Text('Supporting', style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.bold)),
                           ),
                           const SizedBox(width: 6),
                           GestureDetector(

@@ -435,13 +435,13 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                                     messenger.showSnackBar(
                                       SnackBar(
                                         backgroundColor: const Color(0xFF10B981),
-                                        content: Text('🔔 Subscribed to ${_currentVideo.authorName}! You will automatically receive notifications for every new video.'),
+                                        content: Text('🔔 Supporting ${_currentVideo.authorName}! You will automatically receive notifications for every new video.'),
                                       ),
                                     );
                                   }
                                 },
                                 child: Text(
-                                  _isSubscribed ? 'Subscribed' : 'Subscribe',
+                                  _isSubscribed ? 'Supporting' : 'Support',
                                   style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
                                 ),
                               ),

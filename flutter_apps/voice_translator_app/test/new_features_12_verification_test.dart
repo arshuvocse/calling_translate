@@ -335,9 +335,9 @@ void main() {
       expect(find.text('Full Video'), findsNothing);
       expect(find.text('Subscriptions'), findsNothing);
 
-      // Verify Subscribe -> Subscribed + Notification Bell (Icons.notifications_active)
-      expect(find.text('Subscribe'), findsWidgets);
-      await tester.tap(find.text('Subscribe').first);
+      // Verify Support -> Supporting + Notification Bell (Icons.notifications_active)
+      expect(find.text('Support'), findsWidgets);
+      await tester.tap(find.text('Support').first);
       await tester.pump();
       await tester.tap(find.byIcon(Icons.notifications_none_rounded).first);
       await tester.pump();

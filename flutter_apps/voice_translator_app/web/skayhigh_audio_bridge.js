@@ -36,10 +36,11 @@
   }
 
   function unlockAudio() {
-    if (unlocked) return;
     var c = ensureCtx();
     if (c && c.state === 'running') {
       unlocked = true;
+    } else {
+      unlocked = false;
     }
   }
 
@@ -163,9 +164,33 @@
     var c = ensureCtx();
     if (!c || !jsStream) return false;
     try {
-      detachVoiceChanger();
       var audioTracks = jsStream.getAudioTracks();
       if (!audioTracks || audioTracks.length === 0) return false;
+
+      if (onPcm16Base64) {
+        pcmListener = onPcm16Base64;
+      }
+
+      // Reuse active DSP pipeline seamlessly when already attached to this stream
+      if (
+        dspNodes &&
+        dspNodes.processedTrack &&
+        dspNodes.processedTrack.readyState !== 'ended' &&
+        (dspNodes.jsStream === jsStream ||
+          audioTracks[0] === dspNodes.processedTrack ||
+          audioTracks[0] === dspNodes.origTrack)
+      ) {
+        if (audioTracks[0] !== dspNodes.processedTrack) {
+          jsStream.removeTrack(audioTracks[0]);
+          jsStream.addTrack(dspNodes.processedTrack);
+        }
+        return true;
+      }
+
+      detachVoiceChanger();
+      if (onPcm16Base64) {
+        pcmListener = onPcm16Base64;
+      }
 
       var sourceStream = new MediaStream([audioTracks[0]]);
       var source = c.createMediaStreamSource(sourceStream);
@@ -180,7 +205,8 @@
       var echoFeedback = c.createGain();
       var echoOutGain = c.createGain();
       var silentKeepalive = c.createGain();
-      silentKeepalive.gain.value = 0.0;
+      // Non-zero micro gain (-100 dB, inaudible) prevents Mobile Chrome from pruning onaudioprocess
+      silentKeepalive.gain.value = 0.00001;
 
       // Continuous causal ring buffer (always written even in Original mode)
       var ringLen = 32768;
@@ -209,7 +235,7 @@
         var len = inp.length;
 
         // 1) Resample clean mic input to 16kHz PCM16 for accurate AI translation
-        if (onPcm16Base64) {
+        if (pcmListener) {
           for (var p = 0; p < len; p += sttRatio) {
             var idx0 = Math.floor(p);
             var s = inp[idx0] || 0;
@@ -230,7 +256,7 @@
             if (rms >= 0.008) {
               var bin = '';
               for (var b = 0; b < u8.length; b++) bin += String.fromCharCode(u8[b]);
-              try { onPcm16Base64(btoa(bin)); } catch (_) {}
+              try { pcmListener(btoa(bin)); } catch (_) {}
             }
           }
         }
@@ -370,6 +396,7 @@
       if (dspNodes.silentKeepalive) dspNodes.silentKeepalive.disconnect();
     } catch (_) {}
     dspNodes = null;
+    pcmListener = null;
   }
 
   // Decode Base64 WAV/MP3 and play with true pitch detune + timbre filter + warmth + echo + robot synth

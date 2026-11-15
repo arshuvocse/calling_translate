@@ -1749,6 +1749,10 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   }
 
   Future<void> _startAudioStream(String userId) async {
+    if (kIsWeb) {
+      // On Web, SkayHighAudio.attachVoiceChanger captures clean 16kHz PCM16 directly via Web Audio.
+      return;
+    }
     try {
       final stream = await recorder.startStream(
         const RecordConfig(
@@ -1842,6 +1846,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       },
     );
     if (chosen != null && mounted) {
+      WebRtcVoiceHelper.attachAndApplyPreset(localStream, chosen);
       await WebRtcVoiceHelper.syncPeersAudioTracks(
         [peerConnection],
         localStream,

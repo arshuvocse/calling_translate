@@ -587,18 +587,26 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
           Consumer<AppState>(
             builder: (context, state, _) {
               final user = state.currentUser;
+              final displayName = user?.displayName ?? 'SkayHigh User';
+              final avatarUrl = user?.avatarUrl ?? '';
+              final hasAvatar = avatarUrl.isNotEmpty && !avatarUrl.contains('pravatar.cc');
+              final letter = displayName.trim().isNotEmpty ? displayName.trim()[0].toUpperCase() : 'U';
               return Row(
                 children: [
                   CircleAvatar(
                     radius: 24,
-                    backgroundImage: NetworkImage('https://i.pravatar.cc/150?u=${user?.userId ?? "guest"}'),
+                    backgroundColor: const Color(0xFF2563EB),
+                    backgroundImage: hasAvatar ? NetworkImage(avatarUrl) : null,
+                    child: !hasAvatar
+                        ? Text(letter, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18))
+                        : null,
                   ),
                   const SizedBox(width: 12),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        user?.displayName ?? 'Md Babu Sarder',
+                        displayName,
                         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
                       ),
                       const SizedBox(height: 2),
@@ -656,15 +664,30 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(14),
-                  child: ColorFiltered(
-                    colorFilter: _getColorFilterForName(_selectedFilter),
-                    child: Image.network(
-                      _postAttachedImageUrl ?? 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80',
-                      height: 185,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
+                  child: _postAttachedImageUrl != null
+                      ? ColorFiltered(
+                          colorFilter: _getColorFilterForName(_selectedFilter),
+                          child: Image.network(
+                            _postAttachedImageUrl!,
+                            height: 185,
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                          ),
+                        )
+                      : Container(
+                          height: 185,
+                          width: double.infinity,
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                          ),
+                          child: const Center(
+                            child: Icon(Icons.videocam_rounded, color: Color(0xFF38BDF8), size: 48),
+                          ),
+                        ),
                 ),
                 if (_postAttachedVideoUrl != null)
                   Positioned(
@@ -942,14 +965,19 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
                       color: _hasCustomThumbnail ? const Color(0xFF38BDF8) : Colors.white24,
                       width: 1.5,
                     ),
-                    image: DecorationImage(
-                      image: NetworkImage(
-                        (_hasCustomThumbnail && _thumbnailUrl != null)
-                            ? _thumbnailUrl!
-                            : 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=800&q=80',
-                      ),
-                      fit: BoxFit.cover,
-                    ),
+                    gradient: (_hasCustomThumbnail && _thumbnailUrl != null && _thumbnailUrl!.isNotEmpty)
+                        ? null
+                        : const LinearGradient(
+                            colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                    image: (_hasCustomThumbnail && _thumbnailUrl != null && _thumbnailUrl!.isNotEmpty)
+                        ? DecorationImage(
+                            image: NetworkImage(_thumbnailUrl!),
+                            fit: BoxFit.cover,
+                          )
+                        : null,
                   ),
                   child: Stack(
                     children: [
@@ -1028,7 +1056,10 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(color: Colors.black87, borderRadius: BorderRadius.circular(6)),
-                          child: const Text('18:42', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                          child: Text(
+                            _videoUrl != null && _videoUrl!.isNotEmpty ? 'Video Ready' : 'No Video Selected',
+                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                          ),
                         ),
                       ),
                     ],

@@ -58,12 +58,19 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  bool get hasAuthenticatedBackendToken {
+    final token = currentUser?.token ?? '';
+    return token.isNotEmpty && !token.startsWith('demo-');
+  }
+
   Future<void> _loadInitialAppData() async {
-    try { await loadUsers(); } catch (_) {}
-    try { await loadRooms(); } catch (_) {}
-    try { await loadSpaces(); } catch (_) {}
-    try { await loadGalaxySummary(); } catch (_) {}
-    try { await loadMyChannel(); } catch (_) {}
+    if (hasAuthenticatedBackendToken) {
+      try { await loadUsers(); } catch (_) {}
+      try { await loadRooms(); } catch (_) {}
+      try { await loadSpaces(); } catch (_) {}
+      try { await loadGalaxySummary(); } catch (_) {}
+      try { await loadMyChannel(); } catch (_) {}
+    }
     try { await loadChannelPosts(); } catch (_) {}
     try { await loadLiveStreams(); } catch (_) {}
   }

@@ -411,9 +411,16 @@ class _ShortItemViewState extends State<_ShortItemView> {
                   child: ListView(
                     controller: scrollController,
                     padding: const EdgeInsets.all(16),
-                    children: [
-                      _buildCommentItem('Farhana Tech', 'https://i.pravatar.cc/150?img=9', 'This is amazing content! Keep it up 🔥', '2h ago'),
-                      _buildCommentItem('Rider Hridoy', 'https://i.pravatar.cc/150?img=2', 'Loved the translation accuracy! 🇧🇩 -> 🇺🇸', '1h ago'),
+                    children: const [
+                      Padding(
+                        padding: EdgeInsets.symmetric(vertical: 24),
+                        child: Center(
+                          child: Text(
+                            'No comments yet — be the first to comment!',
+                            style: TextStyle(color: Colors.white60, fontSize: 13),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -464,35 +471,6 @@ class _ShortItemViewState extends State<_ShortItemView> {
           },
         );
       },
-    );
-  }
-
-  Widget _buildCommentItem(String author, String avatar, String comment, String time) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          CircleAvatar(radius: 16, backgroundImage: NetworkImage(avatar)),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(author, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
-                    const SizedBox(width: 6),
-                    Text(time, style: const TextStyle(color: Colors.white38, fontSize: 10)),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Text(comment, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

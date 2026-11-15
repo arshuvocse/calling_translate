@@ -76,7 +76,8 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
   @override
   Widget build(BuildContext context) {
     final appState = Provider.of<AppState>(context);
-    final userAvatar = 'https://i.pravatar.cc/150?u=${appState.currentUser?.userId ?? "guest"}';
+    final rawAvatar = appState.currentUser?.avatarUrl ?? '';
+    final userAvatar = rawAvatar.contains('pravatar.cc') ? '' : rawAvatar;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -137,36 +138,50 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
   // 1. TOP HEADER: MOODKO LOGO, TAGLINE & ACTION ICONS
   // ---------------------------------------------------------------------------
   Widget _buildMoodkoHeader(BuildContext context, String userAvatar) {
+    final isCompact = MediaQuery.sizeOf(context).width < 430;
+    final actionGap = isCompact ? 4.0 : 8.0;
+    final buttonSize = isCompact ? 32.0 : 38.0;
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      padding: EdgeInsets.fromLTRB(
+        isCompact ? 12 : 16,
+        isCompact ? 10 : 12,
+        isCompact ? 12 : 16,
+        8,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           // Hummingbird Gradient Logo
-          const MoodkoBirdLogo(size: 38),
-          const SizedBox(width: 10),
+          MoodkoBirdLogo(size: isCompact ? 32 : 38),
+          SizedBox(width: isCompact ? 8 : 10),
 
           // Brand Title & Tagline
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
-              children: const [
+              children: [
                 Text(
                   'SkayHigh',
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.fade,
                   style: TextStyle(
-                    color: Color(0xFF1E3A8A),
-                    fontSize: 20,
+                    color: const Color(0xFF1E3A8A),
+                    fontSize: isCompact ? 17 : 20,
                     fontWeight: FontWeight.w900,
                     letterSpacing: -0.5,
                   ),
                 ),
-                SizedBox(height: 1),
+                const SizedBox(height: 1),
                 Text(
                   'Connect • Share • Grow Globally',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: Color(0xFF64748B),
-                    fontSize: 10,
+                    color: const Color(0xFF64748B),
+                    fontSize: isCompact ? 9 : 10,
                     fontWeight: FontWeight.w500,
                     letterSpacing: 0.1,
                   ),
@@ -175,53 +190,60 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
             ),
           ),
 
-          // Actions matching Image 1: Search, Messages (Badge 5), Deal (Briefcase), More (...)
+          // Actions matching Image 1: Search, Messages, Deal (Briefcase), Settings, More (...)
           _buildHeaderActionItem(
             icon: Icons.search_rounded,
             label: 'Search',
+            buttonSize: buttonSize,
+            isCompact: isCompact,
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const GlobalSearchScreen()),
               );
             },
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: actionGap),
 
           _buildHeaderActionItem(
             icon: Icons.chat_bubble_outline_rounded,
             label: 'Messages',
-            badgeCount: 5,
+            buttonSize: buttonSize,
+            isCompact: isCompact,
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const SignalChatListScreen()),
               );
             },
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: actionGap),
 
           _buildHeaderActionItem(
             icon: Icons.business_center_outlined,
             label: 'Deal',
+            buttonSize: buttonSize,
+            isCompact: isCompact,
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const SecureDealShellScreen()),
               );
             },
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: actionGap),
 
           _buildCircleIconButton(
             icon: Icons.settings_outlined,
+            buttonSize: buttonSize,
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const AppSettingsScreen()),
               );
             },
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: actionGap),
 
           _buildCircleIconButton(
             icon: Icons.more_horiz_rounded,
+            buttonSize: buttonSize,
             onTap: () => _showAppMenuSheet(context),
           ),
         ],
@@ -233,6 +255,8 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     required IconData icon,
     required String label,
     int? badgeCount,
+    double buttonSize = 38,
+    bool isCompact = false,
     required VoidCallback onTap,
   }) {
     return GestureDetector(
@@ -244,8 +268,8 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
             clipBehavior: Clip.none,
             children: [
               Container(
-                width: 38,
-                height: 38,
+                width: buttonSize,
+                height: buttonSize,
                 decoration: BoxDecoration(
                   color: const Color(0xFFF1F5F9),
                   shape: BoxShape.circle,
@@ -253,7 +277,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                 ),
                 child: Icon(
                   icon,
-                  size: 20,
+                  size: isCompact ? 17 : 20,
                   color: const Color(0xFF334155),
                 ),
               ),
@@ -286,10 +310,10 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
           const SizedBox(height: 2),
           Text(
             label,
-            style: const TextStyle(
-              fontSize: 10,
+            style: TextStyle(
+              fontSize: isCompact ? 9 : 10,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF475569),
+              color: const Color(0xFF475569),
             ),
           ),
         ],
@@ -300,6 +324,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
   Widget _buildCircleIconButton({
     required IconData icon,
     int? badgeCount,
+    double buttonSize = 38,
     required VoidCallback onTap,
   }) {
     return GestureDetector(
@@ -308,8 +333,8 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
         clipBehavior: Clip.none,
         children: [
           Container(
-            width: 38,
-            height: 38,
+            width: buttonSize,
+            height: buttonSize,
             decoration: BoxDecoration(
               color: const Color(0xFFF1F5F9),
               shape: BoxShape.circle,
@@ -317,7 +342,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
             ),
             child: Icon(
               icon,
-              size: 20,
+              size: buttonSize < 36 ? 17 : 20,
               color: const Color(0xFF334155),
             ),
           ),
@@ -372,7 +397,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
               icon: Icons.home_outlined,
               activeIcon: Icons.home_rounded,
               label: 'Home',
-              badge: (_feed?.latestPosts.isNotEmpty ?? false) ? '${_feed!.latestPosts.length}' : null,
+              badge: null,
               isActive: _activeCategoryIndex == 0,
               showActiveDot: true,
               onTap: () {
@@ -591,9 +616,10 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    CircleAvatar(
-                      radius: 17,
-                      backgroundImage: NetworkImage(userAvatar),
+                    _buildSafeAvatar(
+                      userAvatar,
+                      Provider.of<AppState>(context, listen: false).currentUser?.displayName ?? 'U',
+                      17,
                     ),
                     Positioned(
                       bottom: 0,
@@ -792,11 +818,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
               Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  CircleAvatar(
-                    radius: 19,
-                    backgroundImage: NetworkImage(authorAvatar),
-                    backgroundColor: const Color(0xFFE2E8F0),
-                  ),
+                  _buildSafeAvatar(authorAvatar, authorName, 19),
                   Positioned(
                     bottom: 0,
                     right: 0,
@@ -904,204 +926,206 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
 
           // Post Action Buttons: Like, Comment, Connect, Boost
           const SizedBox(height: 14),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                // Like / Heart
-                InkWell(
-                  onTap: () {
-                    setState(() {
-                      if (isLiked) {
-                        _likedPosts[postId] = false;
-                        _likeCounts[postId] = likesCount - 1;
-                      } else {
-                        _likedPosts[postId] = true;
-                        _likeCounts[postId] = likesCount + 1;
-                      }
-                    });
-                  },
-                  borderRadius: BorderRadius.circular(20),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                    child: Row(
-                      children: [
-                        Icon(
-                          isLiked ? Icons.favorite : Icons.favorite_border,
-                          color: isLiked ? Colors.redAccent : const Color(0xFFEF4444),
-                          size: 21,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          '$likesCount',
-                          style: const TextStyle(
-                            color: Color(0xFF475569),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
+          SizedBox(
+            width: double.infinity,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                children: [
+                  // Like / Heart
+                  InkWell(
+                    onTap: () {
+                      setState(() {
+                        if (isLiked) {
+                          _likedPosts[postId] = false;
+                          _likeCounts[postId] = likesCount - 1;
+                        } else {
+                          _likedPosts[postId] = true;
+                          _likeCounts[postId] = likesCount + 1;
+                        }
+                      });
+                    },
+                    borderRadius: BorderRadius.circular(20),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                      child: Row(
+                        children: [
+                          Icon(
+                            isLiked ? Icons.favorite : Icons.favorite_border,
+                            color: isLiked ? Colors.redAccent : const Color(0xFFEF4444),
+                            size: 20,
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-
-                // Comment Bubble
-                InkWell(
-                  onTap: () => _showCommentsSheet(context, postId, authorName),
-                  borderRadius: BorderRadius.circular(20),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.chat_bubble_outline_rounded,
-                          color: Color(0xFF64748B),
-                          size: 20,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          '$commentsCount',
-                          style: const TextStyle(
-                            color: Color(0xFF475569),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-
-                // Connect Pill Button
-                InkWell(
-                  onTap: () {
-                    setState(() {
-                      if (isConnected) {
-                        _connectedAuthorIds.remove(authorId);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Removed connection with $authorName'),
-                            duration: const Duration(seconds: 2),
-                          ),
-                        );
-                      } else {
-                        _connectedAuthorIds.add(authorId);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            backgroundColor: const Color(0xFF10B981),
-                            content: Row(
-                              children: [
-                                const Icon(Icons.check_circle, color: Colors.white, size: 18),
-                                const SizedBox(width: 8),
-                                Text('Connection request sent to $authorName!'),
-                              ],
+                          const SizedBox(width: 4),
+                          Text(
+                            '$likesCount',
+                            style: const TextStyle(
+                              color: Color(0xFF475569),
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
                             ),
-                            duration: const Duration(seconds: 2),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+
+                  // Comment Bubble
+                  InkWell(
+                    onTap: () => _showCommentsSheet(context, postId, authorName),
+                    borderRadius: BorderRadius.circular(20),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.chat_bubble_outline_rounded,
+                            color: Color(0xFF64748B),
+                            size: 19,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '$commentsCount',
+                            style: const TextStyle(
+                              color: Color(0xFF475569),
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+
+                  // Connect Pill Button
+                  InkWell(
+                    onTap: () {
+                      setState(() {
+                        if (isConnected) {
+                          _connectedAuthorIds.remove(authorId);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Removed connection with $authorName'),
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        } else {
+                          _connectedAuthorIds.add(authorId);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              backgroundColor: const Color(0xFF10B981),
+                              content: Row(
+                                children: [
+                                  const Icon(Icons.check_circle, color: Colors.white, size: 18),
+                                  const SizedBox(width: 8),
+                                  Text('Connection request sent to $authorName!'),
+                                ],
+                              ),
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        }
+                      });
+                    },
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: isConnected ? const Color(0xFFDCFCE7) : const Color(0xFFEFF6FF),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: isConnected ? const Color(0xFF86EFAC) : const Color(0xFFBFDBFE),
+                          width: 0.9,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isConnected ? Icons.check_rounded : Icons.link_rounded,
+                            color: isConnected ? const Color(0xFF16A34A) : const Color(0xFF2563EB),
+                            size: 15,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            isConnected ? 'Connected' : 'Connect',
+                            style: TextStyle(
+                              color: isConnected ? const Color(0xFF16A34A) : const Color(0xFF2563EB),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+
+                  // Boost Pill Button
+                  InkWell(
+                    onTap: () {
+                      if (isBoosted) {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const BoostAnalyticsScreen(),
                           ),
                         );
+                      } else {
+                        _showBoostPostModal(
+                          context,
+                          postId: postId,
+                          authorName: authorName,
+                          authorAvatar: authorAvatar,
+                          content: content,
+                          imageUrl: imageUrl,
+                        );
                       }
-                    });
-                  },
-                  borderRadius: BorderRadius.circular(20),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6.5),
-                    decoration: BoxDecoration(
-                      color: isConnected ? const Color(0xFFDCFCE7) : const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: isConnected ? const Color(0xFF86EFAC) : const Color(0xFFBFDBFE),
-                        width: 0.9,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          isConnected ? Icons.check_rounded : Icons.link_rounded,
-                          color: isConnected ? const Color(0xFF16A34A) : const Color(0xFF2563EB),
-                          size: 16,
+                    },
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6.5),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: isBoosted
+                              ? [const Color(0xFF16A34A), const Color(0xFF15803D)]
+                              : [const Color(0xFF2563EB), const Color(0xFF1D4ED8)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
                         ),
-                        const SizedBox(width: 5),
-                        Text(
-                          isConnected ? 'Connected' : 'Connect',
-                          style: TextStyle(
-                            color: isConnected ? const Color(0xFF16A34A) : const Color(0xFF2563EB),
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(
+                            color: (isBoosted ? const Color(0xFF16A34A) : const Color(0xFF2563EB)).withValues(alpha: 0.28),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-
-                // Boost Pill Button (Matching Screen 1)
-                InkWell(
-                  onTap: () {
-                    if (isBoosted) {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const BoostAnalyticsScreen(),
-                        ),
-                      );
-                    } else {
-                      _showBoostPostModal(
-                        context,
-                        postId: postId,
-                        authorName: authorName,
-                        authorAvatar: authorAvatar,
-                        content: content,
-                        imageUrl: imageUrl,
-                      );
-                    }
-                  },
-                  borderRadius: BorderRadius.circular(20),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: isBoosted
-                            ? [const Color(0xFF16A34A), const Color(0xFF15803D)]
-                            : [const Color(0xFF2563EB), const Color(0xFF1D4ED8)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
+                        ],
                       ),
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(
-                          color: (isBoosted ? const Color(0xFF16A34A) : const Color(0xFF2563EB)).withValues(alpha: 0.28),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          isBoosted ? Icons.check_circle_rounded : Icons.rocket_launch_rounded,
-                          color: Colors.white,
-                          size: 15,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          isBoosted ? 'Boosted' : 'Boost Post',
-                          style: const TextStyle(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isBoosted ? Icons.check_circle_rounded : Icons.rocket_launch_rounded,
                             color: Colors.white,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.bold,
+                            size: 14,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 4),
+                          Text(
+                            isBoosted ? 'Boosted' : 'Boost Post',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -1242,9 +1266,10 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                               return Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  CircleAvatar(
-                                    radius: 16,
-                                    backgroundImage: NetworkImage(item['avatar'] ?? 'https://i.pravatar.cc/150'),
+                                  _buildSafeAvatar(
+                                    item['avatar']?.toString(),
+                                    item['author']?.toString() ?? 'U',
+                                    16,
                                   ),
                                   const SizedBox(width: 10),
                                   Expanded(
@@ -1318,7 +1343,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                             if (text.isNotEmpty) {
                               final appState = Provider.of<AppState>(context, listen: false);
                               final author = appState.currentUser?.displayName ?? 'You';
-                              final avatar = 'https://i.pravatar.cc/150?u=${appState.currentUser?.userId ?? "me"}';
+                              final avatar = appState.currentUser?.avatarUrl ?? '';
                               setState(() {
                                 _postComments.putIfAbsent(postId, () => []);
                                 _postComments[postId]!.insert(0, {
@@ -1742,6 +1767,29 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildSafeAvatar(String? url, String displayName, double radius) {
+    final trimmed = url?.trim() ?? '';
+    final isValidRemote = trimmed.isNotEmpty &&
+        !trimmed.contains('pravatar.cc') &&
+        (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:'));
+    final letter = displayName.trim().isNotEmpty ? displayName.trim()[0].toUpperCase() : 'U';
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: const Color(0xFF2563EB).withValues(alpha: 0.14),
+      backgroundImage: isValidRemote ? NetworkImage(trimmed) : null,
+      child: !isValidRemote
+          ? Text(
+              letter,
+              style: TextStyle(
+                color: const Color(0xFF1D4ED8),
+                fontWeight: FontWeight.bold,
+                fontSize: radius * 0.85,
+              ),
+            )
+          : null,
     );
   }
 

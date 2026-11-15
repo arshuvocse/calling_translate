@@ -38,7 +38,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final token = context.watch<AppState>().currentUser?.token;
-    if (token == null) {
+    if (token == null || token.isEmpty || token.startsWith('demo-')) {
       _disconnectIncomingCalls();
       return;
     }

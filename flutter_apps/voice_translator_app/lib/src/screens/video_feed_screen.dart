@@ -252,6 +252,8 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
       backgroundColor: AppTheme.cosmicBackground,
       appBar: AppBar(
         backgroundColor: const Color(0xFF0F172A),
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
         elevation: 0,
         titleSpacing: 8,
         title: Row(
@@ -302,9 +304,21 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                     shape: BoxShape.circle,
                     border: Border.all(color: const Color(0xFF38BDF8), width: 1.5),
                   ),
-                  child: CircleAvatar(
-                    radius: 14,
-                    backgroundImage: NetworkImage('https://i.pravatar.cc/150?u=${user?.userId ?? "guest"}'),
+                  child: Builder(
+                    builder: (_) {
+                      final avatar = user?.avatarUrl ?? '';
+                      final hasAvatar = avatar.isNotEmpty && !avatar.contains('pravatar.cc');
+                      final name = user?.displayName ?? 'U';
+                      final initial = name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : 'U';
+                      return CircleAvatar(
+                        radius: 14,
+                        backgroundColor: const Color(0xFF2563EB),
+                        backgroundImage: hasAvatar ? NetworkImage(avatar) : null,
+                        child: !hasAvatar
+                            ? Text(initial, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold))
+                            : null,
+                      );
+                    },
                   ),
                 ),
               );
@@ -719,10 +733,10 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
               return _buildYoutubeStyleVideoCard(
                 title: video['title']?.toString() ?? '',
                 author: video['author']?.toString() ?? '',
-                avatar: video['avatar']?.toString() ?? 'https://i.pravatar.cc/150',
+                avatar: video['avatar']?.toString() ?? '',
                 views: video['views']?.toString() ?? '',
                 timeAgo: video['timeAgo']?.toString() ?? 'Recently',
-                duration: video['duration']?.toString() ?? '15:00',
+                duration: video['duration']?.toString() ?? '00:00',
                 thumbnail: video['thumbnail']?.toString() ?? '',
                 isVerified: video['isVerified'] == true,
                 onTap: () => _openVideoPlayer(context, video),
@@ -838,9 +852,20 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                       const SizedBox(height: 5),
                       Row(
                         children: [
-                          CircleAvatar(
-                            radius: 9,
-                            backgroundImage: NetworkImage(video['avatar'] ?? 'https://i.pravatar.cc/150'),
+                          Builder(
+                            builder: (_) {
+                              final av = (video['avatar']?.toString() ?? '').trim();
+                              final hasAv = av.isNotEmpty && !av.contains('pravatar.cc');
+                              final letter = author.trim().isNotEmpty ? author.trim()[0].toUpperCase() : 'C';
+                              return CircleAvatar(
+                                radius: 9,
+                                backgroundColor: const Color(0xFF2563EB),
+                                backgroundImage: hasAv ? NetworkImage(av) : null,
+                                child: !hasAv
+                                    ? Text(letter, style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold))
+                                    : null,
+                              );
+                            },
                           ),
                           const SizedBox(width: 5),
                           Expanded(
@@ -1327,17 +1352,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                           id: video['id']?.toString() ?? 'vid-${video['title'].hashCode.abs()}',
                           authorId: video['authorId']?.toString() ?? 'creator-1',
                           authorName: video['author']?.toString() ?? 'Creator',
-                          authorAvatar: video['avatar']?.toString() ?? 'https://i.pravatar.cc/150?img=3',
+                          authorAvatar: (video['avatar']?.toString() ?? '').contains('pravatar.cc') ? '' : (video['avatar']?.toString() ?? ''),
                           channelName: video['author']?.toString(),
                           title: video['title']?.toString() ?? 'Video Stream',
-                          category: 'Entertainment',
-                          videoUrl: video['videoUrl']?.toString() ?? 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-                          thumbnailUrl: video['thumbnail'] ?? '',
-                          duration: video['duration'] ?? '10:00',
-                          viewsCount: 1500,
-                          likesCount: 320,
-                          commentsCount: 42,
-                          sharesCount: 18,
+                          category: video['category']?.toString() ?? 'General',
+                          videoUrl: video['videoUrl']?.toString() ?? '',
+                          thumbnailUrl: video['thumbnail']?.toString() ?? '',
+                          duration: video['duration']?.toString() ?? '00:00',
+                          viewsCount: int.tryParse(video['viewsCount']?.toString() ?? '') ?? 0,
+                          likesCount: int.tryParse(video['likesCount']?.toString() ?? '') ?? 0,
+                          commentsCount: int.tryParse(video['commentsCount']?.toString() ?? '') ?? 0,
+                          sharesCount: int.tryParse(video['sharesCount']?.toString() ?? '') ?? 0,
                           createdAt: DateTime.now(),
                         );
                         FloatingVideoManager.instance.playVideo(vModel, isMinimized: true);
@@ -1422,7 +1447,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '${video['views'] ?? '125K views'} • 2 days ago • #travel #nature',
+                      '${video['views'] ?? '0 views'} • ${video['timeAgo'] ?? 'Recently'}',
                       style: const TextStyle(color: Colors.white54, fontSize: 12),
                     ),
                     const SizedBox(height: 16),
@@ -1430,9 +1455,20 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                     // Author Channel Row with Subscribe & Bell
                     Row(
                       children: [
-                        CircleAvatar(
-                          radius: 20,
-                          backgroundImage: NetworkImage(video['avatar'] ?? 'https://i.pravatar.cc/150?img=3'),
+                        Builder(
+                          builder: (_) {
+                            final av = (video['avatar']?.toString() ?? '').trim();
+                            final hasAv = av.isNotEmpty && !av.contains('pravatar.cc');
+                            final letter = authorName.trim().isNotEmpty ? authorName.trim()[0].toUpperCase() : 'C';
+                            return CircleAvatar(
+                              radius: 20,
+                              backgroundColor: const Color(0xFF2563EB),
+                              backgroundImage: hasAv ? NetworkImage(av) : null,
+                              child: !hasAv
+                                  ? Text(letter, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold))
+                                  : null,
+                            );
+                          },
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -1536,17 +1572,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                               id: video['id']?.toString() ?? 'vid-${video['title'].hashCode.abs()}',
                               authorId: video['authorId']?.toString() ?? 'creator-1',
                               authorName: video['author']?.toString() ?? 'Creator',
-                              authorAvatar: video['avatar']?.toString() ?? 'https://i.pravatar.cc/150?img=3',
+                              authorAvatar: (video['avatar']?.toString() ?? '').contains('pravatar.cc') ? '' : (video['avatar']?.toString() ?? ''),
                               channelName: video['author']?.toString(),
                               title: video['title']?.toString() ?? 'Video Stream',
-                              category: 'Entertainment',
-                              videoUrl: video['videoUrl']?.toString() ?? 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-                              thumbnailUrl: video['thumbnail'] ?? '',
-                              duration: video['duration'] ?? '10:00',
-                              viewsCount: 1500,
-                              likesCount: 320,
-                              commentsCount: 42,
-                              sharesCount: 18,
+                              category: video['category']?.toString() ?? 'General',
+                              videoUrl: video['videoUrl']?.toString() ?? '',
+                              thumbnailUrl: video['thumbnail']?.toString() ?? '',
+                              duration: video['duration']?.toString() ?? '00:00',
+                              viewsCount: int.tryParse(video['viewsCount']?.toString() ?? '') ?? 0,
+                              likesCount: int.tryParse(video['likesCount']?.toString() ?? '') ?? 0,
+                              commentsCount: int.tryParse(video['commentsCount']?.toString() ?? '') ?? 0,
+                              sharesCount: int.tryParse(video['sharesCount']?.toString() ?? '') ?? 0,
                               createdAt: DateTime.now(),
                             );
                             FloatingVideoManager.instance.playVideo(vModel, isMinimized: true);

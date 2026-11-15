@@ -297,10 +297,10 @@ class _FriendsScreenState extends State<FriendsScreen> {
               );
             },
           ),
-          // 6. Marketplace (with red badge 6)
+          // 6. Marketplace
           _buildTopNavTab(
             icon: Icons.storefront_outlined,
-            badgeCount: 6,
+            badgeCount: null,
             isSelected: false,
             onTap: () {
               Navigator.of(context).push(
@@ -687,7 +687,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
     final id = (req['senderUserId'] ?? req['id'])?.toString() ?? '';
     final name = (req['name'] ?? req['displayName'])?.toString() ?? 'User';
     final time = req['time']?.toString() ?? 'Recent';
-    final avatar = (req['avatar'] ?? req['avatarUrl'])?.toString() ?? 'https://i.pravatar.cc/150';
+    final rawAvatar = (req['avatar'] ?? req['avatarUrl'])?.toString() ?? '';
+    final avatar = rawAvatar.contains('pravatar.cc') ? '' : rawAvatar;
     final mutualCount = (req['mutualCount'] ?? req['mutualFriendsCount'] as num?)?.toInt() ?? 0;
     final mutualAvatars = (req['mutualAvatars'] is List)
         ? (req['mutualAvatars'] as List).map((x) => x.toString()).toList()

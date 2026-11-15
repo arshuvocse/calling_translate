@@ -8,7 +8,8 @@ public sealed record GeminiTranslateRequest(
     byte[] AudioPcmBytes,
     long Sequence = 0,
     Guid? UtteranceId = null,
-    int SampleRate = 16000);
+    int SampleRate = 16000,
+    string? VoicePreset = null);
 
 public sealed record GeminiTranslateResult(
     string RecognizedText,

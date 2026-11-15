@@ -4,8 +4,28 @@ namespace VoiceTranslator.Infrastructure.Ai;
 
 public sealed class VoicePreservationService : IVoicePreservationService
 {
-    public VoiceProfile ResolveVoiceProfile(byte[] audioBytes, string targetLanguage)
+    public VoiceProfile ResolveVoiceProfile(byte[] audioBytes, string targetLanguage, string? voicePreset = null)
     {
+        // 1. Check if an explicit voice changer effect preset was requested
+        if (!string.IsNullOrWhiteSpace(voicePreset) && !voicePreset.Equals("natural", StringComparison.OrdinalIgnoreCase))
+        {
+            switch (voicePreset.Trim().ToLowerInvariant())
+            {
+                case "deep_studio":
+                    return new VoiceProfile("onyx", "male", "Deep Studio Bass Baritone (-4.5 st)", 0.82, 0.94);
+                case "warm_clear":
+                    return new VoiceProfile("nova", "female", "Warm Melodic Clear (+2.5 st)", 1.15, 1.03);
+                case "bright_high":
+                    return new VoiceProfile("shimmer", "female", "Bright High Pitch (+6.0 st)", 1.35, 1.12);
+                case "robotic_ai":
+                    return new VoiceProfile("alloy", "neutral", "Cyber Robotic Modulated Synth", 0.90, 0.98);
+                case "broadcast_pro":
+                    return new VoiceProfile("echo", "male", "Broadcast Pro FM Studio Presence", 0.95, 1.0);
+                case "galaxy_echo":
+                    return new VoiceProfile("fable", "neutral", "Galaxy Echo Spatial Reverb", 0.92, 0.96);
+            }
+        }
+
         if (audioBytes == null || audioBytes.Length < 100)
         {
             return new VoiceProfile("nova", "female", "Natural balanced voice", 1.0, 1.0);

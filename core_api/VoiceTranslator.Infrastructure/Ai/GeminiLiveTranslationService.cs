@@ -16,6 +16,7 @@ public sealed class GeminiLiveTranslationService(
     ITextToSpeechService ttsService,
     IVoiceActivityDetectionService vadService,
     IAiUsageTrackingService usageTracker,
+    IVoicePreservationService voicePreservationService,
     ILogger<GeminiLiveTranslationService> logger) : IGeminiLiveTranslationService
 {
     private static readonly ConcurrentDictionary<(Guid CallId, Guid UserId), GeminiSessionState> ActiveSessions = new();
@@ -179,14 +180,16 @@ public sealed class GeminiLiveTranslationService(
         // 3. Update Conversation Context
         session.AddTurn(srcInfo.Code, recognizedText, tgtInfo.Code, translatedText);
 
-        // 4. Synthesize Translated Voice Audio in Target Language
+        // 4. Synthesize Translated Voice Audio in Target Language with Voice Preservation & FX
+        var voiceProfile = voicePreservationService.ResolveVoiceProfile(processBytes, request.TargetLanguage, request.VoicePreset);
         var ttsResult = await ttsService.SynthesizeAsync(
             translatedText,
             request.TargetLanguage,
             new VoiceOptions(
-                VoiceName: tgtInfo.TtsDefaultVoiceName,
-                Gender: tgtInfo.TtsSsmlGender,
-                SpeakingRate: 1.0),
+                VoiceName: voiceProfile.VoiceId,
+                Gender: voiceProfile.Gender,
+                SpeakingRate: voiceProfile.SpeedModifier,
+                Pitch: (voiceProfile.PitchModifier - 1.0) * 10.0),
             cancellationToken);
 
         translatedAudio = ttsResult.AudioBytes;

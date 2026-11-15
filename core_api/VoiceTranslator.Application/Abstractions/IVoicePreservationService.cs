@@ -9,5 +9,8 @@ public sealed record VoiceProfile(
 
 public interface IVoicePreservationService
 {
-    VoiceProfile ResolveVoiceProfile(byte[] audioBytes, string targetLanguage);
+    VoiceProfile ResolveVoiceProfile(byte[] audioBytes, string targetLanguage, string? voicePreset = null);
+
+    VoiceProfile ResolveVoiceProfile(byte[] audioBytes, string targetLanguage) =>
+        ResolveVoiceProfile(audioBytes, targetLanguage, null);
 }

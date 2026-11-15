@@ -66,7 +66,8 @@ public sealed class LiveTranslationProcessor(
                 AudioPcmBytes: processAudioBytes,
                 Sequence: request.Sequence,
                 UtteranceId: utteranceId,
-                SampleRate: 16000),
+                SampleRate: 16000,
+                VoicePreset: request.VoicePreset),
             cancellationToken);
         stopwatch.Stop();
 
@@ -75,6 +76,7 @@ public sealed class LiveTranslationProcessor(
         var translatedAudio = geminiResult.TranslatedAudioBytes ?? Array.Empty<byte>();
 
         // 3. Fallback to modular pipeline if Gemini output is incomplete
+        var voiceProfile = voicePreservationService.ResolveVoiceProfile(processAudioBytes, request.TargetLanguage, request.VoicePreset);
         if (translatedAudio.Length == 0 && !string.IsNullOrWhiteSpace(sourceText))
         {
             logger.LogInformation("[{CorrelationId}] Generating voice for translated text via TTS fallback.", correlationId);
@@ -84,11 +86,14 @@ public sealed class LiveTranslationProcessor(
                 translatedText = transResult;
             }
 
-            var voiceProfile = voicePreservationService.ResolveVoiceProfile(processAudioBytes, request.TargetLanguage);
             var audioResult = await textToSpeechService.SynthesizeAsync(
                 translatedText,
                 request.TargetLanguage,
-                new VoiceOptions(VoiceName: voiceProfile.VoiceId, Gender: voiceProfile.Gender),
+                new VoiceOptions(
+                    VoiceName: voiceProfile.VoiceId,
+                    Gender: voiceProfile.Gender,
+                    SpeakingRate: voiceProfile.SpeedModifier,
+                    Pitch: (voiceProfile.PitchModifier - 1.0) * 10.0),
                 cancellationToken);
 
             translatedAudio = audioResult.AudioBytes;
@@ -125,7 +130,7 @@ public sealed class LiveTranslationProcessor(
             TranslatedAudioBase64: Convert.ToBase64String(translatedAudio),
             SourceText: sourceText,
             Sequence: request.Sequence,
-            VoiceProfileUsed: "gemini-live-natural",
+            VoiceProfileUsed: !string.IsNullOrWhiteSpace(request.VoicePreset) ? request.VoicePreset : voiceProfile.VoiceId,
             IsSpeaking: !string.IsNullOrWhiteSpace(translatedText) && translatedAudio.Length > 0,
             DurationMs: geminiResult.DurationMs > 0 ? geminiResult.DurationMs : vadAnalysis.DurationMs,
             UtteranceId: utteranceId);

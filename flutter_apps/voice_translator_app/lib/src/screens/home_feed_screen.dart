@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../api_client.dart';
@@ -45,7 +46,6 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
   int _activeCategoryIndex = 0; // 0: Home, 1: Live, 2: Friends, 3: Video, 4: Notifications
 
   // Track interactive states locally
-  final Set<String> _connectedAuthorIds = <String>{};
   final Set<String> _boostedPostIds = <String>{};
   final Set<String> _savedPostIds = <String>{};
   final Map<String, String> _translatedPostTexts = <String, String>{};
@@ -790,7 +790,6 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     final likesCount = _likeCounts[postId] ?? defaultLikes;
     final comments = _postComments[postId] ?? [];
     final commentsCount = comments.length > defaultComments ? comments.length : defaultComments;
-    final isConnected = _connectedAuthorIds.contains(authorId);
     final isBoosted = _boostedPostIds.contains(postId);
 
     return Container(
@@ -999,60 +998,55 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                   ),
                   const SizedBox(width: 10),
 
-                  // Connect Pill Button
+                  // Share Pill Button
                   InkWell(
-                    onTap: () {
-                      setState(() {
-                        if (isConnected) {
-                          _connectedAuthorIds.remove(authorId);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Removed connection with $authorName'),
-                              duration: const Duration(seconds: 2),
+                    onTap: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      final shareUrl = 'https://app.amarthikanaa.com/?post=$postId';
+                      final shareText = content.isNotEmpty
+                          ? '$authorName: $content\n$shareUrl'
+                          : shareUrl;
+                      await Clipboard.setData(ClipboardData(text: shareText));
+                      if (mounted) {
+                        messenger.showSnackBar(
+                          SnackBar(
+                            backgroundColor: const Color(0xFF2563EB),
+                            content: Row(
+                              children: const [
+                                Icon(Icons.share_rounded, color: Colors.white, size: 18),
+                                SizedBox(width: 8),
+                                Expanded(child: Text('Share link copied to clipboard!')),
+                              ],
                             ),
-                          );
-                        } else {
-                          _connectedAuthorIds.add(authorId);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              backgroundColor: const Color(0xFF10B981),
-                              content: Row(
-                                children: [
-                                  const Icon(Icons.check_circle, color: Colors.white, size: 18),
-                                  const SizedBox(width: 8),
-                                  Text('Connection request sent to $authorName!'),
-                                ],
-                              ),
-                              duration: const Duration(seconds: 2),
-                            ),
-                          );
-                        }
-                      });
+                            duration: const Duration(seconds: 2),
+                          ),
+                        );
+                      }
                     },
                     borderRadius: BorderRadius.circular(20),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
                       decoration: BoxDecoration(
-                        color: isConnected ? const Color(0xFFDCFCE7) : const Color(0xFFEFF6FF),
+                        color: const Color(0xFFEFF6FF),
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
-                          color: isConnected ? const Color(0xFF86EFAC) : const Color(0xFFBFDBFE),
+                          color: const Color(0xFFBFDBFE),
                           width: 0.9,
                         ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
-                        children: [
+                        children: const [
                           Icon(
-                            isConnected ? Icons.check_rounded : Icons.link_rounded,
-                            color: isConnected ? const Color(0xFF16A34A) : const Color(0xFF2563EB),
+                            Icons.share_outlined,
+                            color: Color(0xFF2563EB),
                             size: 15,
                           ),
-                          const SizedBox(width: 4),
+                          SizedBox(width: 4),
                           Text(
-                            isConnected ? 'Connected' : 'Connect',
+                            'Share',
                             style: TextStyle(
-                              color: isConnected ? const Color(0xFF16A34A) : const Color(0xFF2563EB),
+                              color: Color(0xFF2563EB),
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                             ),
@@ -1486,9 +1480,12 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                   ListTile(
                     leading: const Icon(Icons.share_outlined, color: Color(0xFF475569)),
                     title: const Text('Share to Friends'),
-                    onTap: () {
+                    onTap: () async {
                       Navigator.pop(sheetCtx);
-                      ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content: Text('Share link copied to clipboard!')));
+                      await Clipboard.setData(ClipboardData(text: 'https://app.amarthikanaa.com/?post=$postId'));
+                      if (mounted) {
+                        ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content: Text('Share link copied to clipboard!')));
+                      }
                     },
                   ),
                   ListTile(

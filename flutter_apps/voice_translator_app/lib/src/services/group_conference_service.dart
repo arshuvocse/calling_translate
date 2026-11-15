@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:record/record.dart';
 import 'package:signalr_netcore/signalr_client.dart' as signalr;
 
@@ -10,6 +11,7 @@ import '../config.dart';
 import 'language_config.dart';
 import 'platform_audio_bridge.dart';
 import 'realtime_voice_changer_service.dart';
+import 'webrtc_voice_helper.dart';
 
 class ConferenceParticipant {
   final String userId;
@@ -129,6 +131,13 @@ class GroupConferenceService extends ChangeNotifier {
   final Map<String, ConferenceParticipant> _participants = {};
   final List<ConferenceCaption> _captions = [];
 
+  MediaStream? _localStream;
+  RTCVideoRenderer? _localRenderer;
+  final Map<String, RTCPeerConnection> _peerConnections = {};
+  final Map<String, RTCVideoRenderer> _remoteRenderers = {};
+  final Map<String, List<RTCIceCandidate>> _pendingIceCandidates = {};
+  final Set<String> _creatingPeers = {};
+
   GroupConferenceService({
     required this.api,
     required this.token,
@@ -186,6 +195,11 @@ class GroupConferenceService extends ChangeNotifier {
   VoiceChangerPreset get voicePreset => _voicePreset;
   List<ConferenceParticipant> get participants => _participants.values.toList(growable: false);
   List<ConferenceCaption> get captions => List.unmodifiable(_captions);
+  RTCVideoRenderer? rendererFor(String userId) =>
+      userId == myUserId ? _localRenderer : _remoteRenderers[userId];
+  List<RTCVideoRenderer> get remoteRenderers =>
+      _remoteRenderers.values.toList(growable: false);
+  bool get hasLocalMedia => _localStream != null;
 
   List<SupportedLanguage> get activeCountries {
     final seen = <String, SupportedLanguage>{};
@@ -216,6 +230,7 @@ class GroupConferenceService extends ChangeNotifier {
     }
 
     try {
+      await _initLocalWebRtcMedia();
       final connection = signalr.HubConnectionBuilder()
           .withUrl(
             AppConfig.hub('/hubs/calls'),
@@ -240,6 +255,7 @@ class GroupConferenceService extends ChangeNotifier {
           );
           notifyListeners();
           _broadcastPresence();
+          unawaited(_ensurePeerConnection(joinedId, initiateIfSmaller: true));
         }
       });
 
@@ -248,6 +264,7 @@ class GroupConferenceService extends ChangeNotifier {
         final leftId = (payload?['userId'] ?? payload?['UserId'])?.toString() ?? '';
         if (leftId.isNotEmpty && leftId != myUserId) {
           _participants.remove(leftId);
+          unawaited(_closePeer(leftId));
           notifyListeners();
         }
       });
@@ -278,6 +295,61 @@ class GroupConferenceService extends ChangeNotifier {
     }
   }
 
+  Future<void> _initLocalWebRtcMedia() async {
+    if (_disposed || _localStream != null) return;
+    try {
+      MediaStream stream;
+      if (isVideoRoom) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            'audio': true,
+            'video': {'facingMode': 'user'},
+          });
+        } catch (_) {
+          stream = await navigator.mediaDevices.getUserMedia({
+            'audio': true,
+            'video': false,
+          });
+        }
+      } else {
+        stream = await navigator.mediaDevices.getUserMedia({
+          'audio': true,
+          'video': false,
+        });
+      }
+
+      if (_disposed) {
+        for (final t in stream.getTracks()) {
+          unawaited(t.stop());
+        }
+        await stream.dispose();
+        return;
+      }
+
+      _localStream = stream;
+      WebRtcVoiceHelper.attachAndApplyPreset(stream, _voicePreset);
+      await WebRtcVoiceHelper.syncPeersAudioTracks(
+        _peerConnections.values,
+        _localStream,
+        preset: _voicePreset,
+        isMuted: _isMuted,
+      );
+      for (final track in stream.getVideoTracks()) {
+        track.enabled = _isCameraOn;
+      }
+
+      if (isVideoRoom && stream.getVideoTracks().isNotEmpty) {
+        final localRen = RTCVideoRenderer();
+        await localRen.initialize();
+        localRen.srcObject = stream;
+        _localRenderer = localRen;
+      }
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Group WebRTC local media unavailable: $e');
+    }
+  }
+
   Future<void> _joinHubRoom(signalr.HubConnection connection) async {
     try {
       await connection.invoke('JoinMeeting', args: [roomGuid]);
@@ -301,10 +373,17 @@ class GroupConferenceService extends ChangeNotifier {
     }
   }
 
-  void setVoicePreset(VoiceChangerPreset preset) {
+  Future<void> setVoicePreset(VoiceChangerPreset preset) async {
     _voicePreset = preset;
-    PlatformAudioBridge.setVoicePreset(preset);
+    WebRtcVoiceHelper.attachAndApplyPreset(_localStream, preset);
+    await WebRtcVoiceHelper.syncPeersAudioTracks(
+      _peerConnections.values,
+      _localStream,
+      preset: preset,
+      isMuted: _isMuted,
+    );
     notifyListeners();
+    await _broadcastPresence();
   }
 
   void toggleAutoSpeakTranslations() {
@@ -324,6 +403,12 @@ class GroupConferenceService extends ChangeNotifier {
     if (_isMuted && _isCapturingLiveSpeech) {
       await stopLiveMicTranslation();
     }
+    await WebRtcVoiceHelper.syncPeersAudioTracks(
+      _peerConnections.values,
+      _localStream,
+      preset: _voicePreset,
+      isMuted: _isMuted,
+    );
     notifyListeners();
     await _broadcastPresence();
   }
@@ -338,6 +423,9 @@ class GroupConferenceService extends ChangeNotifier {
 
   Future<void> toggleCamera() async {
     _isCameraOn = !_isCameraOn;
+    for (final track in _localStream?.getVideoTracks() ?? const <MediaStreamTrack>[]) {
+      track.enabled = _isCameraOn;
+    }
     final self = _participants[myUserId];
     if (self != null) {
       _participants[myUserId] = self.copyWith(isCameraOn: _isCameraOn);
@@ -545,6 +633,7 @@ class GroupConferenceService extends ChangeNotifier {
       't': 'speech',
       'n': myDisplayName,
       'l': _myLanguage.code,
+      'vp': _voicePreset.id,
       'txt': clean,
     });
   }
@@ -562,6 +651,8 @@ class GroupConferenceService extends ChangeNotifier {
 
     final type = data['t']?.toString() ?? '';
     final effectiveSender = callerUserId.isNotEmpty ? callerUserId : (data['uid']?.toString() ?? '');
+    final targetId = data['to']?.toString() ?? '';
+    if (targetId.isNotEmpty && targetId != myUserId) return;
 
     if (type == 'presence') {
       if (effectiveSender == myUserId || effectiveSender.isEmpty) return;
@@ -583,6 +674,22 @@ class GroupConferenceService extends ChangeNotifier {
         isSelf: false,
       );
       notifyListeners();
+      unawaited(_ensurePeerConnection(effectiveSender, initiateIfSmaller: true));
+      return;
+    }
+
+    if (type == 'rtc_offer') {
+      await _handleRtcOffer(effectiveSender, data);
+      return;
+    }
+
+    if (type == 'rtc_answer') {
+      await _handleRtcAnswer(effectiveSender, data);
+      return;
+    }
+
+    if (type == 'rtc_ice') {
+      await _handleRtcIce(effectiveSender, data);
       return;
     }
 
@@ -670,14 +777,18 @@ class GroupConferenceService extends ChangeNotifier {
       notifyListeners();
 
       if (_autoSpeakTranslations && _isSpeakerOn && translated.trim().isNotEmpty) {
-        final pitch = _voicePreset.isIdentity
+        final speakerPresetId = data['vp']?.toString();
+        final speakerPreset = (speakerPresetId != null && speakerPresetId.isNotEmpty)
+            ? RealtimeVoiceChangerService.byId(speakerPresetId)
+            : RealtimeVoiceChangerService.presets.first;
+        final pitch = speakerPreset.isIdentity
             ? 1.0
-            : (1.0 + _voicePreset.pitchSemitones * 0.05).clamp(0.55, 1.85);
+            : (1.0 + speakerPreset.pitchSemitones * 0.05).clamp(0.55, 1.85);
         await PlatformAudioBridge.speakText(
           translated,
           langCode: targetLang,
           pitch: pitch,
-          rate: _voicePreset.playbackRate,
+          rate: speakerPreset.playbackRate,
         );
       }
     }
@@ -685,12 +796,228 @@ class GroupConferenceService extends ChangeNotifier {
 
   String _baseLang(String code) => code.split(RegExp(r'[-_]')).first.toLowerCase();
 
+  bool _shouldInitiateOffer(String peerId) => myUserId.compareTo(peerId) < 0;
+
+  Future<void> _ensurePeerConnection(String peerId, {required bool initiateIfSmaller}) async {
+    if (_disposed || peerId.isEmpty || peerId == myUserId || _connection == null) return;
+    if (_peerConnections.containsKey(peerId) || _creatingPeers.contains(peerId)) return;
+    if (initiateIfSmaller && !_shouldInitiateOffer(peerId)) return;
+
+    await _initLocalWebRtcMedia();
+    final peer = await _createPeerConnectionFor(peerId);
+    if (peer == null || !initiateIfSmaller || !_shouldInitiateOffer(peerId)) return;
+
+    try {
+      final offer = await peer.createOffer({
+        'offerToReceiveAudio': true,
+        'offerToReceiveVideo': isVideoRoom,
+      });
+      await peer.setLocalDescription(offer);
+      await WebRtcVoiceHelper.syncPeersAudioTracks(
+        [peer],
+        _localStream,
+        preset: _voicePreset,
+        isMuted: _isMuted,
+      );
+      await _sendJsonAction(
+        {
+          't': 'rtc_offer',
+          'to': peerId,
+          'sdp': offer.sdp,
+          'sdpType': offer.type,
+        },
+        targetUserId: peerId,
+      );
+    } catch (e) {
+      debugPrint('Group WebRTC offer error ($peerId): $e');
+    }
+  }
+
+  Future<RTCPeerConnection?> _createPeerConnectionFor(String peerId) async {
+    if (_peerConnections.containsKey(peerId)) return _peerConnections[peerId];
+    if (_creatingPeers.contains(peerId) || _disposed) return null;
+    _creatingPeers.add(peerId);
+    try {
+      final peer = await createPeerConnection(WebRtcVoiceHelper.standardIceConfig);
+      if (_disposed) {
+        await peer.close();
+        await peer.dispose();
+        return null;
+      }
+
+      if (_localStream != null) {
+        WebRtcVoiceHelper.attachAndApplyPreset(_localStream, _voicePreset);
+        for (final track in _localStream!.getTracks()) {
+          await peer.addTrack(track, _localStream!);
+        }
+        await WebRtcVoiceHelper.syncPeersAudioTracks(
+          [peer],
+          _localStream,
+          preset: _voicePreset,
+          isMuted: _isMuted,
+        );
+      }
+
+      peer.onIceCandidate = (RTCIceCandidate candidate) {
+        if (candidate.candidate == null || candidate.candidate!.isEmpty) return;
+        unawaited(_sendJsonAction(
+          {
+            't': 'rtc_ice',
+            'to': peerId,
+            'candidate': candidate.candidate,
+            'sdpMid': candidate.sdpMid,
+            'sdpMLineIndex': candidate.sdpMLineIndex,
+          },
+          targetUserId: peerId,
+        ));
+      };
+
+      peer.onTrack = (RTCTrackEvent event) {
+        if (event.streams.isNotEmpty) {
+          unawaited(_attachRemoteStream(peerId, event.streams.first));
+        }
+      };
+
+      peer.onAddStream = (MediaStream stream) {
+        unawaited(_attachRemoteStream(peerId, stream));
+      };
+
+      _peerConnections[peerId] = peer;
+      return peer;
+    } catch (e) {
+      debugPrint('Group createPeerConnection failed ($peerId): $e');
+      return null;
+    } finally {
+      _creatingPeers.remove(peerId);
+    }
+  }
+
+  Future<void> _attachRemoteStream(String peerId, MediaStream stream) async {
+    if (_disposed) return;
+    try {
+      var renderer = _remoteRenderers[peerId];
+      if (renderer == null) {
+        renderer = RTCVideoRenderer();
+        await renderer.initialize();
+        if (_disposed) {
+          await renderer.dispose();
+          return;
+        }
+        _remoteRenderers[peerId] = renderer;
+      }
+      renderer.srcObject = stream;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Group attachRemoteStream failed ($peerId): $e');
+    }
+  }
+
+  Future<void> _handleRtcOffer(String peerId, Map<String, dynamic> data) async {
+    if (peerId.isEmpty || peerId == myUserId || _disposed) return;
+    final sdp = data['sdp']?.toString();
+    final sdpType = data['sdpType']?.toString() ?? 'offer';
+    if (sdp == null || sdp.isEmpty) return;
+
+    await _initLocalWebRtcMedia();
+    final peer = await _createPeerConnectionFor(peerId);
+    if (peer == null) return;
+
+    try {
+      await peer.setRemoteDescription(RTCSessionDescription(sdp, sdpType));
+      await _flushPendingIce(peerId, peer);
+      final answer = await peer.createAnswer();
+      await peer.setLocalDescription(answer);
+      await WebRtcVoiceHelper.syncPeersAudioTracks(
+        [peer],
+        _localStream,
+        preset: _voicePreset,
+        isMuted: _isMuted,
+      );
+      await _sendJsonAction(
+        {
+          't': 'rtc_answer',
+          'to': peerId,
+          'sdp': answer.sdp,
+          'sdpType': answer.type,
+        },
+        targetUserId: peerId,
+      );
+    } catch (e) {
+      debugPrint('Group handleRtcOffer error ($peerId): $e');
+    }
+  }
+
+  Future<void> _handleRtcAnswer(String peerId, Map<String, dynamic> data) async {
+    final peer = _peerConnections[peerId];
+    if (peer == null || _disposed) return;
+    final sdp = data['sdp']?.toString();
+    final sdpType = data['sdpType']?.toString() ?? 'answer';
+    if (sdp == null || sdp.isEmpty) return;
+    try {
+      await peer.setRemoteDescription(RTCSessionDescription(sdp, sdpType));
+      await _flushPendingIce(peerId, peer);
+    } catch (e) {
+      debugPrint('Group handleRtcAnswer error ($peerId): $e');
+    }
+  }
+
+  Future<void> _handleRtcIce(String peerId, Map<String, dynamic> data) async {
+    final candidateStr = data['candidate']?.toString();
+    if (candidateStr == null || candidateStr.isEmpty) return;
+    final candidate = RTCIceCandidate(
+      candidateStr,
+      data['sdpMid']?.toString(),
+      data['sdpMLineIndex'] is int
+          ? data['sdpMLineIndex'] as int
+          : int.tryParse(data['sdpMLineIndex']?.toString() ?? ''),
+    );
+    final peer = _peerConnections[peerId];
+    if (peer == null) {
+      _pendingIceCandidates.putIfAbsent(peerId, () => <RTCIceCandidate>[]).add(candidate);
+      return;
+    }
+    try {
+      await peer.addCandidate(candidate);
+    } catch (_) {
+      _pendingIceCandidates.putIfAbsent(peerId, () => <RTCIceCandidate>[]).add(candidate);
+    }
+  }
+
+  Future<void> _flushPendingIce(String peerId, RTCPeerConnection peer) async {
+    final queued = _pendingIceCandidates.remove(peerId);
+    if (queued == null || queued.isEmpty) return;
+    for (final ice in queued) {
+      try {
+        await peer.addCandidate(ice);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _closePeer(String peerId) async {
+    _pendingIceCandidates.remove(peerId);
+    final peer = _peerConnections.remove(peerId);
+    if (peer != null) {
+      try {
+        await peer.close();
+        await peer.dispose();
+      } catch (_) {}
+    }
+    final ren = _remoteRenderers.remove(peerId);
+    if (ren != null) {
+      try {
+        ren.srcObject = null;
+        await ren.dispose();
+      } catch (_) {}
+    }
+  }
+
   Future<void> _broadcastPresence() async {
     await _sendJsonAction({
       't': 'presence',
       'uid': myUserId,
       'n': myDisplayName,
       'l': _myLanguage.code,
+      'vp': _voicePreset.id,
       'm': _isMuted,
       'sp': _isCapturingLiveSpeech,
       'h': _isHandRaised,
@@ -698,14 +1025,17 @@ class GroupConferenceService extends ChangeNotifier {
     });
   }
 
-  Future<void> _sendJsonAction(Map<String, dynamic> map) async {
+  Future<void> _sendJsonAction(Map<String, dynamic> map, {String? targetUserId}) async {
     final conn = _connection;
     if (conn == null) return;
     try {
+      final recipient = (targetUserId != null && _uuidRegex.hasMatch(targetUserId))
+          ? targetUserId
+          : '00000000-0000-0000-0000-000000000000';
       await conn.invoke('MeetingAction', args: <Object>[
         roomGuid,
         '$_payloadPrefix${jsonEncode(map)}',
-        '00000000-0000-0000-0000-000000000000',
+        recipient,
       ]);
     } catch (e) {
       debugPrint('MeetingAction failed: $e');
@@ -728,9 +1058,27 @@ class GroupConferenceService extends ChangeNotifier {
     _clockTimer?.cancel();
     _micFlushTimer?.cancel();
     PlatformAudioBridge.stopWebSpeechRecognition();
+    PlatformAudioBridge.detachWebVoiceChanger();
     unawaited(PlatformAudioBridge.stopSpeaking());
     unawaited(_audioStreamSub?.cancel());
     unawaited(_recorder.dispose());
+    for (final peerId in _peerConnections.keys.toList()) {
+      unawaited(_closePeer(peerId));
+    }
+    final localRen = _localRenderer;
+    _localRenderer = null;
+    if (localRen != null) {
+      localRen.srcObject = null;
+      unawaited(localRen.dispose());
+    }
+    final stream = _localStream;
+    _localStream = null;
+    if (stream != null) {
+      for (final track in stream.getTracks()) {
+        unawaited(track.stop());
+      }
+      unawaited(stream.dispose());
+    }
     final conn = _connection;
     if (conn != null) {
       unawaited(conn.invoke('LeaveMeeting', args: <Object>[roomGuid]).catchError((_) => null));

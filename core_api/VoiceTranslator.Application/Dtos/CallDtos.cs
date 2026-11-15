@@ -21,7 +21,8 @@ public sealed record LiveAudioRequest(
     long Sequence = 0,
     long Timestamp = 0,
     string AudioFormat = "pcm16",
-    Guid? UtteranceId = null);
+    Guid? UtteranceId = null,
+    string? VoicePreset = null);
 
 public sealed record LiveAudioResponse(
     Guid CallSessionId,
@@ -52,7 +53,8 @@ public sealed record TranslatedAudioChunkDto(
     [property: JsonPropertyName("audioBase64")] string AudioBase64,
     [property: JsonPropertyName("timestamp")] long Timestamp = 0,
     [property: JsonPropertyName("durationMs")] int DurationMs = 0,
-    [property: JsonPropertyName("isFinal")] bool IsFinal = true);
+    [property: JsonPropertyName("isFinal")] bool IsFinal = true,
+    [property: JsonPropertyName("voicePreset")] string? VoicePreset = null);
 
 public sealed record SpeechRecognitionEventDto(
     Guid CallSessionId,

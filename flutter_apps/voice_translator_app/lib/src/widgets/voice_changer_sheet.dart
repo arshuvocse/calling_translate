@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../services/platform_audio_bridge.dart';
 import '../services/realtime_voice_changer_service.dart';
 
 /// Compact glass pill showing the active Real-Time Voice Effect.
@@ -94,13 +97,20 @@ Future<VoiceChangerPreset?> showVoiceChangerModal(
       if (onPreviewAudio != null) {
         await onPreviewAudio(preset);
       } else {
-        previewPlayer ??= AudioPlayer();
         final wavBytes = RealtimeVoiceChangerService.generateSampleVoiceWave(
           durationMs: 750,
           preset: preset,
         );
-        await previewPlayer!.setPlaybackRate(preset.playbackRate.clamp(0.5, 2.0));
-        await previewPlayer!.play(BytesSource(wavBytes));
+        if (!kIsWeb ||
+            !PlatformAudioBridge.playBase64WithEffect(
+              base64Encode(wavBytes),
+              preset,
+              () {},
+            )) {
+          previewPlayer ??= AudioPlayer();
+          await previewPlayer!.setPlaybackRate(preset.playbackRate.clamp(0.5, 2.0));
+          await previewPlayer!.play(BytesSource(wavBytes));
+        }
       }
     } catch (_) {
       // Headless / Web Audio autoplay guards should never crash UI

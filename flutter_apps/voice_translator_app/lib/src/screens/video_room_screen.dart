@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
@@ -183,7 +186,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                         currentPreset: conf.voicePreset,
                       );
                       if (chosen != null) {
-                        conf.setVoicePreset(chosen);
+                        unawaited(conf.setVoicePreset(chosen));
                       }
                     },
                     icon: const Icon(Icons.auto_fix_high_rounded, color: Colors.amberAccent, size: 20),
@@ -195,7 +198,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
           body: SafeArea(
             child: Column(
               children: [
-                // My Country Language Selector
+                // My Country Language Selector & Active Voice Effect Pill
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   child: Row(
@@ -229,7 +232,21 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
+                      VoiceChangerBadgePill(
+                        preset: conf.voicePreset,
+                        compact: true,
+                        onTap: () async {
+                          final chosen = await showVoiceChangerModal(
+                            context,
+                            currentPreset: conf.voicePreset,
+                          );
+                          if (chosen != null) {
+                            unawaited(conf.setVoicePreset(chosen));
+                          }
+                        },
+                      ),
+                      const SizedBox(width: 4),
                       IconButton(
                         tooltip: conf.autoSpeakTranslations ? 'Auto-Voice ON' : 'Auto-Voice OFF',
                         style: IconButton.styleFrom(
@@ -259,7 +276,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                         childAspectRatio: 0.9,
                       ),
                       itemCount: participants.length,
-                      itemBuilder: (_, index) => _buildVideoTile(participants[index]),
+                      itemBuilder: (_, index) => _buildVideoTile(conf, participants[index]),
                     ),
                   ),
                 ),
@@ -413,9 +430,14 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
     );
   }
 
-  Widget _buildVideoTile(ConferenceParticipant item) {
+  Widget _buildVideoTile(GroupConferenceService conf, ConferenceParticipant item) {
     final color = item.isSelf ? Colors.indigo : Colors.teal;
     final lang = item.language;
+    final renderer = conf.rendererFor(item.userId);
+    final hasLiveVideo = renderer != null &&
+        renderer.srcObject != null &&
+        item.isCameraOn &&
+        (renderer.srcObject?.getVideoTracks().isNotEmpty ?? false);
 
     return Container(
       decoration: BoxDecoration(
@@ -429,14 +451,33 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          CircleAvatar(
-            radius: 26,
-            backgroundColor: color,
-            child: Text(
-              item.displayName.isNotEmpty ? item.displayName[0].toUpperCase() : '?',
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+          if (hasLiveVideo)
+            Positioned.fill(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(15),
+                child: RTCVideoView(
+                  renderer,
+                  mirror: item.isSelf,
+                  objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                ),
+              ),
+            )
+          else ...[
+            if (!item.isSelf && renderer != null && renderer.srcObject != null)
+              SizedBox(
+                width: 1,
+                height: 1,
+                child: RTCVideoView(renderer),
+              ),
+            CircleAvatar(
+              radius: 26,
+              backgroundColor: color,
+              child: Text(
+                item.displayName.isNotEmpty ? item.displayName[0].toUpperCase() : '?',
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+              ),
             ),
-          ),
+          ],
           Positioned(
             top: 8,
             right: 8,

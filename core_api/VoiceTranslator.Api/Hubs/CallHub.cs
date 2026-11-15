@@ -152,7 +152,8 @@ public sealed class CallHub(
                     AudioBase64: response.TranslatedAudioBase64,
                     Timestamp: timestamp,
                     DurationMs: response.DurationMs,
-                    IsFinal: true);
+                    IsFinal: true,
+                    VoicePreset: request.VoicePreset);
 
                 // Legacy TranslationReceived event for older clients
                 var legacyMessage = new TranslatedAudioMessage(
@@ -429,7 +430,15 @@ public sealed class CallHub(
     public async Task MeetingAction(Guid roomId, string action, Guid? targetUserId)
     {
         var callerUserId = CurrentUserId();
-        await Clients.Group($"room:{roomId:N}").SendAsync("MeetingActionReceived", new { roomId, callerUserId, action, targetUserId }, Context.ConnectionAborted);
+        var payload = new { roomId, callerUserId, action, targetUserId };
+        if (targetUserId.HasValue && targetUserId.Value != Guid.Empty)
+        {
+            await Clients.Group(UserGroup(targetUserId.Value)).SendAsync("MeetingActionReceived", payload, Context.ConnectionAborted);
+        }
+        else
+        {
+            await Clients.Group($"room:{roomId:N}").SendAsync("MeetingActionReceived", payload, Context.ConnectionAborted);
+        }
     }
 
     public async Task EndCall(Guid callSessionId)

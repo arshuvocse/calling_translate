@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
@@ -264,9 +267,36 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                         side: BorderSide.none,
                         onPressed: conf.toggleAutoSpeakTranslations,
                       ),
+                      VoiceChangerBadgePill(
+                        preset: conf.voicePreset,
+                        compact: true,
+                        onTap: () async {
+                          final chosen = await showVoiceChangerModal(
+                            context,
+                            currentPreset: conf.voicePreset,
+                          );
+                          if (chosen != null) {
+                            unawaited(conf.setVoicePreset(chosen));
+                          }
+                        },
+                      ),
                     ],
                   ),
                 ),
+
+                if (conf.remoteRenderers.isNotEmpty)
+                  SizedBox(
+                    width: 1,
+                    height: 1,
+                    child: Stack(
+                      children: [
+                        for (final renderer in conf.remoteRenderers)
+                          Positioned.fill(
+                            child: RTCVideoView(renderer),
+                          ),
+                      ],
+                    ),
+                  ),
 
                 if (countries.isNotEmpty)
                   Padding(

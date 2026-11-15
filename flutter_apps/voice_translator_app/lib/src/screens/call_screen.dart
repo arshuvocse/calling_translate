@@ -21,6 +21,7 @@ import '../services/client_vad.dart';
 import '../services/language_config.dart';
 import '../services/platform_audio_bridge.dart';
 import '../services/realtime_voice_changer_service.dart';
+import '../services/webrtc_voice_helper.dart';
 import '../widgets/voice_changer_sheet.dart';
 
 class CallScreen extends StatefulWidget {
@@ -245,6 +246,18 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           else
             Positioned.fill(
               child: _buildCosmicAudioBackground(),
+            ),
+
+          if (!widget.isVideo && remoteStream != null)
+            Positioned(
+              left: 0,
+              top: 0,
+              width: 1,
+              height: 1,
+              child: Opacity(
+                opacity: 0.01,
+                child: RTCVideoView(remoteRenderer),
+              ),
             ),
 
           // 2. Incoming Call Full-Screen Screen Overlay
@@ -1618,42 +1631,23 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       }
       if (kIsWeb && localStream != null) {
         final uid = _currentUserIdCache ?? '00000000-0000-0000-0000-000000000001';
-        PlatformAudioBridge.attachWebVoiceChanger(localStream, (pcmBase64) {
-          if (!isMuted && _live) {
-            _longSequenceCounter++;
-            _invokeAudioChunk(uid, pcmBase64, _longSequenceCounter);
-          }
-        });
-        PlatformAudioBridge.setVoicePreset(_voicePreset);
+        WebRtcVoiceHelper.attachAndApplyPreset(
+          localStream,
+          _voicePreset,
+          onPcm16Base64: (pcmBase64) {
+            if (!isMuted && _live) {
+              _longSequenceCounter++;
+              _invokeAudioChunk(uid, pcmBase64, _longSequenceCounter);
+            }
+          },
+        );
       }
     } catch (e) {
       debugPrint('getUserMedia notice (proceeding in safe mode): $e');
     }
 
     try {
-      final peer = await createPeerConnection({
-        'iceServers': [
-          {'urls': 'stun:stun.l.google.com:19302'},
-          {'urls': 'stun:stun1.l.google.com:19302'},
-          {'urls': 'stun:stun2.l.google.com:19302'},
-          {
-            'urls': 'turn:openrelay.metered.ca:80',
-            'username': 'openrelay',
-            'credential': 'openrelay',
-          },
-          {
-            'urls': 'turn:openrelay.metered.ca:443',
-            'username': 'openrelay',
-            'credential': 'openrelay',
-          },
-          {
-            'urls': 'turn:openrelay.metered.ca:443?transport=tcp',
-            'username': 'openrelay',
-            'credential': 'openrelay',
-          },
-        ],
-        'sdpSemantics': 'unified-plan',
-      });
+      final peer = await createPeerConnection(WebRtcVoiceHelper.standardIceConfig);
 
       peer.onIceCandidate = (candidate) {
         final id = callSessionId;
@@ -1683,6 +1677,12 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
         for (final track in localStream!.getTracks()) {
           await peer.addTrack(track, localStream!);
         }
+        await WebRtcVoiceHelper.syncPeersAudioTracks(
+          [peer],
+          localStream,
+          preset: _voicePreset,
+          isMuted: isMuted,
+        );
       }
 
       peerConnection = peer;
@@ -1842,20 +1842,19 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       },
     );
     if (chosen != null && mounted) {
-      PlatformAudioBridge.setVoicePreset(chosen);
-      if (!kIsWeb && localStream != null) {
-        for (final track in localStream!.getAudioTracks()) {
-          // On native mobile WebRTC, dry hardware mic would bleed original voice over changed AI voice.
-          track.enabled = chosen.isIdentity ? !isMuted : false;
-        }
-      }
+      await WebRtcVoiceHelper.syncPeersAudioTracks(
+        [peerConnection],
+        localStream,
+        preset: chosen,
+        isMuted: isMuted,
+      );
       setState(() {
         _voicePreset = chosen;
         statusMessage = chosen.isIdentity
             ? 'Normal voice restored'
             : 'Voice Effect Active: ${chosen.name} (Live peer voice changed)';
       });
-      playbackQueue.setVoicePreset(_remoteVoicePreset.isIdentity ? chosen : _remoteVoicePreset);
+      playbackQueue.setVoicePreset(_remoteVoicePreset);
 
       final id = callSessionId;
       if (id != null && hub != null) {

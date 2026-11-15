@@ -858,5 +858,48 @@ public class VoiceTranslator4DFrameworkTests
         Assert.Equal("en-US", auth.PreferredTargetLanguage);
         Assert.Equal("@testuser", auth.Username);
     }
+
+    [Fact]
+    public void Test33_VoiceChanger_CallDtos_Preserve_VoicePreset_And_MeetingAction()
+    {
+        var req = new LiveAudioRequest(
+            CallSessionId: Guid.NewGuid(),
+            SenderUserId: Guid.NewGuid(),
+            SourceLanguage: "bn-BD",
+            TargetLanguage: "en-US",
+            AudioBase64: "AAAA",
+            Sequence: 1,
+            VoicePreset: "deep_studio");
+
+        Assert.Equal("deep_studio", req.VoicePreset);
+
+        var chunk = new TranslatedAudioChunkDto(
+            CallId: req.CallSessionId,
+            SpeakerId: req.SenderUserId,
+            UtteranceId: Guid.NewGuid(),
+            Sequence: 1,
+            SourceLanguage: req.SourceLanguage,
+            TargetLanguage: req.TargetLanguage,
+            AudioFormat: "mp3",
+            Subtitle: "Hello",
+            AudioData: "AAAA",
+            CallSessionId: req.CallSessionId,
+            SenderUserId: req.SenderUserId,
+            OriginalSubtitle: "Hello",
+            TranslatedSubtitle: "Hello",
+            AudioBase64: "AAAA",
+            Timestamp: 1000,
+            DurationMs: 250,
+            IsFinal: true,
+            VoicePreset: req.VoicePreset);
+
+        Assert.Equal("deep_studio", chunk.VoicePreset);
+
+        var meetingAction = typeof(CallHub).GetMethod("MeetingAction");
+        Assert.NotNull(meetingAction);
+        var parameters = meetingAction!.GetParameters();
+        Assert.Equal(3, parameters.Length);
+        Assert.Equal(typeof(Guid?), parameters[2].ParameterType);
+    }
 }
 

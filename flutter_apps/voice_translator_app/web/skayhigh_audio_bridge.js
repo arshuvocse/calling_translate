@@ -131,6 +131,34 @@
     return curve;
   }
 
+  function applyFilterPreset(filterNode, preset) {
+    if (!filterNode || !ctx) return;
+    try {
+      var id = (preset && preset.id) || 'natural';
+      if (id === 'deep_studio') {
+        filterNode.type = 'lowshelf';
+        filterNode.frequency.value = 260;
+        filterNode.gain.value = 6.5;
+      } else if (id === 'bright_high' || id === 'warm_clear') {
+        filterNode.type = 'highshelf';
+        filterNode.frequency.value = 2400;
+        filterNode.gain.value = id === 'bright_high' ? 6.0 : 3.5;
+      } else if (id === 'robotic_ai') {
+        filterNode.type = 'bandpass';
+        filterNode.frequency.value = 1200;
+        filterNode.Q.value = 1.4;
+      } else if (id === 'broadcast_pro') {
+        filterNode.type = 'lowshelf';
+        filterNode.frequency.value = 180;
+        filterNode.gain.value = 4.5;
+      } else {
+        filterNode.type = 'allpass';
+        filterNode.frequency.value = 1000;
+        filterNode.gain.value = 0;
+      }
+    } catch (_) {}
+  }
+
   function attachVoiceChanger(jsStream, onPcm16Base64) {
     var c = ensureCtx();
     if (!c || !jsStream) return false;
@@ -143,24 +171,32 @@
       var source = c.createMediaStreamSource(sourceStream);
       var dest = c.createMediaStreamDestination();
 
-      // Capture clean PCM16 16kHz mono + perform real-time overlap-add pitch shift
+      // Capture clean PCM16 16kHz mono + causal Dual Delay-Line Phasor pitch shifter
       var proc = c.createScriptProcessor(2048, 1, 1);
-      var ringOsc = c.createOscillator();
-      var ringDepth = c.createGain();
+      var toneFilter = c.createBiquadFilter();
+      var shaper = c.createWaveShaper();
       var dryGain = c.createGain();
       var delayNode = c.createDelay(1.0);
       var echoFeedback = c.createGain();
       var echoOutGain = c.createGain();
-      var shaper = c.createWaveShaper();
+      var silentKeepalive = c.createGain();
+      silentKeepalive.gain.value = 0.0;
 
-      ringOsc.type = 'sine';
-      ringOsc.frequency.value = 55;
-      ringDepth.gain.value = 0;
+      // Continuous causal ring buffer (always written even in Original mode)
+      var ringLen = 32768;
+      var ringBuf = new Float32Array(ringLen);
+      var writePos = 0;
+      var phasor = 0.0;
+      var ringPhase = 0.0;
+      var windowLen = Math.max(512, Math.round(0.042 * c.sampleRate));
 
-      // Overlap-add ring buffer for live pitch shift
-      var ringLen = 8192;
-      var inHist = new Float32Array(ringLen);
-      var histPos = 0;
+      function readRing(posFloat) {
+        var base = Math.floor(posFloat);
+        var frac = posFloat - base;
+        var i0 = ((base % ringLen) + ringLen) % ringLen;
+        var i1 = (i0 + 1) % ringLen;
+        return ringBuf[i0] * (1.0 - frac) + ringBuf[i1] * frac;
+      }
 
       // Clean 16kHz PCM accumulator for STT translation
       var sttRatio = c.sampleRate / 16000.0;
@@ -199,53 +235,57 @@
           }
         }
 
-        // 2) Real-Time Pitch Shift + Timbre DSP -> outgoing WebRTC track
+        // 2) Continuous causal pitch shift + timbre DSP -> outgoing WebRTC track
         var semitones = activePreset.pitchSemitones || 0;
         var ringHz = activePreset.roboticRingHz || 0;
         var drive = activePreset.warmthDrive || 0;
-
-        if (Math.abs(semitones) < 0.05 && ringHz <= 0 && drive <= 0.01) {
-          out.set(inp);
-          return;
-        }
-
-        for (var i = 0; i < len; i++) {
-          inHist[(histPos + i) % ringLen] = inp[i];
-        }
+        var isBypass = Math.abs(semitones) < 0.05 && ringHz <= 0 && drive <= 0.01;
 
         var factor = Math.pow(2.0, semitones / 12.0);
-        var grainSize = 1024;
-        for (var i = 0; i < len; i++) {
-          var sample;
-          if (Math.abs(semitones) >= 0.05) {
-            // Dual overlapping Hann grains for glitch-free continuous pitch shifting
-            var ph1 = (i % grainSize) / grainSize;
-            var ph2 = ((i + grainSize * 0.5) % grainSize) / grainSize;
-            var w1 = 0.5 * (1 - Math.cos(2 * Math.PI * ph1));
-            var w2 = 0.5 * (1 - Math.cos(2 * Math.PI * ph2));
+        var phasorInc = (1.0 - factor) / windowLen;
+        var ringInc = (2.0 * Math.PI * ringHz) / c.sampleRate;
 
-            var off1 = Math.floor(histPos + i - (1 - ph1) * grainSize * (factor - 1));
-            var off2 = Math.floor(histPos + i - (1 - ph2) * grainSize * (factor - 1));
-            var s1 = inHist[((off1 % ringLen) + ringLen) % ringLen];
-            var s2 = inHist[((off2 % ringLen) + ringLen) % ringLen];
+        for (var i = 0; i < len; i++) {
+          var dry = inp[i];
+          ringBuf[writePos] = dry;
+
+          if (isBypass) {
+            out[i] = dry;
+            writePos = (writePos + 1) % ringLen;
+            continue;
+          }
+
+          var sample = dry;
+          if (Math.abs(semitones) >= 0.05) {
+            var p1 = phasor;
+            var p2 = p1 >= 0.5 ? p1 - 0.5 : p1 + 0.5;
+            var d1 = 64.0 + p1 * windowLen;
+            var d2 = 64.0 + p2 * windowLen;
+            var s1 = readRing(writePos - d1);
+            var s2 = readRing(writePos - d2);
+            var w1 = 0.5 * (1.0 - Math.cos(2.0 * Math.PI * p1));
+            var w2 = 1.0 - w1;
             sample = s1 * w1 + s2 * w2;
-          } else {
-            sample = inp[i];
+            phasor += phasorInc;
+            if (phasor >= 1.0) phasor -= 1.0;
+            else if (phasor < 0.0) phasor += 1.0;
           }
 
           if (drive > 0.01) {
-            var d = 1 + drive * 2.2;
-            sample = (sample * d) / (1 + drive * Math.abs(sample));
+            var drv = 1.0 + drive * 2.2;
+            sample = (sample * drv) / (1.0 + drive * Math.abs(sample));
           }
           if (ringHz > 0) {
-            var t = (histPos + i) / c.sampleRate;
-            sample = sample * (0.42 + 0.58 * Math.sin(2 * Math.PI * ringHz * t));
+            sample = sample * (0.42 + 0.58 * Math.sin(ringPhase));
+            ringPhase += ringInc;
+            if (ringPhase > 6.283185307179586) ringPhase -= 6.283185307179586;
           }
           out[i] = Math.max(-1.0, Math.min(1.0, sample));
+          writePos = (writePos + 1) % ringLen;
         }
-        histPos = (histPos + len) % ringLen;
       };
 
+      applyFilterPreset(toneFilter, activePreset);
       shaper.curve = makeWaveShaperCurve(activePreset.warmthDrive || 0);
       delayNode.delayTime.value = Math.max(0.02, (activePreset.echoDelayMs || 95) / 1000.0);
       echoFeedback.gain.value = Math.min(0.45, (activePreset.echoMix || 0) * 0.45);
@@ -253,7 +293,8 @@
       dryGain.gain.value = 1.0;
 
       source.connect(proc);
-      proc.connect(shaper);
+      proc.connect(toneFilter);
+      toneFilter.connect(shaper);
       shaper.connect(dryGain);
       dryGain.connect(dest);
 
@@ -263,8 +304,9 @@
       delayNode.connect(echoOutGain);
       echoOutGain.connect(dest);
 
-      ringOsc.connect(ringDepth);
-      ringOsc.start();
+      // Keepalive sink ensures Chrome runs onaudioprocess continuously even without audible local sidetone
+      dryGain.connect(silentKeepalive);
+      silentKeepalive.connect(c.destination);
 
       var processedTrack = dest.stream.getAudioTracks()[0];
       if (processedTrack) {
@@ -278,11 +320,12 @@
         jsStream: jsStream,
         source: source,
         proc: proc,
+        toneFilter: toneFilter,
         shaper: shaper,
         delayNode: delayNode,
         echoFeedback: echoFeedback,
         echoOutGain: echoOutGain,
-        ringOsc: ringOsc
+        silentKeepalive: silentKeepalive
       };
       return true;
     } catch (e) {
@@ -290,11 +333,17 @@
     }
   }
 
+  function getProcessedAudioTrack() {
+    return dspNodes && dspNodes.processedTrack ? dspNodes.processedTrack : null;
+  }
+
   function setVoicePreset(preset) {
     if (!preset) return;
     activePreset = preset;
-    if (dspNodes && ctx) {
+    var c = ensureCtx();
+    if (dspNodes && c) {
       try {
+        applyFilterPreset(dspNodes.toneFilter, preset);
         dspNodes.shaper.curve = makeWaveShaperCurve(preset.warmthDrive || 0);
         dspNodes.delayNode.delayTime.value = Math.max(0.02, (preset.echoDelayMs || 95) / 1000.0);
         dspNodes.echoFeedback.gain.value = Math.min(0.45, (preset.echoMix || 0) * 0.45);
@@ -307,14 +356,23 @@
     if (!dspNodes) return;
     try {
       dspNodes.proc.onaudioprocess = null;
+      if (dspNodes.jsStream && dspNodes.origTrack) {
+        try {
+          if (dspNodes.processedTrack) dspNodes.jsStream.removeTrack(dspNodes.processedTrack);
+          var hasOrig = dspNodes.jsStream.getAudioTracks().some(function (t) { return t === dspNodes.origTrack; });
+          if (!hasOrig && dspNodes.origTrack.readyState !== 'ended') {
+            dspNodes.jsStream.addTrack(dspNodes.origTrack);
+          }
+        } catch (_) {}
+      }
       dspNodes.source.disconnect();
       dspNodes.proc.disconnect();
-      dspNodes.ringOsc.stop();
+      if (dspNodes.silentKeepalive) dspNodes.silentKeepalive.disconnect();
     } catch (_) {}
     dspNodes = null;
   }
 
-  // Decode Base64 WAV/MP3 and play with true pitch detune + echo
+  // Decode Base64 WAV/MP3 and play with true pitch detune + timbre filter + warmth + echo + robot synth
   function playAudioBase64WithEffect(base64, preset, onComplete) {
     var c = ensureCtx();
     if (!c || !base64) {
@@ -332,14 +390,63 @@
             var src = c.createBufferSource();
             src.buffer = buffer;
             var p = preset || activePreset;
-            if (p && p.playbackRate) {
-              src.playbackRate.value = Math.max(0.5, Math.min(2.0, p.playbackRate));
+            var semitones = (p && p.pitchSemitones) || 0;
+            if ('detune' in src) {
+              src.detune.value = semitones * 100.0;
+              src.playbackRate.value = 1.0;
+            } else if (semitones !== 0) {
+              src.playbackRate.value = Math.max(0.5, Math.min(2.0, Math.pow(2.0, semitones / 12.0)));
             }
-            if (p && p.pitchSemitones && 'detune' in src) {
-              src.detune.value = p.pitchSemitones * 100.0;
+
+            var toneFilter = c.createBiquadFilter();
+            applyFilterPreset(toneFilter, p);
+            var shaper = c.createWaveShaper();
+            shaper.curve = makeWaveShaperCurve((p && p.warmthDrive) || 0);
+            var outGain = c.createGain();
+            outGain.gain.value = 1.0;
+
+            var ringOsc = null;
+            if (p && p.roboticRingHz && p.roboticRingHz > 0) {
+              var ringMod = c.createGain();
+              ringMod.gain.value = 0.5;
+              ringOsc = c.createOscillator();
+              ringOsc.type = 'sine';
+              ringOsc.frequency.value = p.roboticRingHz;
+              var ringAmp = c.createGain();
+              ringAmp.gain.value = 0.5;
+              ringOsc.connect(ringAmp);
+              ringAmp.connect(ringMod.gain);
+              src.connect(toneFilter);
+              toneFilter.connect(shaper);
+              shaper.connect(ringMod);
+              ringMod.connect(outGain);
+              ringOsc.start(0);
+            } else {
+              src.connect(toneFilter);
+              toneFilter.connect(shaper);
+              shaper.connect(outGain);
             }
-            src.connect(c.destination);
-            src.onended = function () { if (onComplete) onComplete(); };
+
+            outGain.connect(c.destination);
+
+            if (p && p.echoMix && p.echoMix > 0.01) {
+              var dNode = c.createDelay(1.0);
+              dNode.delayTime.value = Math.max(0.02, (p.echoDelayMs || 95) / 1000.0);
+              var fb = c.createGain();
+              fb.gain.value = Math.min(0.45, p.echoMix * 0.45);
+              var echoWet = c.createGain();
+              echoWet.gain.value = p.echoMix;
+              outGain.connect(dNode);
+              dNode.connect(fb);
+              fb.connect(dNode);
+              dNode.connect(echoWet);
+              echoWet.connect(c.destination);
+            }
+
+            src.onended = function () {
+              if (ringOsc) { try { ringOsc.stop(); } catch (_) {} }
+              if (onComplete) onComplete();
+            };
             src.start(0);
           } catch (_) {
             if (onComplete) onComplete();
@@ -501,6 +608,7 @@
     playConnectedChime: playConnectedChime,
     stopAllTones: stopAllTones,
     attachVoiceChanger: attachVoiceChanger,
+    getProcessedAudioTrack: getProcessedAudioTrack,
     setVoicePreset: setVoicePreset,
     detachVoiceChanger: detachVoiceChanger,
     playAudioBase64WithEffect: playAudioBase64WithEffect,

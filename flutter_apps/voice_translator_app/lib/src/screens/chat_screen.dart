@@ -516,7 +516,10 @@ class _ChatScreenState extends State<ChatScreen> {
             child: const Icon(Icons.chat_bubble_outline, color: Color(0xFF6366F1), size: 32),
           ),
           const SizedBox(height: 12),
-          const Text('Say Hello to Babu! 👋', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          Text(
+            'Say Hello to ${widget.remoteUser.displayName.isNotEmpty ? widget.remoteUser.displayName : 'Friend'}! 👋',
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+          ),
           const SizedBox(height: 4),
           const Text('Start typing or initiate a real-time translated call.', style: TextStyle(color: Colors.black45, fontSize: 12)),
         ],

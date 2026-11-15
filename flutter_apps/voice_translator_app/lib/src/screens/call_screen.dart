@@ -312,12 +312,8 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                       ),
                     ],
                   ),
-                  child: ClipOval(
-                    child: Image.network(
-                      'https://i.pravatar.cc/300?u=${widget.remoteUser.id}',
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const Icon(Icons.person, size: 70, color: Colors.white),
-                    ),
+                  child: _buildRemoteAvatar(
+                    const Icon(Icons.person, size: 70, color: Colors.white),
                   ),
                 ),
               );
@@ -645,7 +641,31 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     );
   }
 
+  /// Builds the remote caller's circular avatar without requesting placeholder CORS URLs.
+  Widget _buildRemoteAvatar(Widget fallback) {
+    final url = widget.remoteUser.avatarUrl;
+    final hasValidUrl = url != null && url.isNotEmpty && !url.contains('i.pravatar.cc');
+    return ClipOval(
+      child: hasValidUrl
+          ? Image.network(
+              url,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => fallback,
+            )
+          : fallback,
+    );
+  }
+
   Widget _buildRemoteVideoCanvas(String title) {
+    final initialFallback = Container(
+      color: const Color(0xFF4338CA),
+      child: Center(
+        child: Text(
+          title.isNotEmpty ? title[0].toUpperCase() : '?',
+          style: const TextStyle(color: Colors.white, fontSize: 48, fontWeight: FontWeight.bold),
+        ),
+      ),
+    );
     return Container(
       decoration: const BoxDecoration(
         gradient: RadialGradient(
@@ -698,21 +718,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                     ),
                   ],
                 ),
-                child: ClipOval(
-                  child: Image.network(
-                    'https://i.pravatar.cc/300?u=${widget.remoteUser.id}',
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      color: const Color(0xFF4338CA),
-                      child: Center(
-                        child: Text(
-                          title.isNotEmpty ? title[0].toUpperCase() : '?',
-                          style: const TextStyle(color: Colors.white, fontSize: 48, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                child: _buildRemoteAvatar(initialFallback),
               ),
               const SizedBox(height: 16),
               Text(

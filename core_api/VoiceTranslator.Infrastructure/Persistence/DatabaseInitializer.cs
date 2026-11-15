@@ -235,6 +235,7 @@ END
 """, cancellationToken);
 
         await dbContext.Database.ExecuteSqlRawAsync("""
+IF COL_LENGTH('dbo.tbltrans_ChatMessages', 'MessageType') IS NULL ALTER TABLE dbo.tbltrans_ChatMessages ADD MessageType NVARCHAR(32) NOT NULL DEFAULT 'Text';
 IF COL_LENGTH('dbo.tbltrans_ChatMessages', 'MediaUrl') IS NULL ALTER TABLE dbo.tbltrans_ChatMessages ADD MediaUrl NVARCHAR(MAX) NULL;
 IF COL_LENGTH('dbo.tbltrans_ChatMessages', 'SourceLanguage') IS NULL ALTER TABLE dbo.tbltrans_ChatMessages ADD SourceLanguage NVARCHAR(12) NULL;
 IF COL_LENGTH('dbo.tbltrans_ChatMessages', 'TargetLanguage') IS NULL ALTER TABLE dbo.tbltrans_ChatMessages ADD TargetLanguage NVARCHAR(12) NULL;
@@ -251,15 +252,23 @@ IF COL_LENGTH('dbo.tbltrans_ChatMessages', 'GroupId') IS NULL ALTER TABLE dbo.tb
 IF COL_LENGTH('dbo.tbltrans_ChatMessages', 'VoiceDurationSeconds') IS NULL ALTER TABLE dbo.tbltrans_ChatMessages ADD VoiceDurationSeconds INT NULL;
 IF COL_LENGTH('dbo.tbltrans_ChatMessages', 'FileName') IS NULL ALTER TABLE dbo.tbltrans_ChatMessages ADD FileName NVARCHAR(250) NULL;
 IF COL_LENGTH('dbo.tbltrans_ChatMessages', 'FileSize') IS NULL ALTER TABLE dbo.tbltrans_ChatMessages ADD FileSize BIGINT NULL;
+""", cancellationToken);
 
+        await dbContext.Database.ExecuteSqlRawAsync("""
 IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_tbltrans_ChatMessages_Sender_ClientMessageId')
+   AND COL_LENGTH('dbo.tbltrans_ChatMessages', 'ClientMessageId') IS NOT NULL
 BEGIN
-    CREATE INDEX IX_tbltrans_ChatMessages_Sender_ClientMessageId
-    ON dbo.tbltrans_ChatMessages (SenderUserId, ClientMessageId);
+    EXEC('CREATE INDEX IX_tbltrans_ChatMessages_Sender_ClientMessageId ON dbo.tbltrans_ChatMessages (SenderUserId, ClientMessageId)');
 END
-IF COL_LENGTH('dbo.tbltrans_ChatMessages', 'RecipientUserId') IS NOT NULL
+IF COLUMNPROPERTY(OBJECT_ID('dbo.tbltrans_ChatMessages'), 'RecipientUserId', 'AllowsNull') = 0
 BEGIN
+    IF EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_tbltrans_ChatMessages_Recipient_Sender_CreatedAt' AND object_id = OBJECT_ID('dbo.tbltrans_ChatMessages'))
+        DROP INDEX IX_tbltrans_ChatMessages_Recipient_Sender_CreatedAt ON dbo.tbltrans_ChatMessages;
+    IF EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_tbltrans_ChatMessages_Sender_Recipient_CreatedAt' AND object_id = OBJECT_ID('dbo.tbltrans_ChatMessages'))
+        DROP INDEX IX_tbltrans_ChatMessages_Sender_Recipient_CreatedAt ON dbo.tbltrans_ChatMessages;
     ALTER TABLE dbo.tbltrans_ChatMessages ALTER COLUMN RecipientUserId UNIQUEIDENTIFIER NULL;
+    EXEC('CREATE INDEX IX_tbltrans_ChatMessages_Sender_Recipient_CreatedAt ON dbo.tbltrans_ChatMessages (SenderUserId, RecipientUserId, CreatedAt)');
+    EXEC('CREATE INDEX IX_tbltrans_ChatMessages_Recipient_Sender_CreatedAt ON dbo.tbltrans_ChatMessages (RecipientUserId, SenderUserId, CreatedAt)');
 END
 """, cancellationToken);
 

@@ -1,3 +1,9 @@
+String? _sanitizeAvatarUrl(dynamic raw) {
+  final s = raw?.toString().trim() ?? '';
+  if (s.isEmpty || s.contains('i.pravatar.cc')) return null;
+  return s;
+}
+
 class AppUser {
   AppUser({
     required this.id,
@@ -67,7 +73,7 @@ class AppUser {
     email: json['email']?.toString() ?? '',
     preferredSourceLanguage: json['preferredSourceLanguage']?.toString() ?? 'bn-BD',
     preferredTargetLanguage: json['preferredTargetLanguage']?.toString() ?? 'en-US',
-    avatarUrl: json['avatarUrl']?.toString() ?? 'https://i.pravatar.cc/150?u=${json['id']}',
+    avatarUrl: _sanitizeAvatarUrl(json['avatarUrl']),
     coverPhotoUrl: json['coverPhotoUrl']?.toString() ?? 'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?auto=format&fit=crop&w=1200&q=80',
     bio: json['bio']?.toString() ?? 'Living across languages with Voice Translator 🌌',
     country: json['country']?.toString() ?? 'Bangladesh',

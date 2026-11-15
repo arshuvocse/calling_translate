@@ -384,7 +384,25 @@ class _LiveAiVoiceTranslatorScreenState
               CircleAvatar(
                 radius: 24,
                 backgroundColor: AppTheme.cosmicAccentPurple.withValues(alpha: 0.3),
-                backgroundImage: NetworkImage('https://i.pravatar.cc/150?u=${user.id}'),
+                backgroundImage: (user.avatarUrl != null &&
+                        user.avatarUrl!.isNotEmpty &&
+                        !user.avatarUrl!.contains('i.pravatar.cc'))
+                    ? NetworkImage(user.avatarUrl!)
+                    : null,
+                child: (user.avatarUrl == null ||
+                        user.avatarUrl!.isEmpty ||
+                        user.avatarUrl!.contains('i.pravatar.cc'))
+                    ? Text(
+                        user.displayName.isNotEmpty
+                            ? user.displayName.trim()[0].toUpperCase()
+                            : 'U',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      )
+                    : null,
               ),
               Positioned(
                 bottom: 0,

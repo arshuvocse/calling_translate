@@ -705,9 +705,11 @@ class GroupConferenceService extends ChangeNotifier {
       await conn.invoke('MeetingAction', args: <Object>[
         roomGuid,
         '$_payloadPrefix${jsonEncode(map)}',
-        '',
+        '00000000-0000-0000-0000-000000000000',
       ]);
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('MeetingAction failed: $e');
+    }
   }
 
   Map<String, dynamic>? _extractMap(List<Object?>? args) {

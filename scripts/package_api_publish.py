@@ -35,12 +35,19 @@ def package_publish():
     print(f"Copied to Desktop: {desktop_zip}")
     
     desktop_folder = os.path.join(desktop_target, "All_Publish")
-    if os.path.exists(desktop_folder):
-        shutil.rmtree(desktop_folder)
-    shutil.copytree(publish_dir, desktop_folder)
-    print(f"Copied published folder to Desktop: {desktop_folder}")
+    try:
+        shutil.copytree(publish_dir, desktop_folder, dirs_exist_ok=True)
+        print(f"Copied published folder to Desktop: {desktop_folder}")
+    except Exception as e:
+        print(f"Note copying folder to Desktop: {e}")
     
+    # Also update SkayHigh_Api_Update.zip in workspace root
+    update_zip = os.path.join(workspace, "SkayHigh_Api_Update.zip")
+    shutil.copy2(zip_dest, update_zip)
+    print(f"Updated SkayHigh_Api_Update.zip: {update_zip}")
+
     print("\nSUCCESS: All_Publish ready for deployment!")
 
 if __name__ == "__main__":
     package_publish()
+

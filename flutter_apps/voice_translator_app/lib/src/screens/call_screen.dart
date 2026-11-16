@@ -75,6 +75,8 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   RTCPeerConnection? peerConnection;
   MediaStream? localStream;
   MediaStream? remoteStream;
+  final List<RTCIceCandidate> _pendingIceCandidates = [];
+  bool _remoteDescriptionSet = false;
   StreamSubscription<Uint8List>? audioSubscription;
   Timer? _durationTimer;
   Timer? _ringingTimeoutTimer;
@@ -241,6 +243,19 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       body: Stack(
         fit: StackFit.expand,
         children: [
+          // Keep remoteRenderer mounted even on audio-only calls so WebRTC remote audio plays on Web
+          if (!showRemoteMain)
+            Positioned(
+              left: 0,
+              top: 0,
+              width: 1,
+              height: 1,
+              child: Opacity(
+                opacity: 0.01,
+                child: RTCVideoView(remoteRenderer),
+              ),
+            ),
+
           // 1. True Full-Screen Video Background for Video Calls
           if (showRemoteMain)
             Positioned.fill(
@@ -1416,6 +1431,16 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   void _connectCallAsLive() {
     _ringingTimeoutTimer?.cancel();
     _setStatus('live');
+    try {
+      Helper.setSpeakerphoneOn(isSpeakerOn);
+    } catch (_) {}
+    playbackQueue.setMuted(!isSpeakerOn);
+    final allowRawMic = kIsWeb || _voicePreset.isIdentity;
+    if (localStream != null) {
+      for (final track in localStream!.getAudioTracks()) {
+        track.enabled = allowRawMic ? !isMuted : false;
+      }
+    }
     final currentUserId = context.read<AppState>().currentUser?.userId ?? '00000000-0000-0000-0000-000000000001';
     _startAudioStream(currentUserId);
     if (!widget.isIncoming && peerConnection != null) {
@@ -1513,18 +1538,27 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           _stringValue(map, 'type'),
         ),
       );
+      _remoteDescriptionSet = true;
+      await _flushPendingIceCandidates();
     });
 
     connection.on('ReceiveIceCandidate', (args) async {
       final map = _firstMap(args);
       if (!_isCurrentCall(map)) return;
-      await peerConnection?.addCandidate(
-        RTCIceCandidate(
-          _stringValue(map, 'candidate'),
-          _stringValue(map, 'sdpMid'),
-          _toInt(_value(map, 'sdpMLineIndex')),
-        ),
+      final candidate = RTCIceCandidate(
+        _stringValue(map, 'candidate'),
+        _stringValue(map, 'sdpMid'),
+        _toInt(_value(map, 'sdpMLineIndex')),
       );
+      if (peerConnection == null || !_remoteDescriptionSet) {
+        _pendingIceCandidates.add(candidate);
+        return;
+      }
+      try {
+        await peerConnection!.addCandidate(candidate);
+      } catch (e) {
+        debugPrint('Add ICE candidate notice: $e');
+      }
     });
 
     // Subtitle event for speech recognition
@@ -1762,6 +1796,9 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       };
 
       peer.onTrack = (event) async {
+        if (event.track.kind == 'audio') {
+          event.track.enabled = true;
+        }
         if (event.streams.isNotEmpty) {
           remoteStream = event.streams[0];
         } else {
@@ -1769,6 +1806,9 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           await remoteStream!.addTrack(event.track);
         }
         remoteRenderer.srcObject = remoteStream;
+        try {
+          Helper.setSpeakerphoneOn(isSpeakerOn);
+        } catch (_) {}
         event.track.onUnMute = () {
           if (mounted) setState(() {});
         };
@@ -1816,6 +1856,21 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     }
   }
 
+  Future<void> _flushPendingIceCandidates() async {
+    if (peerConnection == null || !_remoteDescriptionSet || _pendingIceCandidates.isEmpty) {
+      return;
+    }
+    final pending = List<RTCIceCandidate>.from(_pendingIceCandidates);
+    _pendingIceCandidates.clear();
+    for (final candidate in pending) {
+      try {
+        await peerConnection!.addCandidate(candidate);
+      } catch (e) {
+        debugPrint('Flush ICE candidate notice: $e');
+      }
+    }
+  }
+
   Future<void> _handleOffer(Map<Object?, Object?> map) async {
     if (peerConnection == null) return;
     try {
@@ -1825,6 +1880,8 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           _stringValue(map, 'type'),
         ),
       );
+      _remoteDescriptionSet = true;
+      await _flushPendingIceCandidates();
       final answerConstraints = {
         'offerToReceiveAudio': 1,
         'offerToReceiveVideo': widget.isVideo ? 1 : 0,

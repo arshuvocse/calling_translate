@@ -73,6 +73,7 @@ public sealed class GeminiLiveTranslationService(
         string recognizedText = "";
         string translatedText = "";
         byte[] translatedAudio = Array.Empty<byte>();
+        bool geminiApiSucceeded = false;
 
         if (string.IsNullOrWhiteSpace(apiKey))
         {
@@ -120,7 +121,10 @@ public sealed class GeminiLiveTranslationService(
                 };
 
                 var model = configuration["Gemini:Model"];
-                if (string.IsNullOrWhiteSpace(model)) model = "gemini-2.0-flash";
+                if (string.IsNullOrWhiteSpace(model) || model.Trim().Equals("gemini-2.0-flash", StringComparison.OrdinalIgnoreCase))
+                {
+                    model = "gemini-flash-lite-latest";
+                }
                 var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model.Trim())}:generateContent?key={Uri.EscapeDataString(apiKey)}";
 
                 using var httpRequest = new HttpRequestMessage(HttpMethod.Post, url)
@@ -129,11 +133,12 @@ public sealed class GeminiLiveTranslationService(
                 };
 
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                cts.CancelAfter(TimeSpan.FromSeconds(6));
+                cts.CancelAfter(TimeSpan.FromSeconds(10));
 
                 var response = await httpClient.SendAsync(httpRequest, cts.Token);
                 if (response.IsSuccessStatusCode)
                 {
+                    geminiApiSucceeded = true;
                     var responseJson = await response.Content.ReadAsStringAsync(cancellationToken);
                     using var doc = JsonDocument.Parse(responseJson);
 
@@ -169,14 +174,23 @@ public sealed class GeminiLiveTranslationService(
             }
         }
 
-        // Fallback if empty
-        if (string.IsNullOrWhiteSpace(recognizedText))
+        // If Gemini Live succeeded and confirmed there was no speech in this chunk, do not emit fake ghost subtitles
+        if (geminiApiSucceeded && string.IsNullOrWhiteSpace(recognizedText) && string.IsNullOrWhiteSpace(translatedText))
         {
-            recognizedText = SimulateTranscription(srcInfo.Code);
+            return new GeminiTranslateResult("", "", Array.Empty<byte>(), request.SourceLanguage, request.TargetLanguage, request.Sequence, 0, true, "wav", utteranceId);
         }
-        if (string.IsNullOrWhiteSpace(translatedText))
+
+        // Fallback only if API key is missing or Gemini request failed
+        if (!geminiApiSucceeded)
         {
-            translatedText = FallbackTranslate(recognizedText, srcInfo.TranslationCode, tgtInfo.TranslationCode);
+            if (string.IsNullOrWhiteSpace(recognizedText))
+            {
+                recognizedText = SimulateTranscription(srcInfo.Code);
+            }
+            if (string.IsNullOrWhiteSpace(translatedText))
+            {
+                translatedText = FallbackTranslate(recognizedText, srcInfo.TranslationCode, tgtInfo.TranslationCode);
+            }
         }
 
         // 3. Update Conversation Context

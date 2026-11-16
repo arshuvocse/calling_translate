@@ -1593,7 +1593,27 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
         playbackQueue.setVoicePreset(p);
       }
 
-      if (audioBase64.isNotEmpty) {
+      if (transText.isNotEmpty && mounted) {
+        setState(() => translatedSubtitle = transText);
+      }
+      if (srcText.isNotEmpty && mounted) {
+        setState(() => originalSubtitle = srcText);
+      }
+
+      // 51260 base64 chars == 38444 bytes (1.2s synthetic tone when Cloud TTS key is unset).
+      // In that case, speak the real translated words using device/browser SpeechSynthesis + Voice Changer pitch.
+      final isSyntheticTone = audioBase64.isEmpty || audioBase64.length == 51260;
+      if (isSyntheticTone && isSpeakerOn && transText.isNotEmpty) {
+        final pitch = _remoteVoicePreset.isIdentity
+            ? 1.0
+            : (1.0 + _remoteVoicePreset.pitchSemitones * 0.05).clamp(0.55, 1.85);
+        unawaited(PlatformAudioBridge.speakText(
+          transText,
+          langCode: tgtLang.isNotEmpty ? tgtLang : targetLanguage,
+          pitch: pitch,
+          rate: _remoteVoicePreset.playbackRate,
+        ));
+      } else if (audioBase64.isNotEmpty) {
         playbackQueue.enqueueChunk(AudioChunkItem(
           utteranceId: utteranceId,
           longSequence: seq,

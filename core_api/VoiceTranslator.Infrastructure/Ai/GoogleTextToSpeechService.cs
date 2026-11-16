@@ -25,9 +25,13 @@ public sealed class GoogleTextToSpeechService(
 
         var langInfo = LanguageRegistry.Resolve(targetLanguage);
         var ttsLangCode = langInfo.TtsLanguageCode;
-        var voiceName = options.VoiceName ?? langInfo.TtsDefaultVoiceName;
-        var ssmlGender = options.Gender ?? langInfo.TtsSsmlGender;
-        var speakingRate = options.SpeakingRate > 0.1 ? options.SpeakingRate : 1.0;
+        var voiceName = (!string.IsNullOrWhiteSpace(options.VoiceName) && options.VoiceName.Contains('-'))
+            ? options.VoiceName
+            : langInfo.TtsDefaultVoiceName;
+        var rawGender = (options.Gender ?? langInfo.TtsSsmlGender ?? "NEUTRAL").Trim().ToUpperInvariant();
+        var ssmlGender = rawGender is "MALE" or "FEMALE" or "NEUTRAL" ? rawGender : "NEUTRAL";
+        var speakingRate = options.SpeakingRate > 0.1 ? Math.Clamp(options.SpeakingRate, 0.25, 4.0) : 1.0;
+        var pitch = Math.Clamp(options.Pitch, -12.0, 12.0);
 
         var apiKey = authHelper.GetApiKey();
         var accessToken = await authHelper.GetAccessTokenAsync(cancellationToken);
@@ -58,7 +62,8 @@ public sealed class GoogleTextToSpeechService(
             {
                 audioEncoding = options.AudioEncoding ?? "LINEAR16",
                 sampleRateHertz = options.SampleRateHertz > 0 ? options.SampleRateHertz : 16000,
-                speakingRate
+                speakingRate,
+                pitch
             }
         };
 

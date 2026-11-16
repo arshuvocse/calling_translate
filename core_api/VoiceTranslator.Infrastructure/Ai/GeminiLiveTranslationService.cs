@@ -119,7 +119,9 @@ public sealed class GeminiLiveTranslationService(
                     }
                 };
 
-                var url = $"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={Uri.EscapeDataString(apiKey)}";
+                var model = configuration["Gemini:Model"];
+                if (string.IsNullOrWhiteSpace(model)) model = "gemini-2.0-flash";
+                var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model.Trim())}:generateContent?key={Uri.EscapeDataString(apiKey)}";
 
                 using var httpRequest = new HttpRequestMessage(HttpMethod.Post, url)
                 {

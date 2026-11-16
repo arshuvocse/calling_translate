@@ -177,8 +177,11 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       _languagesInitialized = true;
       final currentUser = context.read<AppState>().currentUser;
       if (widget.isIncoming) {
-        sourceLanguage = widget.incomingTargetLanguage ?? currentUser?.preferredSourceLanguage ?? 'bn-BD';
-        targetLanguage = widget.incomingSourceLanguage ?? widget.remoteUser.preferredSourceLanguage;
+        sourceLanguage = widget.incomingSourceLanguage ?? currentUser?.preferredSourceLanguage ?? 'bn-BD';
+        targetLanguage = widget.incomingTargetLanguage ??
+            (widget.remoteUser.preferredSourceLanguage.isNotEmpty
+                ? widget.remoteUser.preferredSourceLanguage
+                : (currentUser?.preferredTargetLanguage ?? 'en-US'));
       } else {
         sourceLanguage = currentUser?.preferredSourceLanguage ?? 'bn-BD';
         targetLanguage = widget.remoteUser.preferredSourceLanguage.isNotEmpty
@@ -2030,14 +2033,9 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   }
 
   void _sendAudioChunk(String userId, Uint8List chunk, int seq) {
-    final processedChunk = kIsWeb
-        ? chunk
-        : RealtimeVoiceChangerService.transformPcm16(
-            chunk,
-            _voicePreset,
-            sampleRate: _sampleRate,
-          );
-    _invokeAudioChunk(userId, base64Encode(processedChunk), seq);
+    // Always send clean 16kHz PCM16 for accurate STT & Gemini Live speech recognition;
+    // voicePreset is transmitted alongside so backend TTS and recipient playback apply the FX.
+    _invokeAudioChunk(userId, base64Encode(chunk), seq);
   }
 
   void _invokeAudioChunk(String userId, String audioBase64, int seq) {

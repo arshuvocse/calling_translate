@@ -37,6 +37,7 @@ public sealed class CallHub(
         {
             StartedByUserId = callerUserId,
             Status = "ringing",
+            IsVideo = request.IsVideo,
             Participants =
             [
                 new CallParticipant

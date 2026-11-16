@@ -160,6 +160,32 @@
     } catch (_) {}
   }
 
+  function isIdentityPreset(preset) {
+    if (!preset) return true;
+    if (preset.id === 'normal') return true;
+    return Math.abs(preset.pitchSemitones || 0) < 0.05 &&
+      (preset.roboticRingHz || 0) <= 0 &&
+      (preset.warmthDrive || 0) <= 0.01 &&
+      (preset.echoMix || 0) <= 0.01;
+  }
+
+  function syncStreamTrackForPreset(preset) {
+    if (!dspNodes || !dspNodes.jsStream || !dspNodes.origTrack || !dspNodes.processedTrack) return;
+    try {
+      var stream = dspNodes.jsStream;
+      var wantProcessed = !isIdentityPreset(preset);
+      var targetTrack = wantProcessed ? dspNodes.processedTrack : dspNodes.origTrack;
+      var otherTrack = wantProcessed ? dspNodes.origTrack : dspNodes.processedTrack;
+      var currentTracks = stream.getAudioTracks();
+      if (currentTracks.indexOf(otherTrack) !== -1) {
+        stream.removeTrack(otherTrack);
+      }
+      if (currentTracks.indexOf(targetTrack) === -1 && targetTrack.readyState !== 'ended') {
+        stream.addTrack(targetTrack);
+      }
+    } catch (_) {}
+  }
+
   function attachVoiceChanger(jsStream, onPcm16Base64) {
     var c = ensureCtx();
     if (!c || !jsStream) return false;
@@ -180,10 +206,7 @@
           audioTracks[0] === dspNodes.processedTrack ||
           audioTracks[0] === dspNodes.origTrack)
       ) {
-        if (audioTracks[0] !== dspNodes.processedTrack) {
-          jsStream.removeTrack(audioTracks[0]);
-          jsStream.addTrack(dspNodes.processedTrack);
-        }
+        syncStreamTrackForPreset(activePreset);
         return true;
       }
 
@@ -335,11 +358,6 @@
       silentKeepalive.connect(c.destination);
 
       var processedTrack = dest.stream.getAudioTracks()[0];
-      if (processedTrack) {
-        jsStream.removeTrack(audioTracks[0]);
-        jsStream.addTrack(processedTrack);
-      }
-
       dspNodes = {
         origTrack: audioTracks[0],
         processedTrack: processedTrack,
@@ -353,6 +371,7 @@
         echoOutGain: echoOutGain,
         silentKeepalive: silentKeepalive
       };
+      syncStreamTrackForPreset(activePreset);
       return true;
     } catch (e) {
       return false;
@@ -374,6 +393,7 @@
         dspNodes.delayNode.delayTime.value = Math.max(0.02, (preset.echoDelayMs || 95) / 1000.0);
         dspNodes.echoFeedback.gain.value = Math.min(0.45, (preset.echoMix || 0) * 0.45);
         dspNodes.echoOutGain.gain.value = preset.echoMix || 0;
+        syncStreamTrackForPreset(preset);
       } catch (_) {}
     }
   }

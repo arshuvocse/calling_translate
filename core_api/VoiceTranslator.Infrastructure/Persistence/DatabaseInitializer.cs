@@ -97,9 +97,15 @@ BEGIN
         Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_CallSessions PRIMARY KEY,
         StartedByUserId UNIQUEIDENTIFIER NOT NULL,
         Status NVARCHAR(32) NOT NULL,
+        IsVideo BIT NOT NULL CONSTRAINT DF_tbltrans_CallSessions_IsVideo DEFAULT 0,
         StartedAt DATETIMEOFFSET NOT NULL,
         EndedAt DATETIMEOFFSET NULL
     );
+END
+IF COL_LENGTH('dbo.tbltrans_CallSessions', 'IsVideo') IS NULL
+BEGIN
+    ALTER TABLE dbo.tbltrans_CallSessions
+        ADD IsVideo BIT NOT NULL CONSTRAINT DF_tbltrans_CallSessions_IsVideo DEFAULT 0;
 END
 """, cancellationToken);
 

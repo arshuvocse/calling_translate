@@ -104,6 +104,9 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   bool _isLocalFullScreen = false;
   bool _isImmersiveVideo = false;
   bool _isBrowserFullscreen = false;
+  bool _isVideoCall = false;
+  bool _liveMediaStarted = false;
+  bool _iceRestartAttempted = false;
   VoiceChangerPreset _voicePreset = RealtimeVoiceChangerService.presets.first;
   VoiceChangerPreset _remoteVoicePreset = RealtimeVoiceChangerService.presets.first;
   String? _currentUserIdCache;
@@ -116,6 +119,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   @override
   void initState() {
     super.initState();
+    _isVideoCall = widget.isVideo;
     isCameraOn = widget.isVideo;
     playbackQueue = AudioPlaybackQueue();
 
@@ -177,16 +181,24 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       _languagesInitialized = true;
       final currentUser = context.read<AppState>().currentUser;
       if (widget.isIncoming) {
-        sourceLanguage = widget.incomingSourceLanguage ?? currentUser?.preferredSourceLanguage ?? 'bn-BD';
-        targetLanguage = widget.incomingTargetLanguage ??
-            (widget.remoteUser.preferredSourceLanguage.isNotEmpty
-                ? widget.remoteUser.preferredSourceLanguage
-                : (currentUser?.preferredTargetLanguage ?? 'en-US'));
+        sourceLanguage = LanguageConfig.resolve(
+          widget.incomingSourceLanguage ?? currentUser?.preferredSourceLanguage ?? 'bn-BD',
+        ).code;
+        targetLanguage = LanguageConfig.resolve(
+          widget.incomingTargetLanguage ??
+              (widget.remoteUser.preferredSourceLanguage.isNotEmpty
+                  ? widget.remoteUser.preferredSourceLanguage
+                  : (currentUser?.preferredTargetLanguage ?? 'en-US')),
+        ).code;
       } else {
-        sourceLanguage = currentUser?.preferredSourceLanguage ?? 'bn-BD';
-        targetLanguage = widget.remoteUser.preferredSourceLanguage.isNotEmpty
-            ? widget.remoteUser.preferredSourceLanguage
-            : (currentUser?.preferredTargetLanguage ?? 'en-US');
+        sourceLanguage = LanguageConfig.resolve(
+          currentUser?.preferredSourceLanguage ?? 'bn-BD',
+        ).code;
+        targetLanguage = LanguageConfig.resolve(
+          widget.remoteUser.preferredSourceLanguage.isNotEmpty
+              ? widget.remoteUser.preferredSourceLanguage
+              : (currentUser?.preferredTargetLanguage ?? 'en-US'),
+        ).code;
       }
     }
   }
@@ -238,16 +250,17 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
         remoteStream != null && (remoteStream!.getVideoTracks().isNotEmpty);
     final hasLocalVideo =
         localStream != null && (localStream!.getVideoTracks().isNotEmpty) && isCameraOn;
-    final showRemoteMain = widget.isVideo && hasRemoteVideo && (!_isLocalFullScreen || !hasLocalVideo);
-    final showLocalMain = widget.isVideo && !showRemoteMain && hasLocalVideo;
+    final showRemoteMain = _isVideoCall && hasRemoteVideo && (!_isLocalFullScreen || !hasLocalVideo);
+    final showLocalMain = _isVideoCall && !showRemoteMain && hasLocalVideo;
+    final isRemoteRenderedInVideoOverlay = _isVideoCall && hasRemoteVideo && status != 'incoming';
 
     return Scaffold(
       backgroundColor: const Color(0xFF020617),
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Keep remoteRenderer mounted even on audio-only calls so WebRTC remote audio plays on Web
-          if (!showRemoteMain)
+          // Keep remoteRenderer mounted once even on audio-only calls so WebRTC remote audio plays on Web
+          if (!isRemoteRenderedInVideoOverlay)
             Positioned(
               left: 0,
               top: 0,
@@ -283,7 +296,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                 ),
               ),
             )
-          else if (widget.isVideo)
+          else if (_isVideoCall)
             Positioned.fill(
               child: _buildRemoteVideoCanvas(title),
             )
@@ -292,22 +305,10 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
               child: _buildCosmicAudioBackground(),
             ),
 
-          if (!showRemoteMain && remoteStream != null)
-            Positioned(
-              left: 0,
-              top: 0,
-              width: 1,
-              height: 1,
-              child: Opacity(
-                opacity: 0.01,
-                child: RTCVideoView(remoteRenderer),
-              ),
-            ),
-
           // 2. Incoming Call Full-Screen Screen Overlay
           if (status == 'incoming')
             _buildFullScreenIncomingCallView(title)
-          else if (widget.isVideo)
+          else if (_isVideoCall)
             // Active Full Screen Video Call Layout
             _buildFullScreenVideoCallOverlay(title, hasRemoteVideo: hasRemoteVideo, showRemoteMain: showRemoteMain)
           else
@@ -987,7 +988,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
 
   void _syncLanguageUpdate() {
     final id = callSessionId;
-    if (id != null && hub != null && _live) {
+    if (id != null && hub != null) {
       hub?.invoke('UpdateCallLanguages', args: <Object>[id, sourceLanguage, targetLanguage]);
     }
   }
@@ -1296,7 +1297,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           ),
 
           // Video Camera Toggle (for video calls)
-          if (widget.isVideo)
+          if (_isVideoCall)
             IconButton.filled(
               onPressed: _toggleCamera,
               icon: Icon(isCameraOn ? Icons.videocam_rounded : Icons.videocam_off_rounded),
@@ -1308,7 +1309,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
             ),
 
           // Switch Front/Rear Camera (for video calls)
-          if (widget.isVideo)
+          if (_isVideoCall)
             IconButton.filled(
               onPressed: _switchCamera,
               icon: const Icon(Icons.cameraswitch_rounded),
@@ -1437,6 +1438,8 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   void _connectCallAsLive() {
     _ringingTimeoutTimer?.cancel();
     _setStatus('live');
+    if (_liveMediaStarted) return;
+    _liveMediaStarted = true;
     try {
       Helper.setSpeakerphoneOn(isSpeakerOn);
     } catch (_) {}
@@ -1447,6 +1450,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
         track.enabled = allowRawMic ? !isMuted : false;
       }
     }
+    _syncLanguageUpdate();
     final currentUserId = context.read<AppState>().currentUser?.userId ?? '00000000-0000-0000-0000-000000000001';
     _startAudioStream(currentUserId);
     if (!widget.isIncoming && peerConnection != null) {
@@ -1724,7 +1728,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       debugPrint('Microphone permission request skipped: $e');
     }
 
-    if (widget.isVideo) {
+    if (_isVideoCall) {
       try {
         final cam = await Permission.camera.request();
         if (!cam.isGranted && cam.isPermanentlyDenied) {
@@ -1739,7 +1743,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
 
     final mediaConstraints = {
       'audio': {'echoCancellation': true, 'noiseSuppression': true},
-      'video': widget.isVideo
+      'video': _isVideoCall
           ? (kIsWeb
               ? {
                   'facingMode': isFrontCamera ? 'user' : 'environment',
@@ -1762,7 +1766,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       localStream = await navigator.mediaDevices.getUserMedia(mediaConstraints);
     } catch (e) {
       debugPrint('Primary getUserMedia notice: $e');
-      if (widget.isVideo) {
+      if (_isVideoCall) {
         try {
           localStream = await navigator.mediaDevices.getUserMedia({
             'audio': true,
@@ -1783,7 +1787,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     }
 
     if (localStream != null) {
-      if (widget.isVideo && localStream!.getVideoTracks().isNotEmpty) {
+      if (_isVideoCall && localStream!.getVideoTracks().isNotEmpty) {
         localRenderer.srcObject = localStream;
       }
       if (kIsWeb) {
@@ -1819,6 +1823,21 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
             },
           ],
         );
+      };
+
+      peer.onIceConnectionState = (iceState) {
+        debugPrint('WebRTC ICE connection state: $iceState');
+        if (iceState == RTCIceConnectionState.RTCIceConnectionStateFailed &&
+            !widget.isIncoming &&
+            !_iceRestartAttempted) {
+          _iceRestartAttempted = true;
+          try {
+            peer.restartIce();
+            unawaited(_sendOffer());
+          } catch (e) {
+            debugPrint('ICE restart notice: $e');
+          }
+        }
       };
 
       peer.onTrack = (event) async {
@@ -1864,7 +1883,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     try {
       final offerConstraints = {
         'offerToReceiveAudio': 1,
-        'offerToReceiveVideo': widget.isVideo ? 1 : 0,
+        'offerToReceiveVideo': _isVideoCall ? 1 : 0,
       };
       final offer = await peerConnection!.createOffer(offerConstraints);
       await peerConnection!.setLocalDescription(offer);
@@ -1900,9 +1919,14 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   Future<void> _handleOffer(Map<Object?, Object?> map) async {
     if (peerConnection == null) return;
     try {
+      final sdp = _stringValue(map, 'sdp');
+      if (sdp != null && sdp.contains('m=video') && !_isVideoCall) {
+        _isVideoCall = true;
+        if (mounted) setState(() {});
+      }
       await peerConnection!.setRemoteDescription(
         RTCSessionDescription(
-          _stringValue(map, 'sdp'),
+          sdp,
           _stringValue(map, 'type'),
         ),
       );
@@ -1910,7 +1934,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       await _flushPendingIceCandidates();
       final answerConstraints = {
         'offerToReceiveAudio': 1,
-        'offerToReceiveVideo': widget.isVideo ? 1 : 0,
+        'offerToReceiveVideo': _isVideoCall ? 1 : 0,
       };
       final answer = await peerConnection!.createAnswer(answerConstraints);
       await peerConnection!.setLocalDescription(answer);
@@ -2110,7 +2134,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   }
 
   void _toggleCamera() {
-    if (!widget.isVideo) return;
+    if (!_isVideoCall) return;
     final newCamState = !isCameraOn;
     if (localStream != null) {
       for (final track in localStream!.getVideoTracks()) {
@@ -2121,7 +2145,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   }
 
   Future<void> _switchCamera() async {
-    if (!widget.isVideo) return;
+    if (!_isVideoCall) return;
     if (localStream != null) {
       final videoTracks = localStream!.getVideoTracks();
       if (videoTracks.isNotEmpty) {
@@ -2197,6 +2221,10 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     remoteStream = null;
     peerConnection = null;
     hub = null;
+    _liveMediaStarted = false;
+    _remoteDescriptionSet = false;
+    _iceRestartAttempted = false;
+    _pendingIceCandidates.clear();
   }
 
   void _finishAsEnded(String nextStatus) {

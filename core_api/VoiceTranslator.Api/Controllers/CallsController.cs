@@ -53,7 +53,8 @@ public sealed class CallsController(IApplicationDbContext dbContext, LiveTransla
                     x.StartedByUserId,
                     caller?.DisplayName ?? "Unknown caller",
                     receiver.SourceLanguage,
-                    receiver.TargetLanguage);
+                    receiver.TargetLanguage,
+                    x.IsVideo);
             })
             .ToArray();
 

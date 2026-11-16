@@ -224,6 +224,10 @@ class _UserListScreenState extends State<UserListScreen> {
 
     if (!mounted) return;
     if (accepted == true) {
+      final isVideo = _stringValue(map, 'isVideo')?.toLowerCase() == 'true' ||
+          map['isVideo'] == true ||
+          map['IsVideo'] == true ||
+          _stringValue(map, 'callType')?.toLowerCase() == 'video';
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => CallScreen.incoming(
@@ -236,6 +240,7 @@ class _UserListScreenState extends State<UserListScreen> {
             incomingTargetLanguage:
                 _stringValue(map, 'targetLanguage') ??
                 caller.preferredTargetLanguage,
+            isVideo: isVideo,
           ),
         ),
       );

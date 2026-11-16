@@ -1,5 +1,7 @@
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using VoiceTranslator.Api.Hubs;
@@ -8,6 +10,16 @@ using VoiceTranslator.Infrastructure;
 using VoiceTranslator.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = 200_000_000;
+});
+
+builder.Services.Configure<FormOptions>(options =>
+{
+    options.MultipartBodyLengthLimit = 200_000_000;
+});
 
 builder.Services.AddControllers();
 builder.Services.AddHttpClient();
@@ -100,6 +112,16 @@ if (builder.Configuration.GetValue("Database:InitializeOnStartup", true))
 }
 
 app.UseCors("AllowAll");
+
+var webRootPath = string.IsNullOrWhiteSpace(app.Environment.WebRootPath)
+    ? Path.Combine(app.Environment.ContentRootPath, "wwwroot")
+    : app.Environment.WebRootPath;
+Directory.CreateDirectory(Path.Combine(webRootPath, "uploads"));
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new PhysicalFileProvider(webRootPath)
+});
+
 app.UseMiddleware<VoiceTranslator.Api.Middleware.SecurityHeadersMiddleware>();
 app.UseMiddleware<VoiceTranslator.Api.Middleware.RateLimitingAndAntiTamperMiddleware>();
 app.UseMiddleware<VoiceTranslator.Api.Middleware.CorrelationIdMiddleware>();

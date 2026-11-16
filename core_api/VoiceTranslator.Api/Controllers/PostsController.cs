@@ -136,8 +136,11 @@ public sealed class PostsController(
     [HttpPost]
     public async Task<IActionResult> CreatePost([FromBody] CreatePostRequest request, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(request.Content) && string.IsNullOrWhiteSpace(request.ImageUrl) && string.IsNullOrWhiteSpace(request.PollDataJson))
-            return BadRequest("Post must contain text, photo, or poll.");
+        if (string.IsNullOrWhiteSpace(request.Content)
+            && string.IsNullOrWhiteSpace(request.ImageUrl)
+            && string.IsNullOrWhiteSpace(request.MediaUrlsJson)
+            && string.IsNullOrWhiteSpace(request.PollDataJson))
+            return BadRequest("Post must contain text, photo, video, or poll.");
 
         var userId = GetUserId();
         var user = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);

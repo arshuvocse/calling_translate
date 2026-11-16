@@ -675,6 +675,70 @@
     }
   }
 
+  // Browser file picker -> upload via multipart FormData to API (handles large photos & videos)
+  function pickAndUploadMediaFile(accept, uploadUrl, token, callback) {
+    try {
+      var input = document.createElement('input');
+      input.type = 'file';
+      input.accept = accept || 'image/*,video/*';
+      input.onchange = function () {
+        var file = input.files && input.files[0];
+        if (!file) {
+          callback(null);
+          return;
+        }
+        var formData = new FormData();
+        formData.append('file', file, file.name || 'media');
+        var headers = {};
+        if (token) {
+          headers['Authorization'] = 'Bearer ' + token;
+        }
+        fetch(uploadUrl, {
+          method: 'POST',
+          headers: headers,
+          body: formData
+        })
+          .then(function (resp) {
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            return resp.json();
+          })
+          .then(function (data) {
+            if (data && data.url) {
+              callback({
+                name: file.name,
+                type: file.type,
+                size: file.size,
+                dataUrl: data.url
+              });
+            } else {
+              callback(null);
+            }
+          })
+          .catch(function () {
+            // Fallback to dataUrl only for small images <= 1.5MB
+            if (file.type && file.type.indexOf('image/') === 0 && file.size <= 1536 * 1024) {
+              var reader = new FileReader();
+              reader.onload = function () {
+                callback({
+                  name: file.name,
+                  type: file.type,
+                  size: file.size,
+                  dataUrl: reader.result
+                });
+              };
+              reader.onerror = function () { callback(null); };
+              reader.readAsDataURL(file);
+            } else {
+              callback(null);
+            }
+          });
+      };
+      input.click();
+    } catch (_) {
+      callback(null);
+    }
+  }
+
   global.SkayHighAudio = {
     startIncomingRingtone: startIncomingRingtone,
     startOutgoingRingback: startOutgoingRingback,
@@ -687,6 +751,7 @@
     playAudioBase64WithEffect: playAudioBase64WithEffect,
     speakText: speakText,
     pickMediaFile: pickMediaFile,
+    pickAndUploadMediaFile: pickAndUploadMediaFile,
     initMeshChannel: initMeshChannel,
     postMeshMessage: postMeshMessage,
     startSpeechRecognition: startSpeechRecognition,

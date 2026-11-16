@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../api_client.dart';
 import '../app_state.dart';
+import '../config.dart';
 import '../models.dart';
 import '../services/platform_audio_bridge.dart';
 import 'hd_camera_screen.dart';
@@ -196,8 +197,9 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
     final appState = Provider.of<AppState>(context, listen: false);
     final token = appState.currentUser?.token;
 
+    PostModel? createdPost;
     if (token != null) {
-      await _api.createPost(
+      createdPost = await _api.createPost(
         token,
         content: text.isEmpty ? 'Shared a video post' : text,
         imageUrl: _postAttachedImageUrl,
@@ -207,6 +209,18 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
         filterConfig: _selectedFilter,
         locationName: _locationController.text.trim().isNotEmpty ? _locationController.text.trim() : null,
       );
+      if (createdPost == null) {
+        if (mounted) {
+          setState(() => _isPublishing = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              backgroundColor: Color(0xFFEF4444),
+              content: Text('Failed to publish post. Please try again.'),
+            ),
+          );
+        }
+        return;
+      }
     }
 
     if (_postAttachedVideoUrl != null) {
@@ -799,11 +813,23 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
                     iconColor: const Color(0xFF10B981),
                     label: 'Photo',
                     onTap: () async {
-                      final picked = await PlatformAudioBridge.pickMediaFile(accept: 'image/*');
-                      if (picked != null && picked.dataUrl.isNotEmpty && mounted) {
+                      final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
+                      setState(() => _isPublishing = true);
+                      final picked = await PlatformAudioBridge.pickAndUploadMediaFile(
+                        uploadUrl: AppConfig.api('/api/media/upload').toString(),
+                        token: token,
+                        accept: 'image/*',
+                      );
+                      if (!mounted) return;
+                      setState(() => _isPublishing = false);
+                      if (picked != null && picked.dataUrl.isNotEmpty) {
                         setState(() {
                           _postAttachedImageUrl = picked.dataUrl;
                         });
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Could not upload photo from gallery. Please try again.')),
+                        );
                       }
                     },
                   ),
@@ -813,8 +839,16 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
                     iconColor: const Color(0xFF38BDF8),
                     label: 'Direct Video',
                     onTap: () async {
-                      final picked = await PlatformAudioBridge.pickMediaFile(accept: 'video/*');
-                      if (picked != null && picked.dataUrl.isNotEmpty && mounted) {
+                      final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
+                      setState(() => _isPublishing = true);
+                      final picked = await PlatformAudioBridge.pickAndUploadMediaFile(
+                        uploadUrl: AppConfig.api('/api/media/upload').toString(),
+                        token: token,
+                        accept: 'video/*',
+                      );
+                      if (!mounted) return;
+                      setState(() => _isPublishing = false);
+                      if (picked != null && picked.dataUrl.isNotEmpty) {
                         setState(() {
                           _postAttachedVideoUrl = picked.dataUrl;
                         });
@@ -823,6 +857,10 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
                             backgroundColor: const Color(0xFF10B981),
                             content: Text('Attached video: ${picked.name}'),
                           ),
+                        );
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Could not upload video from gallery. Please try again.')),
                         );
                       }
                     },
@@ -1066,6 +1104,50 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
                   ),
                 ),
               ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.video_library_rounded, color: Color(0xFF38BDF8)),
+              label: Text(
+                _videoUrl != null && _videoUrl!.isNotEmpty
+                    ? 'Change Video from Gallery'
+                    : 'Select Video from Gallery',
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              ),
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: Color(0xFF38BDF8)),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              ),
+              onPressed: _isPublishing
+                  ? null
+                  : () async {
+                      final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
+                      setState(() => _isPublishing = true);
+                      final picked = await PlatformAudioBridge.pickAndUploadMediaFile(
+                        uploadUrl: AppConfig.api('/api/media/upload').toString(),
+                        token: token,
+                        accept: 'video/*',
+                      );
+                      if (!mounted) return;
+                      setState(() => _isPublishing = false);
+                      if (picked != null && picked.dataUrl.isNotEmpty) {
+                        setState(() => _videoUrl = picked.dataUrl);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            backgroundColor: const Color(0xFF10B981),
+                            content: Text('Video uploaded: ${picked.name}'),
+                          ),
+                        );
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Could not upload video from gallery. Please try again.')),
+                        );
+                      }
+                    },
             ),
           ),
           const SizedBox(height: 14),

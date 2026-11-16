@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
 import 'realtime_voice_changer_service.dart';
 
 class PickedMediaFile {
@@ -68,7 +71,93 @@ class PlatformAudioBridge {
   static bool playWebConnectedChime() => false;
   static void stopWebTones() {}
 
-  static Future<PickedMediaFile?> pickMediaFile({String accept = 'image/*,video/*'}) async => null;
+  static Future<PickedMediaFile?> pickMediaFile({String accept = 'image/*,video/*'}) async {
+    try {
+      final picker = ImagePicker();
+      XFile? file;
+      final wantsVideo = accept.contains('video');
+      final wantsImage = accept.contains('image');
+      if (wantsVideo && !wantsImage) {
+        file = await picker.pickVideo(source: ImageSource.gallery);
+      } else if (wantsImage && !wantsVideo) {
+        file = await picker.pickImage(
+          source: ImageSource.gallery,
+          imageQuality: 85,
+          maxWidth: 1920,
+        );
+      } else {
+        file = await picker.pickMedia();
+      }
+      if (file == null) return null;
+      final bytes = await file.readAsBytes();
+      final isVid = wantsVideo && !wantsImage ||
+          file.name.toLowerCase().endsWith('.mp4') ||
+          file.name.toLowerCase().endsWith('.mov') ||
+          file.name.toLowerCase().endsWith('.webm');
+      final mime = isVid ? 'video/mp4' : 'image/jpeg';
+      final dataUrl = !isVid && bytes.length <= 1536 * 1024
+          ? 'data:$mime;base64,${base64Encode(bytes)}'
+          : '';
+      return PickedMediaFile(
+        name: file.name,
+        mimeType: mime,
+        size: bytes.length,
+        dataUrl: dataUrl,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<PickedMediaFile?> pickAndUploadMediaFile({
+    required String uploadUrl,
+    required String token,
+    String accept = 'image/*,video/*',
+  }) async {
+    try {
+      final picker = ImagePicker();
+      XFile? file;
+      final wantsVideo = accept.contains('video');
+      final wantsImage = accept.contains('image');
+      if (wantsVideo && !wantsImage) {
+        file = await picker.pickVideo(source: ImageSource.gallery);
+      } else if (wantsImage && !wantsVideo) {
+        file = await picker.pickImage(
+          source: ImageSource.gallery,
+          imageQuality: 85,
+          maxWidth: 1920,
+        );
+      } else {
+        file = await picker.pickMedia();
+      }
+      if (file == null) return null;
+      final bytes = await file.readAsBytes();
+      final req = http.MultipartRequest('POST', Uri.parse(uploadUrl));
+      if (token.isNotEmpty) {
+        req.headers['Authorization'] = 'Bearer $token';
+      }
+      req.files.add(http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: file.name,
+      ));
+      final streamed = await req.send();
+      final body = await streamed.stream.bytesToString();
+      if (streamed.statusCode >= 200 && streamed.statusCode < 300) {
+        final decoded = jsonDecode(body) as Map<String, dynamic>;
+        final url = decoded['url']?.toString() ?? '';
+        if (url.isNotEmpty) {
+          return PickedMediaFile(
+            name: file.name,
+            mimeType: decoded['mimeType']?.toString() ?? '',
+            size: bytes.length,
+            dataUrl: url,
+          );
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
 
   static bool initWebMeshChannel(void Function(String jsonPayload) onMessage) => false;
   static bool postWebMeshMessage(String jsonPayload) => false;

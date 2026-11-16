@@ -193,6 +193,47 @@ class PlatformAudioBridge {
     return completer.future.timeout(const Duration(minutes: 2), onTimeout: () => null);
   }
 
+  static Future<PickedMediaFile?> pickAndUploadMediaFile({
+    required String uploadUrl,
+    required String token,
+    String accept = 'image/*,video/*',
+  }) async {
+    final bridge = _skayHighAudio;
+    if (bridge == null) return null;
+    final completer = Completer<PickedMediaFile?>();
+    try {
+      final cb = ((JSObject? fileObj) {
+        if (fileObj == null) {
+          if (!completer.isCompleted) completer.complete(null);
+          return;
+        }
+        try {
+          final name = (fileObj.getProperty('name'.toJS) as JSString?)?.toDart ?? 'media';
+          final type = (fileObj.getProperty('type'.toJS) as JSString?)?.toDart ?? '';
+          final size = (fileObj.getProperty('size'.toJS) as JSNumber?)?.toDartInt ?? 0;
+          final dataUrl = (fileObj.getProperty('dataUrl'.toJS) as JSString?)?.toDart ?? '';
+          if (!completer.isCompleted) {
+            completer.complete(dataUrl.isEmpty
+                ? null
+                : PickedMediaFile(name: name, mimeType: type, size: size, dataUrl: dataUrl));
+          }
+        } catch (_) {
+          if (!completer.isCompleted) completer.complete(null);
+        }
+      }).toJS;
+      bridge.callMethod(
+        'pickAndUploadMediaFile'.toJS,
+        accept.toJS,
+        uploadUrl.toJS,
+        token.toJS,
+        cb,
+      );
+    } catch (_) {
+      if (!completer.isCompleted) completer.complete(null);
+    }
+    return completer.future.timeout(const Duration(minutes: 5), onTimeout: () => null);
+  }
+
   static bool initWebMeshChannel(void Function(String jsonPayload) onMessage) {
     final bridge = _skayHighAudio;
     if (bridge == null) return false;

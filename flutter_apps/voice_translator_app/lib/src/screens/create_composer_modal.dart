@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../api_client.dart';
 import '../app_state.dart';
+import '../config.dart';
 import '../services/platform_audio_bridge.dart';
 import '../theme/app_theme.dart';
 import 'hd_camera_screen.dart';
@@ -451,11 +452,24 @@ class _CreateComposerModalState extends State<CreateComposerModal> {
               icon: const Icon(Icons.photo_library_outlined, color: AppTheme.cosmicAccentCyan),
               tooltip: 'Attach Image',
               onPressed: () async {
-                final picked = await PlatformAudioBridge.pickMediaFile(accept: 'image/*');
-                if (picked != null && picked.dataUrl.isNotEmpty && mounted) {
+                final messenger = ScaffoldMessenger.of(context);
+                final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
+                setState(() => _isPublishing = true);
+                final picked = await PlatformAudioBridge.pickAndUploadMediaFile(
+                  uploadUrl: AppConfig.api('/api/media/upload').toString(),
+                  token: token,
+                  accept: 'image/*',
+                );
+                if (!mounted) return;
+                setState(() => _isPublishing = false);
+                if (picked != null && picked.dataUrl.isNotEmpty) {
                   setState(() {
                     _attachedImageUrl = picked.dataUrl;
                   });
+                } else {
+                  messenger.showSnackBar(
+                    const SnackBar(content: Text('Could not attach image from gallery. Please try again.')),
+                  );
                 }
               },
             ),
@@ -512,7 +526,7 @@ class _CreateComposerModalState extends State<CreateComposerModal> {
 
     setState(() => _isPublishing = true);
 
-    await _api.createPost(
+    final created = await _api.createPost(
       token,
       content: _contentController.text.trim(),
       imageUrl: _attachedImageUrl,
@@ -525,6 +539,12 @@ class _CreateComposerModalState extends State<CreateComposerModal> {
 
     if (mounted) {
       setState(() => _isPublishing = false);
+      if (created == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to publish post. Please try again.')),
+        );
+        return;
+      }
       Navigator.pop(context);
       widget.onContentCreated?.call();
       ScaffoldMessenger.of(context).showSnackBar(

@@ -998,31 +998,9 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                   ),
                   const SizedBox(width: 10),
 
-                  // Share Pill Button
+                  // Share Pill Button (opens Repost + Copy Link sheet)
                   InkWell(
-                    onTap: () async {
-                      final messenger = ScaffoldMessenger.of(context);
-                      final shareUrl = 'https://app.amarthikanaa.com/?post=$postId';
-                      final shareText = content.isNotEmpty
-                          ? '$authorName: $content\n$shareUrl'
-                          : shareUrl;
-                      await Clipboard.setData(ClipboardData(text: shareText));
-                      if (mounted) {
-                        messenger.showSnackBar(
-                          SnackBar(
-                            backgroundColor: const Color(0xFF2563EB),
-                            content: Row(
-                              children: const [
-                                Icon(Icons.share_rounded, color: Colors.white, size: 18),
-                                SizedBox(width: 8),
-                                Expanded(child: Text('Share link copied to clipboard!')),
-                              ],
-                            ),
-                            duration: const Duration(seconds: 2),
-                          ),
-                        );
-                      }
-                    },
+                    onTap: () => _showShareOptionsSheet(context, postId, authorName, content),
                     borderRadius: BorderRadius.circular(20),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
@@ -1188,6 +1166,101 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
   }
 
   // ---------------------------------------------------------------------------
+  // 6B. SHARE & REPOST OPTIONS SHEET
+  // ---------------------------------------------------------------------------
+  void _showShareOptionsSheet(BuildContext context, String postId, String authorName, String content) {
+    final messenger = ScaffoldMessenger.of(context);
+    final appState = context.read<AppState>();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFCBD5E1),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Share & Repost',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFEEF2FF),
+                  child: Icon(Icons.repeat_rounded, color: Color(0xFF7F32FF)),
+                ),
+                title: const Text('Repost to Feed', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('Share this post directly to your followers'),
+                onTap: () async {
+                  Navigator.pop(sheetCtx);
+                  final repostText = content.isNotEmpty
+                      ? '🔁 Reposted from $authorName:\n$content'
+                      : '🔁 Reposted from $authorName';
+                  final token = appState.currentUser?.token ?? '';
+                  if (token.isEmpty) return;
+                  try {
+                    await appState.api.createPost(token, content: repostText);
+                    await _loadFeed();
+                    if (mounted) {
+                      messenger.showSnackBar(
+                        const SnackBar(
+                          backgroundColor: Color(0xFF7F32FF),
+                          content: Text('Reposted to your feed!'),
+                        ),
+                      );
+                    }
+                  } catch (_) {
+                    if (mounted) {
+                      messenger.showSnackBar(
+                        const SnackBar(content: Text('Could not repost right now.')),
+                      );
+                    }
+                  }
+                },
+              ),
+              ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFEFF6FF),
+                  child: Icon(Icons.link_rounded, color: Color(0xFF2563EB)),
+                ),
+                title: const Text('Copy Share Link', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('Copy post link to clipboard'),
+                onTap: () async {
+                  Navigator.pop(sheetCtx);
+                  final shareUrl = 'https://app.amarthikanaa.com/?post=$postId';
+                  final shareText = content.isNotEmpty ? '$authorName: $content\n$shareUrl' : shareUrl;
+                  await Clipboard.setData(ClipboardData(text: shareText));
+                  if (mounted) {
+                    messenger.showSnackBar(
+                      const SnackBar(
+                        backgroundColor: Color(0xFF2563EB),
+                        content: Text('Share link copied to clipboard!'),
+                      ),
+                    );
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
   // 7. COMMENTS BOTTOM SHEET
   // ---------------------------------------------------------------------------
   void _showCommentsSheet(BuildContext context, String postId, String authorName) {
@@ -1293,6 +1366,48 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                                           Text(
                                             item['text'] ?? '',
                                             style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          InkWell(
+                                            onTap: () {
+                                              setModalState(() {
+                                                final supported = item['supported'] == 'true';
+                                                final count = int.tryParse(item['supports'] ?? '0') ?? 0;
+                                                item['supported'] = supported ? 'false' : 'true';
+                                                item['supports'] = (supported ? (count > 0 ? count - 1 : 0) : count + 1).toString();
+                                              });
+                                            },
+                                            borderRadius: BorderRadius.circular(12),
+                                            child: Padding(
+                                              padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    item['supported'] == 'true'
+                                                        ? Icons.volunteer_activism_rounded
+                                                        : Icons.volunteer_activism_outlined,
+                                                    size: 14,
+                                                    color: item['supported'] == 'true'
+                                                        ? const Color(0xFF7F32FF)
+                                                        : const Color(0xFF64748B),
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Text(
+                                                    (int.tryParse(item['supports'] ?? '0') ?? 0) > 0
+                                                        ? 'Support (${item['supports']})'
+                                                        : 'Support',
+                                                    style: TextStyle(
+                                                      fontSize: 11.5,
+                                                      fontWeight: FontWeight.w600,
+                                                      color: item['supported'] == 'true'
+                                                          ? const Color(0xFF7F32FF)
+                                                          : const Color(0xFF64748B),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
                                           ),
                                         ],
                                       ),

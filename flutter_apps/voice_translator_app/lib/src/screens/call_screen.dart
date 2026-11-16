@@ -929,7 +929,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     );
   }
 
-  Widget _buildLanguageSelectorPanel() {
+  Widget _buildLanguageSelectorPanel({VoidCallback? onUpdated}) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -946,6 +946,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
               onChanged: (val) {
                 if (val != null) {
                   setState(() => sourceLanguage = val);
+                  onUpdated?.call();
                   _syncLanguageUpdate();
                 }
               },
@@ -961,6 +962,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                   sourceLanguage = targetLanguage;
                   targetLanguage = tmp;
                 });
+                onUpdated?.call();
                 _syncLanguageUpdate();
               },
             ),
@@ -972,6 +974,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
               onChanged: (val) {
                 if (val != null) {
                   setState(() => targetLanguage = val);
+                  onUpdated?.call();
                   _syncLanguageUpdate();
                 }
               },
@@ -1700,9 +1703,9 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     connection.on('RemoteLanguageUpdated', (args) {
       final map = _firstMap(args);
       if (!_isCurrentCall(map)) return;
-      final newTgt = _stringValue(map, 'targetLanguage');
-      if (newTgt != null && mounted) {
-        setState(() => sourceLanguage = newTgt);
+      final remoteSpeakingLang = _stringValue(map, 'sourceLanguage');
+      if (remoteSpeakingLang != null && remoteSpeakingLang.isNotEmpty && mounted) {
+        setState(() => targetLanguage = remoteSpeakingLang);
       }
     });
 
@@ -1998,16 +2001,18 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       context: context,
       backgroundColor: const Color(0xFF1E293B),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildHeaderBanner(),
-              const SizedBox(height: 12),
-              _buildLanguageSelectorPanel(),
-            ],
+      builder: (_) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildHeaderBanner(),
+                const SizedBox(height: 12),
+                _buildLanguageSelectorPanel(onUpdated: () => setSheetState(() {})),
+              ],
+            ),
           ),
         ),
       ),

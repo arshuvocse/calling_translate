@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -36,7 +37,20 @@ class _UploadCreateVideoScreenState extends State<UploadCreateVideoScreen> {
   String? _videoUrl;
   String? _thumbnailUrl;
   String? _appliedFilter;
+  String? _selectedMusicTitle;
+  String? _selectedMusicArtist;
+  String? _selectedMusicUrl;
   bool _isUploading = false;
+
+  static const List<Map<String, String>> _curatedMusicTracks = [
+    {'title': 'Mon Amar (Heart & Soul)', 'artist': 'Arijit Singh • Romantic Hit', 'duration': '0:30'},
+    {'title': 'Shada Shada (Black & White Beats)', 'artist': 'Hawa Band • Folk Fusion', 'duration': '0:30'},
+    {'title': 'Global Anthem (Voices of Unity)', 'artist': 'International Symphony • Classic', 'duration': '0:30'},
+    {'title': 'Levitating', 'artist': 'Dua Lipa • Pop / Dance', 'duration': '0:30'},
+    {'title': 'As It Was', 'artist': 'Harry Styles • Chill Pop', 'duration': '0:30'},
+    {'title': 'Habibi Remix', 'artist': 'Ricky Rich • Arabic Vibes', 'duration': '0:30'},
+    {'title': 'Golden Hour', 'artist': 'JVKE • Acoustic Soul', 'duration': '0:30'},
+  ];
   String _selectedCategory = 'Vlog';
 
   final List<String> _categories = ['Vlog', 'Music', 'Entertainment', 'Education', 'Travel', 'Comedy', 'Tech'];
@@ -132,6 +146,154 @@ class _UploadCreateVideoScreenState extends State<UploadCreateVideoScreen> {
         const SnackBar(content: Text('Could not upload cover image from gallery.')),
       );
     }
+  }
+
+  Future<void> _pickAudioFromDevice(BuildContext modalContext) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
+    Navigator.pop(modalContext);
+    setState(() => _isUploading = true);
+    final picked = await PlatformAudioBridge.pickAndUploadMediaFile(
+      uploadUrl: AppConfig.api('/api/media/upload').toString(),
+      token: token,
+      accept: 'audio/*',
+    );
+    if (!mounted) return;
+    setState(() => _isUploading = false);
+    if (picked != null && picked.dataUrl.isNotEmpty) {
+      setState(() {
+        _selectedMusicTitle = picked.name;
+        _selectedMusicArtist = 'Custom Audio Upload';
+        _selectedMusicUrl = picked.dataUrl;
+      });
+      messenger.showSnackBar(
+        SnackBar(
+          backgroundColor: const Color(0xFF10B981),
+          content: Text('Music added: ${picked.name}'),
+        ),
+      );
+    } else {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not upload audio file. Please try again.')),
+      );
+    }
+  }
+
+  void _openMusicPickerSheet() {
+    String query = '';
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppTheme.cosmicCardBg,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final filtered = _curatedMusicTracks.where((t) {
+            if (query.trim().isEmpty) return true;
+            final q = query.toLowerCase();
+            return t['title']!.toLowerCase().contains(q) || t['artist']!.toLowerCase().contains(q);
+          }).toList();
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.only(
+                left: 16,
+                right: 16,
+                top: 16,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Add Song & Music 🎵',
+                        style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close, color: Colors.white70),
+                        onPressed: () => Navigator.pop(ctx),
+                      ),
+                    ],
+                  ),
+                  TextField(
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    onChanged: (v) => setSheetState(() => query = v),
+                    decoration: InputDecoration(
+                      hintText: 'Search songs or artists...',
+                      hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+                      prefixIcon: const Icon(Icons.search, color: Colors.white54, size: 18),
+                      filled: true,
+                      fillColor: AppTheme.cosmicBackground,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.audio_file_rounded, color: AppTheme.cosmicAccentCyan),
+                      label: const Text('Upload Song / MP3 from Device', style: TextStyle(color: Colors.white)),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: AppTheme.cosmicAccentCyan),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      onPressed: () => _pickAudioFromDevice(ctx),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 280),
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: filtered.length,
+                      itemBuilder: (_, i) {
+                        final track = filtered[i];
+                        final isSelected = _selectedMusicTitle == track['title'];
+                        return ListTile(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                          leading: Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              gradient: AppTheme.purpleGradient,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(Icons.music_note_rounded, color: Colors.white, size: 20),
+                          ),
+                          title: Text(
+                            track['title']!,
+                            style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: Text(
+                            '${track['artist']} • ${track['duration']}',
+                            style: const TextStyle(color: Colors.white54, fontSize: 11.5),
+                          ),
+                          trailing: isSelected
+                              ? const Icon(Icons.check_circle, color: Color(0xFF10B981))
+                              : const Icon(Icons.add_circle_outline, color: AppTheme.cosmicAccentCyan),
+                          onTap: () {
+                            setState(() {
+                              _selectedMusicTitle = track['title'];
+                              _selectedMusicArtist = track['artist'];
+                              _selectedMusicUrl = null;
+                            });
+                            Navigator.pop(ctx);
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _openHdCamera() async {
@@ -251,10 +413,24 @@ class _UploadCreateVideoScreenState extends State<UploadCreateVideoScreen> {
     final appState = Provider.of<AppState>(context, listen: false);
     final token = appState.currentUser?.token ?? 'guest_token';
 
+    final tagsPayload = <String>[
+      _selectedType,
+      _selectedCategory,
+      if (_selectedMusicTitle != null && _selectedMusicTitle!.isNotEmpty) 'music:${_selectedMusicTitle!}',
+    ];
+    final descBase = _descController.text.trim();
+    final musicLine = (_selectedMusicTitle != null && _selectedMusicTitle!.isNotEmpty)
+        ? '🎵 ${_selectedMusicTitle!}${_selectedMusicArtist != null ? ' — $_selectedMusicArtist' : ''}'
+        : '';
+    final fullDesc = [
+      if (descBase.isNotEmpty) descBase,
+      if (musicLine.isNotEmpty) musicLine,
+    ].join('\n');
+
     final success = await _api.createVideoUpload(
       token,
       title: title,
-      description: _descController.text.trim().isNotEmpty ? _descController.text.trim() : null,
+      description: fullDesc.isNotEmpty ? fullDesc : null,
       videoType: _selectedType,
       category: _selectedCategory,
       videoUrl: _videoUrl,
@@ -262,7 +438,12 @@ class _UploadCreateVideoScreenState extends State<UploadCreateVideoScreen> {
       duration: _getDurationLabel(),
       privacy: 'Public',
       originalLanguage: 'bn',
-      tagsJson: '["$_selectedType", "$_selectedCategory"]',
+      tagsJson: jsonEncode({
+        'tags': tagsPayload,
+        if (_selectedMusicTitle != null) 'musicTitle': _selectedMusicTitle,
+        if (_selectedMusicArtist != null) 'musicArtist': _selectedMusicArtist,
+        if (_selectedMusicUrl != null) 'musicUrl': _selectedMusicUrl,
+      }),
       hashtagsJson: '["#vybe", "#$_selectedType"]',
     );
 
@@ -450,6 +631,66 @@ class _UploadCreateVideoScreenState extends State<UploadCreateVideoScreen> {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
                 onPressed: _isUploading ? null : _pickVideoFromGallery,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppTheme.cosmicCardBg,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: _selectedMusicTitle != null ? const Color(0xFFEC4899) : AppTheme.cosmicCardBorder,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(colors: [Color(0xFFEC4899), Color(0xFF8B5CF6)]),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.music_note_rounded, color: Colors.white, size: 18),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _selectedMusicTitle ?? 'Add Song / Background Music',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+                        ),
+                        Text(
+                          _selectedMusicArtist ?? 'Choose from library or upload MP3',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white54, fontSize: 11),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (_selectedMusicTitle != null)
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white54, size: 18),
+                      onPressed: () => setState(() {
+                        _selectedMusicTitle = null;
+                        _selectedMusicArtist = null;
+                        _selectedMusicUrl = null;
+                      }),
+                    ),
+                  TextButton(
+                    onPressed: _isUploading ? null : _openMusicPickerSheet,
+                    child: Text(
+                      _selectedMusicTitle != null ? 'Change' : 'Add Music',
+                      style: const TextStyle(color: Color(0xFFEC4899), fontWeight: FontWeight.bold, fontSize: 12),
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 20),

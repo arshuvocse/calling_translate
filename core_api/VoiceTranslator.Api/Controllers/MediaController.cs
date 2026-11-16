@@ -18,6 +18,11 @@ public sealed class MediaController(IWebHostEnvironment env) : ControllerBase
         ".mp4", ".mov", ".webm", ".m4v", ".avi", ".mkv", ".3gp"
     };
 
+    private static readonly HashSet<string> AllowedAudioExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".mp3", ".wav", ".aac", ".m4a", ".ogg"
+    };
+
     [HttpPost("upload")]
     [RequestSizeLimit(200_000_000)]
     [RequestFormLimits(MultipartBodyLengthLimit = 200_000_000)]
@@ -30,23 +35,29 @@ public sealed class MediaController(IWebHostEnvironment env) : ControllerBase
         var ext = Path.GetExtension(file.FileName);
         if (string.IsNullOrWhiteSpace(ext))
         {
-            ext = file.ContentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase) ? ".mp4" : ".jpg";
+            ext = file.ContentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase)
+                ? ".mp4"
+                : (file.ContentType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) ? ".mp3" : ".jpg");
         }
 
         var isImage = AllowedImageExtensions.Contains(ext);
         var isVideo = AllowedVideoExtensions.Contains(ext);
-        if (!isImage && !isVideo)
+        var isAudio = AllowedAudioExtensions.Contains(ext);
+        if (!isImage && !isVideo && !isAudio)
             return BadRequest(new { message = $"Unsupported media file extension: {ext}" });
 
         if (isImage && file.Length > 25_000_000)
             return BadRequest(new { message = "Image size must be 25 MB or less." });
+
+        if (isAudio && file.Length > 30_000_000)
+            return BadRequest(new { message = "Audio size must be 30 MB or less." });
 
         if (isVideo && file.Length > 200_000_000)
             return BadRequest(new { message = "Video size must be 200 MB or less." });
 
         var category = string.Equals(folder, "videos", StringComparison.OrdinalIgnoreCase) || isVideo
             ? "videos"
-            : "images";
+            : (isAudio ? "audio" : "images");
 
         var webRoot = string.IsNullOrWhiteSpace(env.WebRootPath)
             ? Path.Combine(env.ContentRootPath, "wwwroot")
@@ -73,7 +84,7 @@ public sealed class MediaController(IWebHostEnvironment env) : ControllerBase
             fileName = file.FileName,
             mimeType = file.ContentType,
             size = file.Length,
-            mediaType = isVideo ? "video" : "image"
+            mediaType = isVideo ? "video" : (isAudio ? "audio" : "image")
         });
     }
 }

@@ -8,6 +8,7 @@ import 'package:signalr_netcore/signalr_client.dart' as signalr;
 
 import '../api_client.dart';
 import '../config.dart';
+import '../models.dart';
 import 'language_config.dart';
 import 'platform_audio_bridge.dart';
 import 'realtime_voice_changer_service.dart';
@@ -132,6 +133,7 @@ class GroupConferenceService extends ChangeNotifier {
   final List<ConferenceCaption> _captions = [];
 
   MediaStream? _localStream;
+  MediaStream? _screenStream;
   RTCVideoRenderer? _localRenderer;
   final Map<String, RTCPeerConnection> _peerConnections = {};
   final Map<String, RTCVideoRenderer> _remoteRenderers = {};
@@ -435,9 +437,116 @@ class GroupConferenceService extends ChangeNotifier {
   }
 
   Future<void> toggleScreenShare() async {
-    _isScreenSharing = !_isScreenSharing;
+    if (!_isScreenSharing) {
+      try {
+        final displayStream = await navigator.mediaDevices.getDisplayMedia({
+          'video': true,
+          'audio': false,
+        });
+        final screenTracks = displayStream.getVideoTracks();
+        if (screenTracks.isEmpty) {
+          displayStream.getTracks().forEach((t) => t.stop());
+          _statusLabel = 'No screen video track available.';
+          notifyListeners();
+          return;
+        }
+        final screenTrack = screenTracks.first;
+        _screenStream = displayStream;
+        _localRenderer?.srcObject = displayStream;
+
+        for (final peer in _peerConnections.values) {
+          final senders = await peer.getSenders();
+          RTCRtpSender? videoSender;
+          for (final s in senders) {
+            if (s.track?.kind == 'video') {
+              videoSender = s;
+              break;
+            }
+          }
+          if (videoSender != null) {
+            await videoSender.replaceTrack(screenTrack);
+          } else {
+            await peer.addTrack(screenTrack, displayStream);
+          }
+        }
+
+        screenTrack.onEnded = () {
+          if (_isScreenSharing && !_disposed) {
+            unawaited(toggleScreenShare());
+          }
+        };
+
+        _isScreenSharing = true;
+        _statusLabel = 'Screen sharing active';
+        notifyListeners();
+        await _sendJsonAction({'t': 'screen', 'n': myDisplayName, 'on': true});
+      } catch (e) {
+        debugPrint('Screen share error: $e');
+        _isScreenSharing = false;
+        _statusLabel = 'Screen share is unavailable or permission was denied.';
+        notifyListeners();
+      }
+      return;
+    }
+
+    // Stop screen sharing and restore camera track
+    final oldScreen = _screenStream;
+    _screenStream = null;
+    if (oldScreen != null) {
+      for (final t in oldScreen.getTracks()) {
+        try {
+          t.stop();
+        } catch (_) {}
+      }
+      try {
+        await oldScreen.dispose();
+      } catch (_) {}
+    }
+
+    _localRenderer?.srcObject = _localStream;
+    final camTrack = _localStream?.getVideoTracks().isNotEmpty == true
+        ? _localStream!.getVideoTracks().first
+        : null;
+    for (final peer in _peerConnections.values) {
+      try {
+        final senders = await peer.getSenders();
+        for (final s in senders) {
+          if (s.track?.kind == 'video') {
+            await s.replaceTrack(camTrack);
+          }
+        }
+      } catch (_) {}
+    }
+
+    _isScreenSharing = false;
+    _statusLabel = 'Screen sharing stopped';
     notifyListeners();
-    await _sendJsonAction({'t': 'screen', 'n': myDisplayName, 'on': _isScreenSharing});
+    await _sendJsonAction({'t': 'screen', 'n': myDisplayName, 'on': false});
+  }
+
+  Future<bool> inviteUserToRoom(AppUser user) async {
+    if (_connection == null) return false;
+    try {
+      await _connection!.invoke(
+        'SendChatMessage',
+        args: [
+          {
+            'recipientUserId': user.id,
+            'message':
+                '📞 $myDisplayName invited you to join ${isVideoRoom ? "Group Video" : "Group Voice"} Call: "$roomName" (Room ID: $roomGuid)',
+            'messageType': 'Text',
+          },
+        ],
+      );
+      await _connection!.invoke(
+        'MeetingAction',
+        args: [roomGuid, 'invite', user.id],
+      );
+      return true;
+    } catch (e) {
+      debugPrint('Invite user notice: $e');
+      return false;
+    }
   }
 
   Future<void> toggleHandRaise() async {
@@ -1073,6 +1182,14 @@ class GroupConferenceService extends ChangeNotifier {
     }
     final stream = _localStream;
     _localStream = null;
+    final screen = _screenStream;
+    _screenStream = null;
+    for (final track in screen?.getTracks() ?? const <MediaStreamTrack>[]) {
+      try {
+        track.stop();
+      } catch (_) {}
+    }
+    unawaited(screen?.dispose() ?? Future.value());
     if (stream != null) {
       for (final track in stream.getTracks()) {
         unawaited(track.stop());

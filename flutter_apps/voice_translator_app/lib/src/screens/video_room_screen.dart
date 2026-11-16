@@ -7,9 +7,9 @@ import 'package:provider/provider.dart';
 
 import '../app_state.dart';
 import '../services/group_conference_service.dart';
-import '../services/language_config.dart';
 import '../services/platform_audio_bridge.dart';
 import '../theme/app_theme.dart';
+import '../widgets/group_call_sheets.dart';
 import '../widgets/voice_changer_sheet.dart';
 
 class VideoRoomScreen extends StatefulWidget {
@@ -60,66 +60,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
   }
 
   Future<void> _openLanguagePicker(GroupConferenceService conf) async {
-    final selected = await showModalBottomSheet<SupportedLanguage>(
-      context: context,
-      backgroundColor: const Color(0xFF1E1B4B),
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => DraggableScrollableSheet(
-        initialChildSize: 0.7,
-        maxChildSize: 0.9,
-        minChildSize: 0.4,
-        expand: false,
-        builder: (_, scrollCtrl) => Column(
-          children: [
-            const SizedBox(height: 12),
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              'Select My Country Language',
-              style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-              child: Text(
-                'Every speaker in this video conference is translated live into your selected country language.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white60, fontSize: 12),
-              ),
-            ),
-            Expanded(
-              child: ListView.builder(
-                controller: scrollCtrl,
-                itemCount: LanguageConfig.languages.length,
-                itemBuilder: (_, idx) {
-                  final lang = LanguageConfig.languages[idx];
-                  final isCurrent = lang.code == conf.myLanguage.code;
-                  return ListTile(
-                    leading: Text(lang.flagEmoji, style: const TextStyle(fontSize: 24)),
-                    title: Text(lang.displayName, style: const TextStyle(color: Colors.white, fontSize: 14)),
-                    subtitle: Text(lang.nativeName, style: const TextStyle(color: Colors.white54, fontSize: 12)),
-                    trailing: isCurrent
-                        ? const Icon(Icons.check_circle_rounded, color: AppTheme.onlineGreen)
-                        : null,
-                    onTap: () => Navigator.pop(ctx, lang),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (selected != null && mounted) {
-      await conf.setMyLanguage(selected);
-    }
+    await showGroupLanguagePickerSheet(context, conf);
   }
 
   Future<void> _sendSpeechText(GroupConferenceService conf) async {
@@ -199,6 +140,11 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                       color: Colors.white,
                       size: 22,
                     ),
+                  ),
+                  IconButton(
+                    tooltip: 'Add People',
+                    onPressed: () => showAddParticipantsSheet(context, conf),
+                    icon: const Icon(Icons.person_add_alt_1_rounded, color: Colors.white, size: 20),
                   ),
                   IconButton(
                     tooltip: 'Voice Effects',

@@ -3,6 +3,9 @@ import 'package:provider/provider.dart';
 
 import '../api_client.dart';
 import '../app_state.dart';
+import '../config.dart';
+import '../models.dart';
+import '../services/platform_audio_bridge.dart';
 import '../theme/app_theme.dart';
 import 'hd_camera_screen.dart';
 
@@ -84,6 +87,53 @@ class _UploadCreateVideoScreenState extends State<UploadCreateVideoScreen> {
     }
   }
 
+  Future<void> _pickVideoFromGallery() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
+    setState(() => _isUploading = true);
+    final picked = await PlatformAudioBridge.pickAndUploadMediaFile(
+      uploadUrl: AppConfig.api('/api/media/upload').toString(),
+      token: token,
+      accept: 'video/*',
+    );
+    if (!mounted) return;
+    setState(() => _isUploading = false);
+    if (picked != null && picked.dataUrl.isNotEmpty) {
+      setState(() => _videoUrl = picked.dataUrl);
+      messenger.showSnackBar(
+        SnackBar(
+          backgroundColor: const Color(0xFF10B981),
+          content: Text('Video selected & uploaded: ${picked.name}'),
+        ),
+      );
+    } else {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not upload video from gallery. Please try again.')),
+      );
+    }
+  }
+
+  Future<void> _pickCoverFromGallery(BuildContext modalContext) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
+    Navigator.pop(modalContext);
+    setState(() => _isUploading = true);
+    final picked = await PlatformAudioBridge.pickAndUploadMediaFile(
+      uploadUrl: AppConfig.api('/api/media/upload').toString(),
+      token: token,
+      accept: 'image/*',
+    );
+    if (!mounted) return;
+    setState(() => _isUploading = false);
+    if (picked != null && picked.dataUrl.isNotEmpty) {
+      setState(() => _thumbnailUrl = picked.dataUrl);
+    } else {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not upload cover image from gallery.')),
+      );
+    }
+  }
+
   Future<void> _openHdCamera() async {
     final result = await Navigator.of(context).push<Map<String, dynamic>>(
       MaterialPageRoute(
@@ -149,6 +199,19 @@ class _UploadCreateVideoScreenState extends State<UploadCreateVideoScreen> {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
+                  icon: const Icon(Icons.photo_library_outlined, color: AppTheme.cosmicAccentCyan),
+                  label: const Text('Choose Cover from Gallery', style: TextStyle(color: Colors.white)),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: AppTheme.cosmicAccentCyan),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                  ),
+                  onPressed: () => _pickCoverFromGallery(ctx),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
                   icon: const Icon(Icons.camera_alt, color: Colors.white),
                   label: const Text('Capture Custom Cover', style: TextStyle(color: Colors.white)),
                   style: OutlinedButton.styleFrom(
@@ -173,6 +236,12 @@ class _UploadCreateVideoScreenState extends State<UploadCreateVideoScreen> {
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please enter a video title')),
+      );
+      return;
+    }
+    if (_videoUrl == null || _videoUrl!.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select a video from gallery or record one first')),
       );
       return;
     }
@@ -201,6 +270,25 @@ class _UploadCreateVideoScreenState extends State<UploadCreateVideoScreen> {
     setState(() => _isUploading = false);
 
     if (success) {
+      appState.addUploadedVideo(
+        FullVideoModel(
+          id: 'vid-${DateTime.now().millisecondsSinceEpoch}',
+          authorId: appState.currentUser?.userId ?? 'me',
+          authorName: appState.currentUser?.displayName ?? 'Creator',
+          authorAvatar: appState.currentUser?.avatarUrl ?? '',
+          title: title,
+          description: _descController.text.trim(),
+          category: _selectedCategory,
+          videoUrl: _videoUrl ?? '',
+          thumbnailUrl: _thumbnailUrl ?? '',
+          duration: _getDurationLabel(),
+          viewsCount: 0,
+          likesCount: 0,
+          commentsCount: 0,
+          sharesCount: 0,
+          createdAt: DateTime.now(),
+        ),
+      );
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: AppTheme.cosmicAccentPurple,
@@ -332,6 +420,36 @@ class _UploadCreateVideoScreenState extends State<UploadCreateVideoScreen> {
                     child: const Text('Record', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
                   ),
                 ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                icon: Icon(
+                  _videoUrl != null && _videoUrl!.isNotEmpty
+                      ? Icons.check_circle_rounded
+                      : Icons.video_library_rounded,
+                  color: _videoUrl != null && _videoUrl!.isNotEmpty
+                      ? const Color(0xFF10B981)
+                      : AppTheme.cosmicAccentCyan,
+                ),
+                label: Text(
+                  _videoUrl != null && _videoUrl!.isNotEmpty
+                      ? 'Video Selected — Change from Gallery'
+                      : 'Select $_selectedType Video from Gallery',
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                ),
+                style: OutlinedButton.styleFrom(
+                  side: BorderSide(
+                    color: _videoUrl != null && _videoUrl!.isNotEmpty
+                        ? const Color(0xFF10B981)
+                        : AppTheme.cosmicAccentCyan,
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                onPressed: _isUploading ? null : _pickVideoFromGallery,
               ),
             ),
             const SizedBox(height: 20),

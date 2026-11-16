@@ -272,6 +272,31 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> updateCurrentUserProfile({
+    String? displayName,
+    String? avatarUrl,
+  }) async {
+    final user = currentUser;
+    if (user == null) return;
+    final updatedUser = AuthUser(
+      userId: user.userId,
+      displayName: (displayName != null && displayName.trim().isNotEmpty)
+          ? displayName.trim()
+          : user.displayName,
+      email: user.email,
+      token: user.token,
+      username: user.username,
+      avatarUrl: (avatarUrl != null && avatarUrl.trim().isNotEmpty)
+          ? avatarUrl.trim()
+          : user.avatarUrl,
+      preferredSourceLanguage: user.preferredSourceLanguage,
+      preferredTargetLanguage: user.preferredTargetLanguage,
+    );
+    currentUser = updatedUser;
+    await _saveSession(updatedUser);
+    notifyListeners();
+  }
+
   Future<void> updateLanguagesAndRegion(String sourceLanguage, String targetLanguage) async {
     final user = currentUser;
     if (user == null) return;

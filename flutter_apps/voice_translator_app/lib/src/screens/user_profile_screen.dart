@@ -3,8 +3,10 @@ import 'package:provider/provider.dart';
 
 import '../api_client.dart';
 import '../app_state.dart';
+import '../config.dart';
 import '../models.dart';
 import '../models/user_profile_details.dart';
+import '../services/platform_audio_bridge.dart';
 import 'app_settings_screen.dart';
 import 'chat_screen.dart';
 import 'creator_hub_screen.dart';
@@ -71,6 +73,105 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     final appState = Provider.of<AppState>(context, listen: false);
     final uId = widget.userId ?? appState.currentUser?.userId ?? 'me';
     updated.saveLocally(uId);
+  }
+
+  Future<void> _pickAndSaveProfilePhoto(UserProfileDetails details, {required bool isCover}) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final appState = Provider.of<AppState>(context, listen: false);
+    final token = appState.currentUser?.token ?? '';
+
+    final picked = await PlatformAudioBridge.pickAndUploadMediaFile(
+      uploadUrl: AppConfig.api('/api/media/upload').toString(),
+      token: token,
+      accept: 'image/*',
+    );
+    if (!mounted) return;
+    if (picked == null || picked.dataUrl.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Could not upload photo from gallery. Please try again.'),
+          backgroundColor: Color(0xFFEF4444),
+        ),
+      );
+      return;
+    }
+
+    if (isCover) {
+      details.coverPhotoUrl = picked.dataUrl;
+    } else {
+      details.avatarUrl = picked.dataUrl;
+    }
+    _handleProfileSaved(details);
+
+    if (!isCover) {
+      await appState.updateCurrentUserProfile(avatarUrl: picked.dataUrl);
+    }
+    bool ok = true;
+    if (token.isNotEmpty && !token.startsWith('demo-')) {
+      ok = await appState.api.updateProfile(
+        token,
+        avatarUrl: isCover ? null : picked.dataUrl,
+        coverPhotoUrl: isCover ? picked.dataUrl : null,
+      );
+    }
+    if (!mounted) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? (isCover ? 'Cover photo updated! ✨' : 'Profile photo updated! ✨')
+              : 'Saved locally, but failed to sync with server.',
+        ),
+        backgroundColor: ok ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+      ),
+    );
+  }
+
+  void _showQuickPhotoActionSheet(UserProfileDetails details, {required bool isCover}) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_library_rounded, color: Color(0xFF2563EB)),
+                title: Text(
+                  isCover ? 'Upload Cover Photo from Gallery' : 'Upload Profile Photo from Gallery',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickAndSaveProfilePhoto(details, isCover: isCover);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.edit_note_rounded, color: Color(0xFF7C3AED)),
+                title: const Text('Open Edit Profile'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => EditProfileScreen(
+                        profile: details,
+                        onSaved: _handleProfileSaved,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _showMediaOptions({required String title}) {
@@ -314,17 +415,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   top: 12,
                   right: 12,
                   child: InkWell(
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => EditProfileScreen(
-                            profile: details,
-                            onSaved: _handleProfileSaved,
-                          ),
-                        ),
-                      );
-                    },
+                    onTap: () => _showQuickPhotoActionSheet(details, isCover: true),
                     borderRadius: BorderRadius.circular(20),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -351,15 +442,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 child: InkWell(
                   onTap: () {
                     if (isMe) {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => EditProfileScreen(
-                            profile: details,
-                            onSaved: _handleProfileSaved,
-                          ),
-                        ),
-                      );
+                      _showQuickPhotoActionSheet(details, isCover: false);
                     }
                   },
                   borderRadius: BorderRadius.circular(50),

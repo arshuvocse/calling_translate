@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../app_state.dart';
+import '../../config.dart';
 import '../../models/user_profile_details.dart';
+import '../../services/platform_audio_bridge.dart';
 import 'contact_basic_info_screen.dart';
 import 'social_links_screen.dart';
 
@@ -58,15 +61,21 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _saveAndNotify() async {
+    final messenger = ScaffoldMessenger.of(context);
     setState(() => _isSaving = true);
     final appState = Provider.of<AppState>(context, listen: false);
     final token = appState.currentUser?.token;
     final userId = appState.currentUser?.userId ?? 'user';
 
     await _profile.saveLocally(userId);
+    await appState.updateCurrentUserProfile(
+      displayName: _profile.name,
+      avatarUrl: _profile.avatarUrl,
+    );
 
-    if (token != null) {
-      await appState.api.updateProfile(
+    bool apiOk = true;
+    if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+      apiOk = await appState.api.updateProfile(
         token,
         displayName: _profile.name,
         bio: _profile.bio,
@@ -75,7 +84,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         coverPhotoUrl: _profile.coverPhotoUrl,
         profession: _profile.profileCategory,
         company: _profile.work,
-        skillsJson: _profile.toExtraDataJson().toString(),
+        skillsJson: jsonEncode(_profile.toExtraDataJson()),
         websiteUrl: _profile.website,
       );
     }
@@ -83,14 +92,100 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     widget.onSaved?.call(_profile);
     if (mounted) {
       setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Profile updated successfully! ✨'),
-          backgroundColor: Color(0xFF10B981),
-          duration: Duration(seconds: 2),
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            apiOk
+                ? 'Profile updated successfully! ✨'
+                : 'Saved locally, but failed to sync with server. Please try again.',
+          ),
+          backgroundColor: apiOk ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+          duration: const Duration(seconds: 2),
         ),
       );
     }
+  }
+
+  Future<void> _pickAndUploadImage({required bool isCover}) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
+    setState(() => _isSaving = true);
+    final picked = await PlatformAudioBridge.pickAndUploadMediaFile(
+      uploadUrl: AppConfig.api('/api/media/upload').toString(),
+      token: token,
+      accept: 'image/*',
+    );
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+    if (picked != null && picked.dataUrl.isNotEmpty) {
+      setState(() {
+        if (isCover) {
+          _profile.coverPhotoUrl = picked.dataUrl;
+        } else {
+          _profile.avatarUrl = picked.dataUrl;
+        }
+      });
+      await _saveAndNotify();
+    } else {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Could not upload image from gallery. Please try again.'),
+          backgroundColor: Color(0xFFEF4444),
+        ),
+      );
+    }
+  }
+
+  void _showPhotoOptions({required bool isCover}) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_library_rounded, color: Color(0xFF2563EB)),
+                title: Text(
+                  isCover ? 'Choose Cover Photo from Gallery' : 'Choose Profile Photo from Gallery',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _pickAndUploadImage(isCover: isCover);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.link_rounded, color: Color(0xFF7C3AED)),
+                title: Text(isCover ? 'Paste Cover Photo URL' : 'Paste Profile Picture URL'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _showTextEditDialog(
+                    title: isCover ? 'Update Cover Photo URL' : 'Update Profile Picture URL',
+                    initialValue: isCover ? _profile.coverPhotoUrl : _profile.avatarUrl,
+                    hintText: 'https://...',
+                    onSave: (val) {
+                      setState(() {
+                        if (isCover) {
+                          _profile.coverPhotoUrl = val;
+                        } else {
+                          _profile.avatarUrl = val;
+                        }
+                      });
+                    },
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _showTextEditDialog({
@@ -312,52 +407,102 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Center Profile Avatar with Camera Icon Overlay
-            Center(
-              child: Stack(
-                alignment: Alignment.bottomRight,
-                children: [
-                  Container(
-                    width: 100,
-                    height: 100,
+            // Cover Photo Banner + Overlapping Profile Avatar
+            Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.bottomCenter,
+              children: [
+                GestureDetector(
+                  onTap: () => _showPhotoOptions(isCover: true),
+                  child: Container(
+                    height: 150,
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 48),
                     decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 3),
-                      boxShadow: [
-                        BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 10, offset: const Offset(0, 4)),
+                      borderRadius: BorderRadius.circular(18),
+                      color: const Color(0xFF1E293B),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (_profile.coverPhotoUrl.isNotEmpty)
+                            Image.network(
+                              _profile.coverPhotoUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const Center(
+                                child: Icon(Icons.panorama_rounded, size: 48, color: Colors.white38),
+                              ),
+                            ),
+                          Positioned(
+                            top: 10,
+                            right: 10,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: Colors.black54,
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.camera_alt_rounded, color: Colors.white, size: 14),
+                                  SizedBox(width: 5),
+                                  Text(
+                                    'Change Cover',
+                                    style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: 0,
+                  child: GestureDetector(
+                    onTap: () => _showPhotoOptions(isCover: false),
+                    child: Stack(
+                      alignment: Alignment.bottomRight,
+                      children: [
+                        Container(
+                          width: 100,
+                          height: 100,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.white,
+                            border: Border.all(color: Colors.white, width: 3),
+                            boxShadow: [
+                              BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 10, offset: const Offset(0, 4)),
+                            ],
+                          ),
+                          child: ClipOval(
+                            child: Image.network(
+                              _profile.avatarUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const Icon(Icons.person, size: 60, color: Color(0xFF94A3B8)),
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0284C7),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 2),
+                          ),
+                          child: const Icon(Icons.camera_alt_rounded, color: Colors.white, size: 16),
+                        ),
                       ],
                     ),
-                    child: ClipOval(
-                      child: Image.network(
-                        _profile.avatarUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const Icon(Icons.person, size: 60, color: Color(0xFF94A3B8)),
-                      ),
-                    ),
                   ),
-                  GestureDetector(
-                    onTap: () {
-                      _showTextEditDialog(
-                        title: 'Update Profile Picture URL',
-                        initialValue: _profile.avatarUrl,
-                        hintText: 'https://images.unsplash.com/...',
-                        onSave: (val) {
-                          setState(() => _profile.avatarUrl = val);
-                        },
-                      );
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0284C7),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 2),
-                      ),
-                      child: const Icon(Icons.camera_alt_rounded, color: Colors.white, size: 16),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
 
             const SizedBox(height: 24),
@@ -388,6 +533,23 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                         title: 'Edit Name',
                         initialValue: _profile.name,
                         onSave: (val) => setState(() => _profile.name = val),
+                      );
+                    },
+                  ),
+                  _buildDivider(),
+                  _buildEditRow(
+                    icon: Icons.short_text_rounded,
+                    iconBgColor: const Color(0xFFECFDF5),
+                    iconColor: const Color(0xFF10B981),
+                    title: 'Bio',
+                    value: _profile.bio.isNotEmpty ? _profile.bio : 'Add a short bio',
+                    onTap: () {
+                      _showTextEditDialog(
+                        title: 'Edit Bio',
+                        initialValue: _profile.bio,
+                        hintText: 'Tell people about yourself...',
+                        maxLines: 3,
+                        onSave: (val) => setState(() => _profile.bio = val),
                       );
                     },
                   ),

@@ -250,7 +250,7 @@
       // Clean 16kHz PCM accumulator for STT translation
       var sttRatio = c.sampleRate / 16000.0;
       var pcmAccum = [];
-      var sttTargetSamples = 12800; // 800ms at 16kHz
+      var sttTargetSamples = 19200; // 1.2s at 16kHz for complete phrase recognition
 
       proc.onaudioprocess = function (ev) {
         var inp = ev.inputBuffer.getChannelData(0);
@@ -276,7 +276,7 @@
               sumSq += nrm * nrm;
             }
             var rms = Math.sqrt(sumSq / slice.length);
-            if (rms >= 0.008) {
+            if (rms >= 0.003) {
               var bin = '';
               for (var b = 0; b < u8.length; b++) bin += String.fromCharCode(u8[b]);
               try { pcmListener(btoa(bin)); } catch (_) {}
@@ -740,6 +740,7 @@
   }
 
   global.SkayHighAudio = {
+    resumeAudioContext: ensureCtx,
     startIncomingRingtone: startIncomingRingtone,
     startOutgoingRingback: startOutgoingRingback,
     playConnectedChime: playConnectedChime,

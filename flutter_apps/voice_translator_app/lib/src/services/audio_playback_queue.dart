@@ -145,7 +145,7 @@ class AudioPlaybackQueue {
     }
 
     try {
-      if (kIsWeb && !_voicePreset.isIdentity) {
+      if (kIsWeb) {
         final played = PlatformAudioBridge.playBase64WithEffect(
           next.audioBase64,
           _voicePreset,

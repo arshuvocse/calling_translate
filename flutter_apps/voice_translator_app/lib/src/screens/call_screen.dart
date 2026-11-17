@@ -1542,6 +1542,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     _setStatus('live');
     if (_liveMediaStarted) return;
     _liveMediaStarted = true;
+    PlatformAudioBridge.resumeWebAudio();
     try {
       Helper.setSpeakerphoneOn(isSpeakerOn);
     } catch (_) {}
@@ -2101,7 +2102,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           final chunk = Uint8List.sublistView(allBytes, 0, targetSize);
 
           // Only send if speech energy is present
-          if (clientVad.calculateRms(chunk) >= 0.008) {
+          if (clientVad.calculateRms(chunk) >= 0.004) {
             _longSequenceCounter++;
             _sendAudioChunk(userId, chunk, _longSequenceCounter);
           }
@@ -2212,6 +2213,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   }
 
   void _toggleMute() {
+    PlatformAudioBridge.resumeWebAudio();
     final newMuteState = !isMuted;
     if (localStream != null) {
       final allowRawMic = kIsWeb || _voicePreset.isIdentity;
@@ -2229,6 +2231,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   }
 
   void _toggleSpeaker() {
+    PlatformAudioBridge.resumeWebAudio();
     final newSpeakerState = !isSpeakerOn;
     Helper.setSpeakerphoneOn(newSpeakerState);
     playbackQueue.setMuted(!newSpeakerState);

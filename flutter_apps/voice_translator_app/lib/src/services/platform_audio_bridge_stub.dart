@@ -32,6 +32,8 @@ class PlatformAudioBridge {
 
   static void setVoicePreset(VoiceChangerPreset preset) {}
 
+  static void resumeWebAudio() {}
+
   static void detachWebVoiceChanger() {}
 
   static bool playBase64WithEffect(

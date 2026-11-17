@@ -67,6 +67,12 @@ class PlatformAudioBridge {
     } catch (_) {}
   }
 
+  static void resumeWebAudio() {
+    try {
+      _skayHighAudio?.callMethod('resumeAudioContext'.toJS);
+    } catch (_) {}
+  }
+
   static void detachWebVoiceChanger() {
     try {
       _skayHighAudio?.callMethod('detachVoiceChanger'.toJS);

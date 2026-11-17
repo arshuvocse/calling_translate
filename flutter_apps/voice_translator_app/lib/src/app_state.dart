@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -39,7 +40,7 @@ class AppState extends ChangeNotifier {
       final savedAuth = preferences.getString(_authUserKey);
       if (savedAuth != null) {
         currentUser = AuthUser.fromJson(jsonDecode(savedAuth) as Map<String, dynamic>);
-        await _loadInitialAppData();
+        unawaited(_loadInitialAppData());
       }
     } catch (_) {
       await _clearSavedSession();

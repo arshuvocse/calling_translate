@@ -1,8 +1,10 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using VoiceTranslator.Api.Services;
 using VoiceTranslator.Application.Abstractions;
 using VoiceTranslator.Application.Dtos;
 using VoiceTranslator.Domain.Entities;
@@ -86,7 +88,55 @@ public sealed class PostsController(
             ))
             .ToListAsync(ct);
 
-        return Ok(posts);
+        var sanitized = posts.Select(p => p with
+        {
+            ImageUrl = InlineMediaSanitizer.SanitizePostImageUrl(Request, p.Id, p.ImageUrl),
+            MediaUrlsJson = InlineMediaSanitizer.SanitizePostMediaUrlsJson(Request, p.Id, p.MediaUrlsJson)
+        }).ToList();
+
+        return Ok(sanitized);
+    }
+
+    [HttpGet("{id:guid}/media/{slot}")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetPostMedia(Guid id, string slot, CancellationToken ct = default)
+    {
+        var post = await dbContext.ChannelPosts
+            .AsNoTracking()
+            .Where(p => p.Id == id)
+            .Select(p => new { p.ImageUrl, p.MediaUrlsJson })
+            .FirstOrDefaultAsync(ct);
+
+        if (post is null) return NotFound();
+
+        string? dataUri = null;
+        if (string.Equals(slot, "image", StringComparison.OrdinalIgnoreCase))
+        {
+            dataUri = post.ImageUrl;
+        }
+        else if (int.TryParse(slot, out var index) && index >= 0 && !string.IsNullOrWhiteSpace(post.MediaUrlsJson))
+        {
+            try
+            {
+                var items = JsonSerializer.Deserialize<List<string>>(post.MediaUrlsJson);
+                if (items != null && index < items.Count)
+                {
+                    dataUri = items[index];
+                }
+            }
+            catch
+            {
+                if (index == 0) dataUri = post.MediaUrlsJson;
+            }
+        }
+
+        if (InlineMediaSanitizer.TryDecodeDataUri(dataUri, out var bytes, out var contentType))
+        {
+            Response.Headers.CacheControl = "public, max-age=86400";
+            return File(bytes, contentType, enableRangeProcessing: true);
+        }
+
+        return NotFound();
     }
 
     [HttpGet("{id:guid}")]

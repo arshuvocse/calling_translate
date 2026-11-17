@@ -38,9 +38,9 @@ public sealed class GoogleTextToSpeechService(
 
         if (string.IsNullOrWhiteSpace(apiKey) && string.IsNullOrWhiteSpace(accessToken))
         {
-            logger.LogInformation("Google Cloud credentials not configured. Generating high-fidelity natural vocal speech for {Lang} ({Voice}).", ttsLangCode, voiceName);
+            logger.LogInformation("Google Cloud credentials not configured. Generating fallback tone for {Lang} ({Voice}).", ttsLangCode, voiceName);
             var simWav = GenerateNaturalSpeechWav(text, ssmlGender, speakingRate);
-            return new AudioResult(simWav, "audio/wav", (int)(text.Length * 70), text.Length, true);
+            return new AudioResult(simWav, "audio/wav", (int)(text.Length * 70), text.Length, true, IsFallbackTone: true);
         }
 
         var url = "https://texttospeech.googleapis.com/v1/text:synthesize";
@@ -141,7 +141,7 @@ public sealed class GoogleTextToSpeechService(
         // Graceful fallback harmonic audio
         logger.LogWarning("Google TTS temporarily unavailable. Generating resilient natural voice audio.");
         var fallbackWav = GenerateNaturalSpeechWav(text, ssmlGender, speakingRate);
-        return new AudioResult(fallbackWav, "audio/wav", (int)(text.Length * 70), text.Length, false);
+        return new AudioResult(fallbackWav, "audio/wav", (int)(text.Length * 70), text.Length, false, IsFallbackTone: true);
     }
 
     private static byte[] GenerateNaturalSpeechWav(string text, string? gender, double speed)

@@ -169,8 +169,26 @@ class LanguageConfig {
       if (lang.code.toLowerCase() == trimmed.toLowerCase()) return lang;
     }
 
-    // Prefix match (e.g., 'bn' -> 'bn-BD', 'en' -> 'en-US')
+    // Preferred canonical defaults for bare 2-letter language codes
+    const preferredDefaults = <String, String>{
+      'en': 'en-US',
+      'bn': 'bn-BD',
+      'ar': 'ar-SA',
+      'es': 'es-ES',
+      'fr': 'fr-FR',
+      'de': 'de-DE',
+      'pt': 'pt-BR',
+      'zh': 'zh-CN',
+    };
     final prefix = trimmed.split(RegExp(r'[-_]'))[0].toLowerCase();
+    final preferredCode = preferredDefaults[prefix];
+    if (preferredCode != null) {
+      for (final lang in languages) {
+        if (lang.code.toLowerCase() == preferredCode.toLowerCase()) return lang;
+      }
+    }
+
+    // Prefix match (e.g., 'bn' -> 'bn-BD', 'en' -> 'en-US')
     for (final lang in languages) {
       if (lang.code.toLowerCase().startsWith(prefix)) return lang;
     }

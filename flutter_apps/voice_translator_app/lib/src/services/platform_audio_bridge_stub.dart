@@ -25,14 +25,18 @@ class PlatformAudioBridge {
   static const _callAudioChannel = MethodChannel('voice_translator_app/call_audio');
 
   static bool attachWebVoiceChanger(
-    Object? localMediaStream,
-    void Function(String base64Pcm16) onPcm16Base64,
-  ) =>
+    Object? localMediaStream, [
+    void Function(String base64Pcm16)? onPcm16Base64,
+  ]) =>
       false;
 
   static void setVoicePreset(VoiceChangerPreset preset) {}
 
   static void resumeWebAudio() {}
+
+  static void ensureWebRemoteAudioPlaying() {}
+
+  static void setWebRemoteAudioMuted(bool muted) {}
 
   static void detachWebVoiceChanger() {}
 

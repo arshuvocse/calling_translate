@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/global_countries_data.dart';
+import '../services/language_config.dart';
 import '../theme/app_theme.dart';
 
 class RegionLanguageOption {
@@ -51,8 +52,20 @@ class _RegionLanguageSelectorDialogState extends State<RegionLanguageSelectorDia
   @override
   void initState() {
     super.initState();
-    _selectedSource = widget.currentSourceLang;
-    _selectedTarget = widget.currentTargetLang;
+    _selectedSource = _resolveRegionCode(widget.currentSourceLang);
+    _selectedTarget = _resolveRegionCode(widget.currentTargetLang);
+  }
+
+  String _resolveRegionCode(String raw) {
+    final resolved = LanguageConfig.resolve(raw).code;
+    if (regions.any((r) => r.code.toLowerCase() == resolved.toLowerCase())) {
+      return regions.firstWhere((r) => r.code.toLowerCase() == resolved.toLowerCase()).code;
+    }
+    final prefix = resolved.split(RegExp(r'[-_]')).first.toLowerCase();
+    for (final r in regions) {
+      if (r.code.toLowerCase().startsWith(prefix)) return r.code;
+    }
+    return regions.first.code;
   }
 
   @override

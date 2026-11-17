@@ -74,10 +74,12 @@ class ApiClient {
   }
 
   Future<List<AppUser>> users(String token) async {
-    final response = await http.get(
-      AppConfig.api('/api/users'),
-      headers: {'Authorization': 'Bearer $token'},
-    );
+    final response = await http
+        .get(
+          AppConfig.api('/api/users'),
+          headers: {'Authorization': 'Bearer $token'},
+        )
+        .timeout(const Duration(seconds: 15));
     if (response.statusCode >= 400) throw Exception(response.body);
     final list = jsonDecode(response.body) as List<dynamic>;
     return list.map((x) => AppUser.fromJson(x as Map<String, dynamic>)).toList();
@@ -85,10 +87,12 @@ class ApiClient {
 
   Future<AppUser?> fetchUserProfile(String token, String userId) async {
     try {
-      final response = await http.get(
-        AppConfig.api('/api/users/$userId'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
+      final response = await http
+          .get(
+            AppConfig.api('/api/users/$userId'),
+            headers: {'Authorization': 'Bearer $token'},
+          )
+          .timeout(const Duration(seconds: 15));
       if (response.statusCode < 400) {
         return AppUser.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
       }
@@ -98,10 +102,12 @@ class ApiClient {
 
   Future<AppUser?> fetchMyProfile(String token) async {
     try {
-      final response = await http.get(
-        AppConfig.api('/api/users/me'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
+      final response = await http
+          .get(
+            AppConfig.api('/api/users/me'),
+            headers: {'Authorization': 'Bearer $token'},
+          )
+          .timeout(const Duration(seconds: 15));
       if (response.statusCode < 400) {
         return AppUser.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
       }
@@ -161,10 +167,12 @@ class ApiClient {
   // --- Home Feed & Discovery ---
   Future<Map<String, dynamic>?> fetchHomeFeed(String? token) async {
     try {
-      final response = await http.get(
-        AppConfig.api('/api/feed/home'),
-        headers: token != null ? {'Authorization': 'Bearer $token'} : {},
-      );
+      final response = await http
+          .get(
+            AppConfig.api('/api/feed/home'),
+            headers: token != null ? {'Authorization': 'Bearer $token'} : {},
+          )
+          .timeout(const Duration(seconds: 15));
       if (response.statusCode < 400) {
         return jsonDecode(response.body) as Map<String, dynamic>;
       }
@@ -174,10 +182,12 @@ class ApiClient {
 
   Future<Map<String, dynamic>?> fetchTrending(String? token) async {
     try {
-      final response = await http.get(
-        AppConfig.api('/api/feed/trending'),
-        headers: token != null ? {'Authorization': 'Bearer $token'} : {},
-      );
+      final response = await http
+          .get(
+            AppConfig.api('/api/feed/trending'),
+            headers: token != null ? {'Authorization': 'Bearer $token'} : {},
+          )
+          .timeout(const Duration(seconds: 15));
       if (response.statusCode < 400) {
         return jsonDecode(response.body) as Map<String, dynamic>;
       }
@@ -188,10 +198,12 @@ class ApiClient {
   // --- Posts System ---
   Future<List<PostModel>> fetchPosts({String? token, int page = 1}) async {
     try {
-      final response = await http.get(
-        AppConfig.api('/api/posts?page=$page'),
-        headers: token != null ? {'Authorization': 'Bearer $token'} : {},
-      );
+      final response = await http
+          .get(
+            AppConfig.api('/api/posts?page=$page'),
+            headers: token != null ? {'Authorization': 'Bearer $token'} : {},
+          )
+          .timeout(const Duration(seconds: 15));
       if (response.statusCode < 400) {
         final list = jsonDecode(response.body) as List<dynamic>;
         return list.map((x) => PostModel.fromJson(x as Map<String, dynamic>)).toList();
@@ -1060,7 +1072,9 @@ class ApiClient {
 
   Future<List<RoomModel>> fetchRooms(String token) async {
     try {
-      final response = await http.get(AppConfig.api('/api/rooms'), headers: {'Authorization': 'Bearer $token'});
+      final response = await http
+          .get(AppConfig.api('/api/rooms'), headers: {'Authorization': 'Bearer $token'})
+          .timeout(const Duration(seconds: 15));
       if (response.statusCode < 400) {
         final list = jsonDecode(response.body) as List<dynamic>;
         return list.map((x) => RoomModel.fromJson(x as Map<String, dynamic>)).toList();
@@ -1085,7 +1099,9 @@ class ApiClient {
 
   Future<List<SpaceModel>> fetchSpaces(String token) async {
     try {
-      final response = await http.get(AppConfig.api('/api/spaces'), headers: {'Authorization': 'Bearer $token'});
+      final response = await http
+          .get(AppConfig.api('/api/spaces'), headers: {'Authorization': 'Bearer $token'})
+          .timeout(const Duration(seconds: 15));
       if (response.statusCode < 400) {
         final list = jsonDecode(response.body) as List<dynamic>;
         return list.map((x) => SpaceModel.fromJson(x as Map<String, dynamic>)).toList();
@@ -1124,7 +1140,9 @@ class ApiClient {
 
   Future<DashboardSummaryModel?> fetchDashboardSummary(String token) async {
     try {
-      final response = await http.get(AppConfig.api('/api/dashboard/summary'), headers: {'Authorization': 'Bearer $token'});
+      final response = await http
+          .get(AppConfig.api('/api/dashboard/summary'), headers: {'Authorization': 'Bearer $token'})
+          .timeout(const Duration(seconds: 15));
       if (response.statusCode < 400) {
         return DashboardSummaryModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
       }

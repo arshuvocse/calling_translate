@@ -236,7 +236,7 @@ public sealed class GeminiLiveTranslationService(
             Sequence: request.Sequence,
             DurationMs: ttsResult.DurationMs > 0 ? ttsResult.DurationMs : (int)(translatedText.Length * 70),
             IsSuccess: true,
-            AudioFormat: "wav",
+            AudioFormat: ttsResult.IsFallbackTone ? "synthetic-wav" : "wav",
             UtteranceId: utteranceId);
     }
 

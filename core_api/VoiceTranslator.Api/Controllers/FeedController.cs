@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using VoiceTranslator.Api.Services;
 using VoiceTranslator.Application.Abstractions;
 using VoiceTranslator.Application.Dtos;
 using VoiceTranslator.Application.Services;
@@ -135,11 +136,23 @@ public sealed class FeedController(
             false, false, false, v.CreatedAt
         )).ToList();
 
+        var sanitizedFollowing = followingPosts.Select(p => p with
+        {
+            ImageUrl = InlineMediaSanitizer.SanitizePostImageUrl(Request, p.Id, p.ImageUrl),
+            MediaUrlsJson = InlineMediaSanitizer.SanitizePostMediaUrlsJson(Request, p.Id, p.MediaUrlsJson)
+        }).ToList();
+
+        var sanitizedLatest = latestPosts.Select(p => p with
+        {
+            ImageUrl = InlineMediaSanitizer.SanitizePostImageUrl(Request, p.Id, p.ImageUrl),
+            MediaUrlsJson = InlineMediaSanitizer.SanitizePostMediaUrlsJson(Request, p.Id, p.MediaUrlsJson)
+        }).ToList();
+
         var feed = new HomeFeedDto(
             liveStreams,
             trendingShorts,
-            followingPosts,
-            latestPosts,
+            sanitizedFollowing,
+            sanitizedLatest,
             recommendedVideos,
             forYouDtos
         );

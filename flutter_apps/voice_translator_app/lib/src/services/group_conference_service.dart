@@ -417,6 +417,8 @@ class GroupConferenceService extends ChangeNotifier {
 
   void toggleSpeaker() {
     _isSpeakerOn = !_isSpeakerOn;
+    PlatformAudioBridge.setWebRemoteAudioMuted(!_isSpeakerOn);
+    PlatformAudioBridge.ensureWebRemoteAudioPlaying();
     if (!_isSpeakerOn) {
       unawaited(PlatformAudioBridge.stopSpeaking());
     }
@@ -1015,6 +1017,8 @@ class GroupConferenceService extends ChangeNotifier {
         _remoteRenderers[peerId] = renderer;
       }
       renderer.srcObject = stream;
+      PlatformAudioBridge.setWebRemoteAudioMuted(!_isSpeakerOn);
+      PlatformAudioBridge.ensureWebRemoteAudioPlaying();
       notifyListeners();
     } catch (e) {
       debugPrint('Group attachRemoteStream failed ($peerId): $e');

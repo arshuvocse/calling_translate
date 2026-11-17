@@ -142,7 +142,7 @@ public sealed class CallHub(
                     Sequence: response.Sequence,
                     SourceLanguage: request.SourceLanguage,
                     TargetLanguage: request.TargetLanguage,
-                    AudioFormat: "wav",
+                    AudioFormat: response.AudioFormat,
                     Subtitle: response.TranslatedText,
                     AudioData: response.TranslatedAudioBase64,
                     // Backward-compatible properties

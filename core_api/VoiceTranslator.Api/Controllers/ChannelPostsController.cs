@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using VoiceTranslator.Api.Services;
 using VoiceTranslator.Application.Abstractions;
 using VoiceTranslator.Domain.Entities;
 
@@ -26,6 +27,7 @@ public sealed class ChannelPostsController(IApplicationDbContext dbContext) : Co
             .Include(x => x.Author)
             .Include(x => x.Channel)
             .OrderByDescending(x => x.CreatedAt)
+            .Take(20)
             .Select(x => new
             {
                 x.Id,
@@ -40,7 +42,20 @@ public sealed class ChannelPostsController(IApplicationDbContext dbContext) : Co
             })
             .ToListAsync(ct);
 
-        return Ok(posts);
+        var sanitized = posts.Select(x => new
+        {
+            x.Id,
+            x.ChannelId,
+            x.ChannelName,
+            x.AuthorName,
+            x.AuthorAvatar,
+            x.Content,
+            ImageUrl = InlineMediaSanitizer.SanitizePostImageUrl(Request, x.Id, x.ImageUrl),
+            x.LikesCount,
+            x.CreatedAt
+        }).ToList();
+
+        return Ok(sanitized);
     }
 
     [HttpPost]

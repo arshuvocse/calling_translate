@@ -65,15 +65,20 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _loadInitialAppData() async {
+    final tasks = <Future<void>>[
+      loadChannelPosts().catchError((_) {}),
+      loadLiveStreams().catchError((_) {}),
+    ];
     if (hasAuthenticatedBackendToken) {
-      try { await loadUsers(); } catch (_) {}
-      try { await loadRooms(); } catch (_) {}
-      try { await loadSpaces(); } catch (_) {}
-      try { await loadGalaxySummary(); } catch (_) {}
-      try { await loadMyChannel(); } catch (_) {}
+      tasks.addAll([
+        loadUsers().catchError((_) {}),
+        loadRooms().catchError((_) {}),
+        loadSpaces().catchError((_) {}),
+        loadGalaxySummary().catchError((_) {}),
+        loadMyChannel().catchError((_) {}),
+      ]);
     }
-    try { await loadChannelPosts(); } catch (_) {}
-    try { await loadLiveStreams(); } catch (_) {}
+    await Future.wait(tasks);
   }
 
   Future<void> loginAsDemo() async {
@@ -307,6 +312,7 @@ class AppState extends ChangeNotifier {
       email: user.email,
       token: user.token,
       username: user.username,
+      avatarUrl: user.avatarUrl,
       preferredSourceLanguage: sourceLanguage,
       preferredTargetLanguage: targetLanguage,
     );

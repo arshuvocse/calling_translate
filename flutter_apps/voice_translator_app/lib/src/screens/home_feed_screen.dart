@@ -60,16 +60,21 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
   }
 
   Future<void> _loadFeed() async {
-    setState(() => _isLoading = true);
-    final appState = Provider.of<AppState>(context, listen: false);
-    final data = await _api.fetchHomeFeed(appState.currentUser?.token);
-    if (data != null && mounted) {
-      setState(() {
-        _feed = HomeFeedDto.fromJson(data);
-        _isLoading = false;
-      });
-    } else if (mounted) {
-      setState(() => _isLoading = false);
+    if (mounted) setState(() => _isLoading = true);
+    try {
+      final appState = Provider.of<AppState>(context, listen: false);
+      final data = await _api.fetchHomeFeed(appState.currentUser?.token);
+      if (data != null && mounted) {
+        setState(() {
+          _feed = HomeFeedDto.fromJson(data);
+        });
+      }
+    } catch (_) {
+      // Keep existing feed state if refresh fails or times out
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 

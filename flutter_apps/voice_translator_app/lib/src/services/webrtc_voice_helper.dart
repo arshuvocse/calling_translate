@@ -43,7 +43,7 @@ class WebRtcVoiceHelper {
     if (!kIsWeb || localStream == null) return false;
     final attached = PlatformAudioBridge.attachWebVoiceChanger(
       localStream,
-      onPcm16Base64 ?? (_) {},
+      onPcm16Base64,
     );
     PlatformAudioBridge.setVoicePreset(preset);
     return attached;

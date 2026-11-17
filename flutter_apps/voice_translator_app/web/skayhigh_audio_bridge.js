@@ -19,6 +19,8 @@
   var ringInterval = null;
   var ringbackInterval = null;
   var unlocked = false;
+  var speechPrimed = false;
+  var remoteAudioMuted = false;
 
   // DSP pipeline state
   var dspNodes = null;
@@ -35,6 +37,43 @@
     return ctx;
   }
 
+  function ensureRemoteAudioPlaying() {
+    if (typeof document === 'undefined') return false;
+    try {
+      var list = document.getElementById('html_webrtc_audio_manager_list');
+      var audios = list ? list.querySelectorAll('audio') : document.querySelectorAll('audio');
+      for (var i = 0; i < audios.length; i++) {
+        var el = audios[i];
+        if (!el || !el.srcObject) continue;
+        el.muted = remoteAudioMuted;
+        el.volume = remoteAudioMuted ? 0.0 : 1.0;
+        if (el.paused) {
+          var p = el.play();
+          if (p && typeof p.catch === 'function') p.catch(function () {});
+        }
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function setRemoteAudioMuted(muted) {
+    remoteAudioMuted = !!muted;
+    ensureRemoteAudioPlaying();
+  }
+
+  function primeSpeechSynthesis() {
+    if (speechPrimed || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      var synth = window.speechSynthesis;
+      var u = new SpeechSynthesisUtterance('');
+      u.volume = 0;
+      synth.speak(u);
+      speechPrimed = true;
+    } catch (_) {}
+  }
+
   function unlockAudio() {
     var c = ensureCtx();
     if (c && c.state === 'running') {
@@ -42,6 +81,8 @@
     } else {
       unlocked = false;
     }
+    ensureRemoteAudioPlaying();
+    primeSpeechSynthesis();
   }
 
   if (typeof document !== 'undefined') {
@@ -193,7 +234,7 @@
       var audioTracks = jsStream.getAudioTracks();
       if (!audioTracks || audioTracks.length === 0) return false;
 
-      if (onPcm16Base64) {
+      if (typeof onPcm16Base64 === 'function') {
         pcmListener = onPcm16Base64;
       }
 
@@ -210,9 +251,12 @@
         return true;
       }
 
+      var savedListener = pcmListener;
       detachVoiceChanger();
-      if (onPcm16Base64) {
+      if (typeof onPcm16Base64 === 'function') {
         pcmListener = onPcm16Base64;
+      } else if (savedListener) {
+        pcmListener = savedListener;
       }
 
       var sourceStream = new MediaStream([audioTracks[0]]);
@@ -511,18 +555,53 @@
   }
 
   // Browser Web Speech Synthesis for multi-country conference translation
+  var activeSpeakTimer = null;
   function speakText(text, langCode, pitch, rate) {
     if (!text || typeof window === 'undefined' || !('speechSynthesis' in window)) {
       return false;
     }
     try {
       var synth = window.speechSynthesis;
-      synth.cancel();
-      var utter = new SpeechSynthesisUtterance(text);
-      utter.lang = langCode || 'en-US';
-      utter.pitch = Math.max(0.4, Math.min(2.0, pitch || 1.0));
-      utter.rate = Math.max(0.6, Math.min(1.8, rate || 1.0));
-      synth.speak(utter);
+      if (synth.paused) {
+        try { synth.resume(); } catch (_) {}
+      }
+      var targetLang = (langCode || 'en-US').replace('_', '-');
+      var basePrefix = targetLang.split('-')[0].toLowerCase();
+
+      var doSpeak = function () {
+        try {
+          var utter = new SpeechSynthesisUtterance(text);
+          utter.lang = targetLang;
+          utter.volume = 1.0;
+          utter.pitch = Math.max(0.4, Math.min(2.0, pitch || 1.0));
+          utter.rate = Math.max(0.6, Math.min(1.8, rate || 1.0));
+          if (typeof synth.getVoices === 'function') {
+            var voices = synth.getVoices() || [];
+            var exact = null;
+            var prefixMatch = null;
+            for (var i = 0; i < voices.length; i++) {
+              var vLang = (voices[i].lang || '').replace('_', '-').toLowerCase();
+              if (vLang === targetLang.toLowerCase()) { exact = voices[i]; break; }
+              if (!prefixMatch && vLang.indexOf(basePrefix) === 0) prefixMatch = voices[i];
+            }
+            if (exact) utter.voice = exact;
+            else if (prefixMatch) utter.voice = prefixMatch;
+          }
+          synth.speak(utter);
+        } catch (_) {}
+      };
+
+      if (activeSpeakTimer) {
+        clearTimeout(activeSpeakTimer);
+        activeSpeakTimer = null;
+      }
+      if (synth.speaking || synth.pending) {
+        synth.cancel();
+        // Chromium/Android Chrome drops utterances if speak() is called synchronously after cancel()
+        activeSpeakTimer = setTimeout(doSpeak, 45);
+      } else {
+        doSpeak();
+      }
       return true;
     } catch (_) {
       return false;
@@ -741,6 +820,8 @@
 
   global.SkayHighAudio = {
     resumeAudioContext: ensureCtx,
+    ensureRemoteAudioPlaying: ensureRemoteAudioPlaying,
+    setRemoteAudioMuted: setRemoteAudioMuted,
     startIncomingRingtone: startIncomingRingtone,
     startOutgoingRingback: startOutgoingRingback,
     playConnectedChime: playConnectedChime,

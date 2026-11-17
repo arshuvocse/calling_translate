@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using System.Text;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using VoiceTranslator.Api.Hubs;
+using VoiceTranslator.Api.Services;
 using VoiceTranslator.Application.Abstractions;
 using VoiceTranslator.Application.Dtos;
 using VoiceTranslator.Application.Languages;
@@ -385,5 +387,80 @@ public class MultiUserCallAndVoiceTranslationTests
         Assert.False(string.IsNullOrWhiteSpace(res.TranslatedAudioBase64));
         Assert.Equal(voicePreset, res.VoiceProfileUsed);
         Assert.Equal(10, res.Sequence);
+    }
+
+    [Fact]
+    public async Task GoogleTtsFallback_SetsIsFallbackTone_And_SyntheticWavAudioFormat()
+    {
+        await using var db = CreateInMemoryDbContext();
+        var config = new ConfigurationBuilder().Build();
+        var authHelper = new GoogleCloudAuthHelper(new HttpClient(), config, NullLogger<GoogleCloudAuthHelper>.Instance);
+        var googleTts = new GoogleTextToSpeechService(
+            new HttpClient(),
+            authHelper,
+            NullLogger<GoogleTextToSpeechService>.Instance);
+        var voicePreservation = new VoicePreservationService();
+        var vadDetector = new VoiceActivityDetector();
+        var usageTracker = new AiUsageTrackingService(NullLogger<AiUsageTrackingService>.Instance);
+
+        var ttsResult = await googleTts.SynthesizeAsync(
+            "Hello, this is a long translated sentence over eighteen chars",
+            "en-US",
+            new VoiceOptions(),
+            CancellationToken.None);
+
+        Assert.True(ttsResult.IsFallbackTone);
+        Assert.NotEmpty(ttsResult.AudioBytes);
+
+        var gemini = new GeminiLiveTranslationService(
+            new HttpClient(),
+            config,
+            googleTts,
+            vadDetector,
+            usageTracker,
+            voicePreservation,
+            NullLogger<GeminiLiveTranslationService>.Instance);
+
+        var processor = new LiveTranslationProcessor(
+            db,
+            gemini,
+            new MockTranslationService(),
+            googleTts,
+            voicePreservation,
+            vadDetector,
+            NullLogger<LiveTranslationProcessor>.Instance);
+
+        var audio = GenerateSyntheticPcm16(180.0, 16000, 300);
+        var res = await processor.ProcessAsync(
+            new LiveAudioRequest(Guid.NewGuid(), Guid.NewGuid(), "bn-BD", "en-US", Convert.ToBase64String(audio), 1),
+            CancellationToken.None);
+
+        Assert.Equal("synthetic-wav", res.AudioFormat);
+        Assert.False(string.IsNullOrWhiteSpace(res.TranslatedAudioBase64));
+    }
+
+    [Fact]
+    public void InlineMediaSanitizer_StripsLargeBase64MediaAndDecodesCorrectly()
+    {
+        var postId = Guid.NewGuid();
+        var httpContext = new DefaultHttpContext();
+        httpContext.Request.Scheme = "https";
+        httpContext.Request.Host = new HostString("livetracking.amarthikanaa.com");
+
+        var largePayload = new string('A', 6000);
+        var dataUri = $"data:image/jpeg;base64,{largePayload}";
+        var sanitizedImage = InlineMediaSanitizer.SanitizePostImageUrl(httpContext.Request, postId, dataUri);
+        Assert.Equal($"https://livetracking.amarthikanaa.com/api/posts/{postId}/media/image", sanitizedImage);
+
+        var mediaJson = $"[\"data:video/mp4;base64,{largePayload}\",\"https://cdn.example.com/ok.jpg\"]";
+        var sanitizedMedia = InlineMediaSanitizer.SanitizePostMediaUrlsJson(httpContext.Request, postId, mediaJson);
+        Assert.Contains($"/api/posts/{postId}/media/0", sanitizedMedia);
+        Assert.Contains("https://cdn.example.com/ok.jpg", sanitizedMedia);
+
+        var realBytes = Encoding.UTF8.GetBytes("hello-media-bytes");
+        var validUri = $"data:video/mp4;base64,{Convert.ToBase64String(realBytes)}";
+        Assert.True(InlineMediaSanitizer.TryDecodeDataUri(validUri, out var decoded, out var contentType));
+        Assert.Equal("video/mp4", contentType);
+        Assert.Equal(realBytes, decoded);
     }
 }

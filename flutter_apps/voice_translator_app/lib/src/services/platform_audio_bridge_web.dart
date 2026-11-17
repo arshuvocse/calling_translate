@@ -37,17 +37,19 @@ class PlatformAudioBridge {
   }
 
   static bool attachWebVoiceChanger(
-    Object? localMediaStream,
-    void Function(String base64Pcm16) onPcm16Base64,
-  ) {
+    Object? localMediaStream, [
+    void Function(String base64Pcm16)? onPcm16Base64,
+  ]) {
     final bridge = _skayHighAudio;
     if (bridge == null || localMediaStream == null) return false;
     try {
       final jsStream = (localMediaStream as dynamic).jsStream as JSAny?;
       if (jsStream == null) return false;
-      final cb = ((JSString base64) {
-        onPcm16Base64(base64.toDart);
-      }).toJS;
+      final cb = onPcm16Base64 != null
+          ? ((JSString base64) {
+              onPcm16Base64(base64.toDart);
+            }).toJS
+          : null;
       final res = bridge.callMethod('attachVoiceChanger'.toJS, jsStream, cb);
       return (res as JSBoolean?)?.toDart ?? false;
     } catch (e) {
@@ -70,6 +72,19 @@ class PlatformAudioBridge {
   static void resumeWebAudio() {
     try {
       _skayHighAudio?.callMethod('resumeAudioContext'.toJS);
+      _skayHighAudio?.callMethod('ensureRemoteAudioPlaying'.toJS);
+    } catch (_) {}
+  }
+
+  static void ensureWebRemoteAudioPlaying() {
+    try {
+      _skayHighAudio?.callMethod('ensureRemoteAudioPlaying'.toJS);
+    } catch (_) {}
+  }
+
+  static void setWebRemoteAudioMuted(bool muted) {
+    try {
+      _skayHighAudio?.callMethod('setRemoteAudioMuted'.toJS, muted.toJS);
     } catch (_) {}
   }
 

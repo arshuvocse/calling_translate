@@ -107,6 +107,9 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   bool _isVideoCall = false;
   bool _liveMediaStarted = false;
   bool _iceRestartAttempted = false;
+  Map<Object?, Object?>? _pendingOffer;
+  String _lastHandledTranslationKey = '';
+  int _lastHandledTranslationMs = 0;
   VoiceChangerPreset _voicePreset = RealtimeVoiceChangerService.presets.first;
   VoiceChangerPreset _remoteVoicePreset = RealtimeVoiceChangerService.presets.first;
   String? _currentUserIdCache;
@@ -254,7 +257,9 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     final showLocalMain = _isVideoCall && !showRemoteMain && hasLocalVideo;
     final isRemoteRenderedInVideoOverlay = _isVideoCall && hasRemoteVideo && status != 'incoming';
 
-    return Scaffold(
+    return Listener(
+      onPointerDown: (_) => PlatformAudioBridge.resumeWebAudio(),
+      child: Scaffold(
       backgroundColor: const Color(0xFF020617),
       body: Stack(
         fit: StackFit.expand,
@@ -316,6 +321,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
             _buildFullScreenAudioCallView(title),
         ],
       ),
+    ),
     );
   }
 
@@ -1543,6 +1549,8 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     if (_liveMediaStarted) return;
     _liveMediaStarted = true;
     PlatformAudioBridge.resumeWebAudio();
+    PlatformAudioBridge.setWebRemoteAudioMuted(!isSpeakerOn);
+    PlatformAudioBridge.ensureWebRemoteAudioPlaying();
     try {
       Helper.setSpeakerphoneOn(isSpeakerOn);
     } catch (_) {}
@@ -1555,6 +1563,18 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     }
     _syncLanguageUpdate();
     final currentUserId = context.read<AppState>().currentUser?.userId ?? '00000000-0000-0000-0000-000000000001';
+    if (kIsWeb && localStream != null) {
+      WebRtcVoiceHelper.attachAndApplyPreset(
+        localStream,
+        _voicePreset,
+        onPcm16Base64: (pcmBase64) {
+          if (!isMuted && _live) {
+            _longSequenceCounter++;
+            _invokeAudioChunk(currentUserId, pcmBase64, _longSequenceCounter);
+          }
+        },
+      );
+    }
     _startAudioStream(currentUserId);
     if (!widget.isIncoming && peerConnection != null) {
       try {
@@ -1639,6 +1659,10 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     connection.on('ReceiveOffer', (args) async {
       final map = _firstMap(args);
       if (!_isCurrentCall(map)) return;
+      if (peerConnection == null) {
+        _pendingOffer = map;
+        return;
+      }
       await _handleOffer(map);
     });
 
@@ -1696,6 +1720,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       final utteranceId = _stringValue(map, 'utteranceId') ?? '';
       final srcLang = _stringValue(map, 'sourceLanguage') ?? '';
       final tgtLang = _stringValue(map, 'targetLanguage') ?? '';
+      final audioFormat = _stringValue(map, 'audioFormat') ?? '';
       final remotePresetId = _stringValue(map, 'voicePreset');
       if (remotePresetId != null && remotePresetId.isNotEmpty) {
         final p = RealtimeVoiceChangerService.byId(remotePresetId);
@@ -1703,37 +1728,16 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
         playbackQueue.setVoicePreset(p);
       }
 
-      if (transText.isNotEmpty && mounted) {
-        setState(() => translatedSubtitle = transText);
-      }
-      if (srcText.isNotEmpty && mounted) {
-        setState(() => originalSubtitle = srcText);
-      }
-
-      // 51260 base64 chars == 38444 bytes (1.2s synthetic tone when Cloud TTS key is unset).
-      // In that case, speak the real translated words using device/browser SpeechSynthesis + Voice Changer pitch.
-      final isSyntheticTone = audioBase64.isEmpty || audioBase64.length == 51260;
-      if (isSyntheticTone && isSpeakerOn && transText.isNotEmpty) {
-        final pitch = _remoteVoicePreset.isIdentity
-            ? 1.0
-            : (1.0 + _remoteVoicePreset.pitchSemitones * 0.05).clamp(0.55, 1.85);
-        unawaited(PlatformAudioBridge.speakText(
-          transText,
-          langCode: tgtLang.isNotEmpty ? tgtLang : targetLanguage,
-          pitch: pitch,
-          rate: _remoteVoicePreset.playbackRate,
-        ));
-      } else if (audioBase64.isNotEmpty) {
-        playbackQueue.enqueueChunk(AudioChunkItem(
-          utteranceId: utteranceId,
-          longSequence: seq,
-          audioBase64: audioBase64,
-          text: transText,
-          sourceText: srcText,
-          sourceLanguage: srcLang,
-          targetLanguage: tgtLang,
-        ));
-      }
+      _handleTranslatedSpeechOutput(
+        audioBase64: audioBase64,
+        transText: transText,
+        srcText: srcText,
+        seq: seq,
+        utteranceId: utteranceId,
+        srcLang: srcLang,
+        tgtLang: tgtLang,
+        audioFormat: audioFormat,
+      );
     });
 
     connection.on('VoicePresetUpdated', (args) {
@@ -1753,29 +1757,25 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       }
     });
 
-    // Backward-compatible TranslationReceived handler
+    // Backward-compatible TranslationReceived handler (deduplicated against TranslatedAudioChunk)
     connection.on('TranslationReceived', (args) {
       final map = _firstMap(args);
       if (!_isCurrentCall(map)) return;
       final transText = _stringValue(map, 'translatedText') ?? '';
       final audioBase64 = _stringValue(map, 'translatedAudioBase64') ?? '';
       final srcText = _stringValue(map, 'sourceText') ?? '';
+      final seq = _toInt(_value(map, 'sequence')) ?? 0;
+      final srcLang = _stringValue(map, 'sourceLanguage') ?? '';
+      final tgtLang = _stringValue(map, 'targetLanguage') ?? '';
 
-      if (transText.isNotEmpty && mounted) {
-        setState(() => translatedSubtitle = transText);
-      }
-      if (srcText.isNotEmpty && mounted) {
-        setState(() => originalSubtitle = srcText);
-      }
-
-      if (audioBase64.isNotEmpty) {
-        playbackQueue.enqueueChunk(AudioChunkItem(
-          longSequence: 0,
-          audioBase64: audioBase64,
-          text: transText,
-          sourceText: srcText,
-        ));
-      }
+      _handleTranslatedSpeechOutput(
+        audioBase64: audioBase64,
+        transText: transText,
+        srcText: srcText,
+        seq: seq,
+        srcLang: srcLang,
+        tgtLang: tgtLang,
+      );
     });
 
     // Translation status changed (translating, speaking, idle, error)
@@ -1869,14 +1869,14 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       localStream = await navigator.mediaDevices.getUserMedia(mediaConstraints);
     } catch (e) {
       debugPrint('Primary getUserMedia notice: $e');
-      if (_isVideoCall) {
-        try {
-          localStream = await navigator.mediaDevices.getUserMedia({
-            'audio': true,
-            'video': true,
-          });
-        } catch (e2) {
-          debugPrint('Fallback video getUserMedia notice: $e2');
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          'audio': true,
+          'video': _isVideoCall,
+        });
+      } catch (e2) {
+        debugPrint('Fallback getUserMedia notice: $e2');
+        if (_isVideoCall) {
           try {
             localStream = await navigator.mediaDevices.getUserMedia({
               'audio': true,
@@ -1930,6 +1930,10 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
 
       peer.onIceConnectionState = (iceState) {
         debugPrint('WebRTC ICE connection state: $iceState');
+        if (iceState == RTCIceConnectionState.RTCIceConnectionStateConnected ||
+            iceState == RTCIceConnectionState.RTCIceConnectionStateCompleted) {
+          PlatformAudioBridge.ensureWebRemoteAudioPlaying();
+        }
         if (iceState == RTCIceConnectionState.RTCIceConnectionStateFailed &&
             !widget.isIncoming &&
             !_iceRestartAttempted) {
@@ -1954,10 +1958,13 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           await remoteStream!.addTrack(event.track);
         }
         remoteRenderer.srcObject = remoteStream;
+        PlatformAudioBridge.setWebRemoteAudioMuted(!isSpeakerOn);
+        PlatformAudioBridge.ensureWebRemoteAudioPlaying();
         try {
           Helper.setSpeakerphoneOn(isSpeakerOn);
         } catch (_) {}
         event.track.onUnMute = () {
+          PlatformAudioBridge.ensureWebRemoteAudioPlaying();
           if (mounted) setState(() {});
         };
         if (mounted) setState(() {});
@@ -1973,9 +1980,23 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           preset: _voicePreset,
           isMuted: isMuted,
         );
+      } else {
+        try {
+          await peer.addTransceiver(
+            kind: RTCRtpMediaType.RTCRtpMediaTypeAudio,
+            init: RTCRtpTransceiverInit(direction: TransceiverDirection.RecvOnly),
+          );
+        } catch (e) {
+          debugPrint('RecvOnly audio transceiver notice: $e');
+        }
       }
 
       peerConnection = peer;
+      final earlyOffer = _pendingOffer;
+      if (earlyOffer != null) {
+        _pendingOffer = null;
+        await _handleOffer(earlyOffer);
+      }
     } catch (e) {
       debugPrint('Peer connection setup notice: $e');
     }
@@ -2230,10 +2251,93 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     }
   }
 
+  void _handleTranslatedSpeechOutput({
+    required String audioBase64,
+    required String transText,
+    required String srcText,
+    required int seq,
+    String utteranceId = '',
+    String srcLang = '',
+    String tgtLang = '',
+    String audioFormat = '',
+  }) {
+    final dedupKey = '$seq|$transText|$srcText';
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (dedupKey == _lastHandledTranslationKey && (nowMs - _lastHandledTranslationMs) < 2500) {
+      return;
+    }
+    _lastHandledTranslationKey = dedupKey;
+    _lastHandledTranslationMs = nowMs;
+
+    if (transText.isNotEmpty && mounted) {
+      setState(() => translatedSubtitle = transText);
+    }
+    if (srcText.isNotEmpty && mounted) {
+      setState(() => originalSubtitle = srcText);
+    }
+
+    final isSyntheticTone = audioFormat.toLowerCase() == 'synthetic-wav' ||
+        audioBase64.isEmpty ||
+        audioBase64.length == 51260 ||
+        _isSyntheticHarmonicWav(audioBase64);
+
+    if (isSyntheticTone) {
+      if (isSpeakerOn && transText.isNotEmpty) {
+        final pitch = _remoteVoicePreset.isIdentity
+            ? 1.0
+            : (1.0 + _remoteVoicePreset.pitchSemitones * 0.05).clamp(0.55, 1.85);
+        unawaited(PlatformAudioBridge.speakText(
+          transText,
+          langCode: tgtLang.isNotEmpty ? tgtLang : targetLanguage,
+          pitch: pitch,
+          rate: _remoteVoicePreset.playbackRate,
+        ));
+      }
+      return;
+    }
+
+    playbackQueue.enqueueChunk(AudioChunkItem(
+      utteranceId: utteranceId,
+      longSequence: seq,
+      audioBase64: audioBase64,
+      text: transText,
+      sourceText: srcText,
+      sourceLanguage: srcLang,
+      targetLanguage: tgtLang,
+    ));
+  }
+
+  /// Detects synthetic sine-wave fallback WAVs generated when Cloud TTS credentials are unset.
+  bool _isSyntheticHarmonicWav(String audioBase64) {
+    if (audioBase64.length < 80) return false;
+    try {
+      final headerBytes = base64Decode(audioBase64.substring(0, 64));
+      if (headerBytes.length < 48) return false;
+      // RIFF....WAVEfmt  at 16kHz 16-bit mono, where GenerateNaturalSpeechWav starts with samples [0, 2]
+      final isRiff16k = headerBytes[0] == 0x52 &&
+          headerBytes[1] == 0x49 &&
+          headerBytes[8] == 0x57 &&
+          headerBytes[9] == 0x41 &&
+          headerBytes[24] == 0x80 &&
+          headerBytes[25] == 0x3E;
+      if (!isRiff16k) return false;
+      return headerBytes[44] == 0x00 &&
+          headerBytes[45] == 0x00 &&
+          headerBytes[46] == 0x02 &&
+          headerBytes[47] == 0x00;
+    } catch (_) {
+      return false;
+    }
+  }
+
   void _toggleSpeaker() {
     PlatformAudioBridge.resumeWebAudio();
     final newSpeakerState = !isSpeakerOn;
-    Helper.setSpeakerphoneOn(newSpeakerState);
+    PlatformAudioBridge.setWebRemoteAudioMuted(!newSpeakerState);
+    PlatformAudioBridge.ensureWebRemoteAudioPlaying();
+    try {
+      Helper.setSpeakerphoneOn(newSpeakerState);
+    } catch (_) {}
     playbackQueue.setMuted(!newSpeakerState);
     setState(() => isSpeakerOn = newSpeakerState);
   }
@@ -2329,6 +2433,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     _liveMediaStarted = false;
     _remoteDescriptionSet = false;
     _iceRestartAttempted = false;
+    _pendingOffer = null;
     _pendingIceCandidates.clear();
   }
 

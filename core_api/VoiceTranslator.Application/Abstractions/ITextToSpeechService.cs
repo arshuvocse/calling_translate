@@ -13,7 +13,8 @@ public sealed record AudioResult(
     string ContentType,
     int DurationMs = 0,
     int CharactersSynthesized = 0,
-    bool IsSuccess = true);
+    bool IsSuccess = true,
+    bool IsFallbackTone = false);
 
 public interface ITextToSpeechService
 {

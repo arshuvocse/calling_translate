@@ -74,6 +74,7 @@ public sealed class LiveTranslationProcessor(
         var sourceText = geminiResult.RecognizedText?.Trim() ?? "";
         var translatedText = geminiResult.TranslatedText?.Trim() ?? "";
         var translatedAudio = geminiResult.TranslatedAudioBytes ?? Array.Empty<byte>();
+        var audioFormat = geminiResult.AudioFormat;
 
         // 3. Fallback to modular pipeline if Gemini output is incomplete
         var voiceProfile = voicePreservationService.ResolveVoiceProfile(processAudioBytes, request.TargetLanguage, request.VoicePreset);
@@ -97,6 +98,7 @@ public sealed class LiveTranslationProcessor(
                 cancellationToken);
 
             translatedAudio = audioResult.AudioBytes;
+            audioFormat = audioResult.IsFallbackTone ? "synthetic-wav" : "wav";
         }
 
         logger.LogInformation("[{CorrelationId}] GeminiLiveCompleted: CallId={CallId}, Speaker={SpeakerId}, Utterance={UtteranceId}, Source='{SrcText}', Translated='{TransText}', Latency={Latency}ms",
@@ -133,6 +135,7 @@ public sealed class LiveTranslationProcessor(
             VoiceProfileUsed: !string.IsNullOrWhiteSpace(request.VoicePreset) ? request.VoicePreset : voiceProfile.VoiceId,
             IsSpeaking: !string.IsNullOrWhiteSpace(translatedText) && translatedAudio.Length > 0,
             DurationMs: geminiResult.DurationMs > 0 ? geminiResult.DurationMs : vadAnalysis.DurationMs,
-            UtteranceId: utteranceId);
+            UtteranceId: utteranceId,
+            AudioFormat: string.IsNullOrWhiteSpace(audioFormat) ? "wav" : audioFormat);
     }
 }

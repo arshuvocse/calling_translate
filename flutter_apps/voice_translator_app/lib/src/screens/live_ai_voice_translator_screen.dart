@@ -561,6 +561,7 @@ class _LiveAiVoiceTranslatorScreenState
           _sourceLang = _targetLang;
           _targetLang = temp;
         });
+        context.read<AppState>().updateLanguagesAndRegion(_sourceLang, _targetLang);
       },
     );
   }

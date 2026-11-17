@@ -33,7 +33,8 @@ public sealed record LiveAudioResponse(
     string VoiceProfileUsed = "natural",
     bool IsSpeaking = true,
     int DurationMs = 0,
-    Guid? UtteranceId = null);
+    Guid? UtteranceId = null,
+    string AudioFormat = "wav");
 
 public sealed record TranslatedAudioChunkDto(
     [property: JsonPropertyName("callId")] Guid CallId,

@@ -116,11 +116,22 @@ app.UseCors("AllowAll");
 var webRootPath = string.IsNullOrWhiteSpace(app.Environment.WebRootPath)
     ? Path.Combine(app.Environment.ContentRootPath, "wwwroot")
     : app.Environment.WebRootPath;
-Directory.CreateDirectory(Path.Combine(webRootPath, "uploads"));
-app.UseStaticFiles(new StaticFileOptions
+try
 {
-    FileProvider = new PhysicalFileProvider(webRootPath)
-});
+    Directory.CreateDirectory(Path.Combine(webRootPath, "uploads"));
+}
+catch (Exception ex)
+{
+    var logger = app.Services.GetRequiredService<ILogger<Program>>();
+    logger.LogWarning(ex, "Could not create uploads directory at {Path}", webRootPath);
+}
+if (Directory.Exists(webRootPath))
+{
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(webRootPath)
+    });
+}
 
 app.UseMiddleware<VoiceTranslator.Api.Middleware.SecurityHeadersMiddleware>();
 app.UseMiddleware<VoiceTranslator.Api.Middleware.RateLimitingAndAntiTamperMiddleware>();

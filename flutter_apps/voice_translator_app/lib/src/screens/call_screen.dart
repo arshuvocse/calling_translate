@@ -991,6 +991,104 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     if (id != null && hub != null) {
       hub?.invoke('UpdateCallLanguages', args: <Object>[id, sourceLanguage, targetLanguage]);
     }
+    if (mounted) {
+      unawaited(context.read<AppState>().updateLanguagesAndRegion(sourceLanguage, targetLanguage));
+    }
+  }
+
+  Future<void> _pickLanguageForCall({required bool isSource, VoidCallback? onUpdated}) async {
+    String query = '';
+    final currentCode = isSource ? sourceLanguage : targetLanguage;
+    final selected = await showModalBottomSheet<SupportedLanguage>(
+      context: context,
+      backgroundColor: const Color(0xFF0F172A),
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final filtered = LanguageConfig.languages.where((lang) {
+            if (query.trim().isEmpty) return true;
+            final q = query.toLowerCase();
+            return lang.displayName.toLowerCase().contains(q) ||
+                lang.nativeName.toLowerCase().contains(q) ||
+                lang.code.toLowerCase().contains(q);
+          }).toList();
+          return DraggableScrollableSheet(
+            initialChildSize: 0.72,
+            maxChildSize: 0.92,
+            minChildSize: 0.45,
+            expand: false,
+            builder: (_, scrollCtrl) => Column(
+              children: [
+                const SizedBox(height: 12),
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  isSource ? 'Select My Speaking Language' : 'Select Target Translation Language',
+                  style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: TextField(
+                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    onChanged: (v) => setSheetState(() => query = v),
+                    decoration: InputDecoration(
+                      hintText: 'Search language (e.g. Bangla, English, Arabic)...',
+                      hintStyle: const TextStyle(color: Colors.white38, fontSize: 12),
+                      prefixIcon: const Icon(Icons.search, color: Colors.white54, size: 18),
+                      filled: true,
+                      fillColor: Colors.white10,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide.none,
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    controller: scrollCtrl,
+                    itemCount: filtered.length,
+                    itemBuilder: (_, idx) {
+                      final lang = filtered[idx];
+                      final isCurrent = lang.code == LanguageConfig.resolve(currentCode).code;
+                      return ListTile(
+                        leading: Text(lang.flagEmoji, style: const TextStyle(fontSize: 24)),
+                        title: Text(lang.displayName, style: const TextStyle(color: Colors.white, fontSize: 14)),
+                        subtitle: Text(lang.nativeName, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                        trailing: isCurrent
+                            ? const Icon(Icons.check_circle_rounded, color: Color(0xFF10B981))
+                            : null,
+                        onTap: () => Navigator.pop(ctx, lang),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+
+    if (selected != null && mounted) {
+      setState(() {
+        if (isSource) {
+          sourceLanguage = selected.code;
+        } else {
+          targetLanguage = selected.code;
+        }
+      });
+      onUpdated?.call();
+      _syncLanguageUpdate();
+    }
   }
 
   Widget _buildLanguageDropdown({
@@ -998,15 +1096,8 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     required String value,
     required ValueChanged<String?> onChanged,
   }) {
-    final items = LanguageConfig.languages.map((l) {
-      return DropdownMenuItem<String>(
-        value: l.code,
-        child: Text('${l.flagEmoji} ${l.displayName}'),
-      );
-    }).toList();
-
     final resolved = LanguageConfig.resolve(value);
-    final currentVal = items.any((i) => i.value == resolved.code) ? resolved.code : 'bn-BD';
+    final isSource = label.toLowerCase().contains('speaking');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1016,22 +1107,33 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 4),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: const Color(0xFF0F172A),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFF334155)),
+        InkWell(
+          onTap: () => _pickLanguageForCall(
+            isSource: isSource,
+            onUpdated: () => onChanged(isSource ? sourceLanguage : targetLanguage),
           ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: currentVal,
-              isExpanded: true,
-              dropdownColor: const Color(0xFF0F172A),
-              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
-              icon: const Icon(Icons.arrow_drop_down, color: Color(0xFF94A3B8), size: 18),
-              items: items,
-              onChanged: onChanged,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0F172A),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFF334155)),
+            ),
+            child: Row(
+              children: [
+                Text(resolved.flagEmoji, style: const TextStyle(fontSize: 15)),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    resolved.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFF94A3B8), size: 18),
+              ],
             ),
           ),
         ),

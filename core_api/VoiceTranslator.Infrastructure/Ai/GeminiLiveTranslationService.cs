@@ -133,11 +133,7 @@ public sealed class GeminiLiveTranslationService(
                     {
                         temperature = 0.2,
                         maxOutputTokens = 1024,
-                        responseMimeType = "application/json",
-                        thinkingConfig = new
-                        {
-                            thinkingBudget = 0
-                        }
+                        responseMimeType = "application/json"
                     }
                 };
 
@@ -201,9 +197,26 @@ public sealed class GeminiLiveTranslationService(
             return new GeminiTranslateResult("", "", Array.Empty<byte>(), request.SourceLanguage, request.TargetLanguage, request.Sequence, 0, true, "wav", utteranceId);
         }
 
-        // Fallback only if API key is missing or Gemini request failed
+        // Fallback only when no Gemini API key is configured (local dev/offline test mode)
         if (!geminiApiSucceeded)
         {
+            if (!string.IsNullOrWhiteSpace(apiKey))
+            {
+                stopwatch.Stop();
+                return new GeminiTranslateResult(
+                    RecognizedText: "",
+                    TranslatedText: "",
+                    TranslatedAudioBytes: Array.Empty<byte>(),
+                    SourceLanguage: effectiveSource,
+                    TargetLanguage: effectiveTarget,
+                    Sequence: request.Sequence,
+                    DurationMs: 0,
+                    IsSuccess: false,
+                    AudioFormat: "wav",
+                    UtteranceId: utteranceId,
+                    Error: "Gemini Live API request failed");
+            }
+
             if (string.IsNullOrWhiteSpace(recognizedText))
             {
                 recognizedText = SimulateTranscription(srcInfo.Code);

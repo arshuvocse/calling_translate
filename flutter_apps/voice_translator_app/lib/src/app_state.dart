@@ -336,9 +336,14 @@ class AppState extends ChangeNotifier {
   Future<bool> updateLanguagesAndRegion(String sourceLanguage, String targetLanguage) async {
     final user = currentUser;
     if (user == null) return false;
+    final srcLower = sourceLanguage.toLowerCase();
+    final srcRegion = srcLower.contains('-') ? srcLower.split('-').last.toUpperCase() : '';
     final matchedCountry = GlobalCountriesData.allCountries
-        .where((c) => c.defaultLanguageCode.toLowerCase() == sourceLanguage.toLowerCase())
-        .firstOrNull;
+            .where((c) => c.defaultLanguageCode.toLowerCase() == srcLower)
+            .firstOrNull ??
+        GlobalCountriesData.allCountries
+            .where((c) => srcRegion.isNotEmpty && c.code.toUpperCase() == srcRegion)
+            .firstOrNull;
     final updatedUser = AuthUser(
       userId: user.userId,
       displayName: user.displayName,

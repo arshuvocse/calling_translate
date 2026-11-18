@@ -39,6 +39,10 @@ builder.Services.AddHttpClient();
 builder.Services.AddSignalR(options =>
 {
     options.EnableDetailedErrors = true;
+    // Allow live PCM16 audio chunks & inline WebRTC signaling well above SignalR's 32KB default limit
+    options.MaximumReceiveMessageSize = 10 * 1024 * 1024;
+    // Allow UpdateCallLanguages / Mute / ICE / EndCall to run without blocking behind SendAudioChunk
+    options.MaximumParallelInvocationsPerClient = 10;
 });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>

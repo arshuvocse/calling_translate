@@ -394,10 +394,10 @@
         return ringBuf[i0] * (1.0 - frac) + ringBuf[i1] * frac;
       }
 
-      // Clean 16kHz PCM accumulator for STT translation
+      // Clean 16kHz PCM accumulator for STT/Gemini translation (500ms = 16KB raw / ~21KB b64)
       var sttRatio = c.sampleRate / 16000.0;
       var pcmAccum = [];
-      var sttTargetSamples = 19200; // 1.2s at 16kHz for complete phrase recognition
+      var sttTargetSamples = 8000; // 500ms at 16kHz for low-latency phrase recognition & safe WS sizing
 
       proc.onaudioprocess = function (ev) {
         var inp = ev.inputBuffer.getChannelData(0);
@@ -423,7 +423,7 @@
               sumSq += nrm * nrm;
             }
             var rms = Math.sqrt(sumSq / slice.length);
-            if (rms >= 0.003) {
+            if (rms >= 0.0018) {
               var bin = '';
               for (var b = 0; b < u8.length; b++) bin += String.fromCharCode(u8[b]);
               try { pcmListener(btoa(bin)); } catch (_) {}

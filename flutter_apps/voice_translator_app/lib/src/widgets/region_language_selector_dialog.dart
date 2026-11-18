@@ -177,16 +177,43 @@ class _RegionLanguageSelectorDialogState extends State<RegionLanguageSelectorDia
                 const SizedBox(height: 6),
                 Builder(
                   builder: (_) {
-                    final matchCount = regions.where((r) => r.searchText.contains(_searchFilter)).length;
-                    return Text(
-                      matchCount > 0
-                          ? 'Found $matchCount matching countries — tap dropdown below to choose'
-                          : 'No country or language matched "$_searchFilter" — showing all 195',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: matchCount > 0 ? const Color(0xFF059669) : const Color(0xFFD97706),
-                        fontWeight: FontWeight.w600,
-                      ),
+                    final matches = regions.where((r) => r.searchText.contains(_searchFilter)).toList();
+                    final top = matches.isNotEmpty ? matches.first : null;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          matches.isNotEmpty
+                              ? 'Found ${matches.length} matching countries — tap quick-apply or dropdown below'
+                              : 'No country or language matched "$_searchFilter" — showing all 195',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: matches.isNotEmpty ? const Color(0xFF059669) : const Color(0xFFD97706),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (top != null) ...[
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              ActionChip(
+                                avatar: Text(top.flag, style: const TextStyle(fontSize: 13)),
+                                label: Text('Speak: ${top.code}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                                onPressed: () => setState(() => _selectedSource = top.code),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              ActionChip(
+                                avatar: Text(top.flag, style: const TextStyle(fontSize: 13)),
+                                label: Text('Target: ${top.code}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                                onPressed: () => setState(() => _selectedTarget = top.code),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
                     );
                   },
                 ),

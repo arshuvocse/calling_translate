@@ -166,20 +166,23 @@ class LanguageConfig {
     final result = List<SupportedLanguage>.from(_curatedLanguages);
     final seenCodes = result.map((l) => l.code.toLowerCase()).toSet();
     final prefixVoices = <String, String>{};
+    final prefixNames = <String, String>{};
     for (final lang in _curatedLanguages) {
       final prefix = lang.code.split(RegExp(r'[-_]')).first.toLowerCase();
       prefixVoices.putIfAbsent(prefix, () => lang.googleTtsVoice);
+      prefixNames.putIfAbsent(prefix, () => lang.displayName.split('(').first.trim());
     }
 
     for (final country in GlobalCountriesData.allCountries) {
       final code = country.defaultLanguageCode.trim();
       if (code.isEmpty || !seenCodes.add(code.toLowerCase())) continue;
       final prefix = code.split(RegExp(r'[-_]')).first.toLowerCase();
+      final baseLangName = prefixNames[prefix] ?? prefix.toUpperCase();
       result.add(
         SupportedLanguage(
           code: code,
           displayName: '${country.name} (${country.code})',
-          nativeName: '${country.region} • ${country.currency}',
+          nativeName: '$baseLangName • ${country.region} • ${country.dialCode}',
           flagEmoji: country.flag,
           googleSttCode: code,
           googleTtsVoice: prefixVoices[prefix] ?? '$code-Standard-A',

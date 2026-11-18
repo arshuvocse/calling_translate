@@ -76,29 +76,38 @@ public sealed class LiveTranslationProcessor(
         var translatedAudio = geminiResult.TranslatedAudioBytes ?? Array.Empty<byte>();
         var audioFormat = geminiResult.AudioFormat;
 
-        // 3. Fallback to modular pipeline if Gemini output is incomplete
+        // 3. Fallback to modular pipeline if Gemini output or translation is incomplete
         var voiceProfile = voicePreservationService.ResolveVoiceProfile(processAudioBytes, request.TargetLanguage, request.VoicePreset);
-        if (translatedAudio.Length == 0 && !string.IsNullOrWhiteSpace(sourceText))
+        var srcPrimary = request.SourceLanguage.Split('-', '_')[0];
+        var tgtPrimary = request.TargetLanguage.Split('-', '_')[0];
+        var missingTranslation = !string.IsNullOrWhiteSpace(sourceText) &&
+            (string.IsNullOrWhiteSpace(translatedText) ||
+             (string.Equals(translatedText, sourceText, StringComparison.OrdinalIgnoreCase) &&
+              !string.Equals(srcPrimary, tgtPrimary, StringComparison.OrdinalIgnoreCase)));
+
+        if (missingTranslation || (translatedAudio.Length == 0 && !string.IsNullOrWhiteSpace(sourceText)))
         {
-            logger.LogInformation("[{CorrelationId}] Generating voice for translated text via TTS fallback.", correlationId);
-            if (string.IsNullOrWhiteSpace(translatedText))
+            logger.LogInformation("[{CorrelationId}] Generating translation/voice fallback via modular pipeline.", correlationId);
+            if (missingTranslation)
             {
-                var transResult = await translationService.TranslateAsync(sourceText, request.SourceLanguage, request.TargetLanguage, cancellationToken);
-                translatedText = transResult;
+                translatedText = await translationService.TranslateAsync(sourceText, request.SourceLanguage, request.TargetLanguage, cancellationToken);
             }
 
-            var audioResult = await textToSpeechService.SynthesizeAsync(
-                translatedText,
-                request.TargetLanguage,
-                new VoiceOptions(
-                    VoiceName: voiceProfile.VoiceId,
-                    Gender: voiceProfile.Gender,
-                    SpeakingRate: voiceProfile.SpeedModifier,
-                    Pitch: (voiceProfile.PitchModifier - 1.0) * 10.0),
-                cancellationToken);
+            if (!string.IsNullOrWhiteSpace(translatedText) && (translatedAudio.Length == 0 || missingTranslation))
+            {
+                var audioResult = await textToSpeechService.SynthesizeAsync(
+                    translatedText,
+                    request.TargetLanguage,
+                    new VoiceOptions(
+                        VoiceName: voiceProfile.VoiceId,
+                        Gender: voiceProfile.Gender,
+                        SpeakingRate: voiceProfile.SpeedModifier,
+                        Pitch: (voiceProfile.PitchModifier - 1.0) * 10.0),
+                    cancellationToken);
 
-            translatedAudio = audioResult.AudioBytes;
-            audioFormat = audioResult.IsFallbackTone ? "synthetic-wav" : "wav";
+                translatedAudio = audioResult.AudioBytes;
+                audioFormat = audioResult.IsFallbackTone ? "synthetic-wav" : "wav";
+            }
         }
 
         logger.LogInformation("[{CorrelationId}] GeminiLiveCompleted: CallId={CallId}, Speaker={SpeakerId}, Utterance={UtteranceId}, Source='{SrcText}', Translated='{TransText}', Latency={Latency}ms",

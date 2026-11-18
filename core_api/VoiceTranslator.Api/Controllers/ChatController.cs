@@ -82,7 +82,9 @@ public sealed class ChatController(IApplicationDbContext dbContext, ITranslation
         if (request.RecipientUserId.HasValue && request.RecipientUserId.Value != Guid.Empty)
         {
             var recipientUser = await dbContext.Users.FindAsync(new object[] { request.RecipientUserId.Value }, cancellationToken);
-            targetLang = recipientUser?.PreferredTargetLanguage ?? "bn";
+            targetLang = !string.IsNullOrWhiteSpace(recipientUser?.PreferredSourceLanguage)
+                ? recipientUser.PreferredSourceLanguage
+                : (recipientUser?.PreferredTargetLanguage ?? "bn");
         }
 
         string? translatedText = null;

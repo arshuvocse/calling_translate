@@ -61,7 +61,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   static const _sampleRate = 16000;
   static const _channels = 1;
   static const _bytesPerSample = 2;
-  static const _chunkMilliseconds = 800; // 800ms incremental chunks for real-time responsiveness
+  static const _chunkMilliseconds = 500; // 500ms (~16KB PCM / ~21KB b64) for low latency & reliable WS delivery
 
   final recorder = AudioRecorder();
   final audioBuffer = BytesBuilder(copy: false);
@@ -109,7 +109,29 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   bool _iceRestartAttempted = false;
   bool _isWebAudioBlocked = false;
   bool _micUnavailable = false;
+  bool _muteOriginalDuringTranslation = true;
+  int _inFlightAudioChunks = 0;
   Timer? _audioHealthTimer;
+
+  bool get _isDifferentLanguages {
+    final s = LanguageConfig.resolve(sourceLanguage).code.split(RegExp(r'[-_]')).first.toLowerCase();
+    final t = LanguageConfig.resolve(targetLanguage).code.split(RegExp(r'[-_]')).first.toLowerCase();
+    return s != t;
+  }
+
+  bool get _shouldMuteRawRemoteAudio =>
+      !isSpeakerOn || (_muteOriginalDuringTranslation && _isDifferentLanguages);
+
+  void _applyRemoteAudioRouting() {
+    final muteRaw = _shouldMuteRawRemoteAudio;
+    PlatformAudioBridge.setWebRemoteAudioMuted(muteRaw);
+    if (remoteStream != null) {
+      for (final track in remoteStream!.getAudioTracks()) {
+        track.enabled = !muteRaw;
+      }
+    }
+    playbackQueue.setMuted(!isSpeakerOn);
+  }
   Map<Object?, Object?>? _pendingOffer;
   String _lastHandledTranslationKey = '';
   int _lastHandledTranslationMs = 0;
@@ -495,18 +517,30 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                 GestureDetector(
                   onTap: _openCallLanguageSheet,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
-                      color: Colors.white12,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.white24),
+                      color: const Color(0xFF1E293B),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: const Color(0xFF38BDF8).withValues(alpha: 0.45)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(LanguageConfig.resolve(sourceLanguage).flagEmoji, style: const TextStyle(fontSize: 14)),
-                        const Text(' ➔ ', style: TextStyle(color: Colors.white54, fontSize: 12)),
+                        const SizedBox(width: 4),
+                        Text(
+                          LanguageConfig.resolve(sourceLanguage).code.split('-').first.toUpperCase(),
+                          style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.bold),
+                        ),
+                        const Text(' ➔ ', style: TextStyle(color: Color(0xFF38BDF8), fontSize: 12)),
                         Text(LanguageConfig.resolve(targetLanguage).flagEmoji, style: const TextStyle(fontSize: 14)),
+                        const SizedBox(width: 4),
+                        Text(
+                          LanguageConfig.resolve(targetLanguage).code.split('-').first.toUpperCase(),
+                          style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.bold),
+                        ),
+                        const SizedBox(width: 2),
+                        const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white70, size: 15),
                       ],
                     ),
                   ),
@@ -527,9 +561,53 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           const SizedBox(height: 10),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: VoiceChangerBadgePill(
-              preset: _voicePreset,
-              onTap: _openCallVoiceChangerSheet,
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                VoiceChangerBadgePill(
+                  preset: _voicePreset,
+                  onTap: _openCallVoiceChangerSheet,
+                ),
+                if (_isDifferentLanguages)
+                  GestureDetector(
+                    onTap: () {
+                      PlatformAudioBridge.resumeWebAudio();
+                      setState(() => _muteOriginalDuringTranslation = !_muteOriginalDuringTranslation);
+                      _applyRemoteAudioRouting();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: _muteOriginalDuringTranslation
+                            ? const Color(0xFF0F766E).withValues(alpha: 0.35)
+                            : Colors.white10,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: _muteOriginalDuringTranslation
+                              ? const Color(0xFF14B8A6).withValues(alpha: 0.65)
+                              : Colors.white24,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _muteOriginalDuringTranslation ? Icons.translate : Icons.hearing,
+                            size: 13,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            _muteOriginalDuringTranslation ? 'AI Voice Only' : 'Original + AI',
+                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
           const SizedBox(height: 12),
@@ -1021,6 +1099,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       id != null && !id.startsWith('call-') && _guidPattern.hasMatch(id);
 
   void _syncLanguageUpdate({bool persistProfile = true}) {
+    _applyRemoteAudioRouting();
     final id = callSessionId;
     if (_isValidCallGuid(id) && hub != null) {
       try {
@@ -1685,12 +1764,11 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     if (_liveMediaStarted) return;
     _liveMediaStarted = true;
     PlatformAudioBridge.resumeWebAudio();
-    PlatformAudioBridge.setWebRemoteAudioMuted(!isSpeakerOn);
+    _applyRemoteAudioRouting();
     PlatformAudioBridge.ensureWebRemoteAudioPlaying();
     try {
       Helper.setSpeakerphoneOn(isSpeakerOn);
     } catch (_) {}
-    playbackQueue.setMuted(!isSpeakerOn);
     final allowRawMic = kIsWeb || _voicePreset.isIdentity;
     if (localStream != null) {
       for (final track in localStream!.getAudioTracks()) {
@@ -2103,7 +2181,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           await remoteStream!.addTrack(event.track);
         }
         remoteRenderer.srcObject = remoteStream;
-        PlatformAudioBridge.setWebRemoteAudioMuted(!isSpeakerOn);
+        _applyRemoteAudioRouting();
         PlatformAudioBridge.ensureWebRemoteAudioPlaying();
         Future.delayed(const Duration(milliseconds: 180), () {
           if (!mounted) return;
@@ -2383,7 +2461,9 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   void _invokeAudioChunk(String userId, String audioBase64, int seq) {
     final id = callSessionId;
     if (!_isValidCallGuid(id) || hub == null) return;
+    if (_inFlightAudioChunks >= 2) return;
 
+    _inFlightAudioChunks++;
     try {
       unawaited(
         Future<void>.sync(
@@ -2405,9 +2485,12 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           ),
         ).catchError((Object e) {
           debugPrint('[CallScreen] SendAudioChunk failed: $e');
+        }).whenComplete(() {
+          if (_inFlightAudioChunks > 0) _inFlightAudioChunks--;
         }),
       );
     } catch (e) {
+      if (_inFlightAudioChunks > 0) _inFlightAudioChunks--;
       debugPrint('[CallScreen] SendAudioChunk dispatch error: $e');
     }
   }
@@ -2512,13 +2595,12 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   void _toggleSpeaker() {
     PlatformAudioBridge.resumeWebAudio();
     final newSpeakerState = !isSpeakerOn;
-    PlatformAudioBridge.setWebRemoteAudioMuted(!newSpeakerState);
+    setState(() => isSpeakerOn = newSpeakerState);
+    _applyRemoteAudioRouting();
     PlatformAudioBridge.ensureWebRemoteAudioPlaying();
     try {
       Helper.setSpeakerphoneOn(newSpeakerState);
     } catch (_) {}
-    playbackQueue.setMuted(!newSpeakerState);
-    setState(() => isSpeakerOn = newSpeakerState);
   }
 
   void _toggleCamera() {

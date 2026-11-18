@@ -29,9 +29,30 @@ public sealed class CallHub(
         if (request.CalleeUserId == Guid.Empty || callerUserId == request.CalleeUserId)
             throw new HubException("A different callee user is required.");
 
-        var calleeExists = await dbContext.Users.AnyAsync(x => x.Id == request.CalleeUserId, Context.ConnectionAborted);
-        if (!calleeExists)
+        var calleeUser = await dbContext.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == request.CalleeUserId, Context.ConnectionAborted);
+        if (calleeUser is null)
             throw new HubException("Callee user was not found.");
+
+        static string ClampLang(string? raw, string fallback)
+        {
+            var value = string.IsNullOrWhiteSpace(raw) ? fallback : raw.Trim();
+            return value.Length > 12 ? value[..12] : value;
+        }
+
+        var callerSrc = ClampLang(request.SourceLanguage, "en-US");
+        var callerTgt = ClampLang(request.TargetLanguage, calleeUser.PreferredSourceLanguage ?? "en-US");
+        var calleeSrc = ClampLang(
+            !string.IsNullOrWhiteSpace(calleeUser.PreferredSourceLanguage)
+                ? calleeUser.PreferredSourceLanguage
+                : request.CalleeSourceLanguage,
+            "en-US");
+        var calleeTgt = ClampLang(
+            !string.IsNullOrWhiteSpace(calleeUser.PreferredTargetLanguage)
+                ? calleeUser.PreferredTargetLanguage
+                : callerSrc,
+            callerSrc);
 
         var session = new CallSession
         {
@@ -43,14 +64,14 @@ public sealed class CallHub(
                 new CallParticipant
                 {
                     UserId = callerUserId,
-                    SourceLanguage = request.SourceLanguage,
-                    TargetLanguage = request.TargetLanguage
+                    SourceLanguage = callerSrc,
+                    TargetLanguage = callerTgt
                 },
                 new CallParticipant
                 {
                     UserId = request.CalleeUserId,
-                    SourceLanguage = request.CalleeSourceLanguage,
-                    TargetLanguage = request.CalleeTargetLanguage
+                    SourceLanguage = calleeSrc,
+                    TargetLanguage = calleeTgt
                 }
             ]
         };
@@ -62,8 +83,8 @@ public sealed class CallHub(
             session.Id,
             callerUserId,
             request.CallerDisplayName,
-            request.CalleeSourceLanguage,
-            request.CalleeTargetLanguage,
+            calleeSrc,
+            calleeTgt,
             request.IsVideo);
 
         await Clients.Group(UserGroup(request.CalleeUserId)).SendAsync("IncomingCall", incoming, Context.ConnectionAborted);
@@ -260,20 +281,28 @@ public sealed class CallHub(
         var session = await LoadSession(callSessionId);
         var participant = EnsureParticipant(session, userId);
 
-        participant.SourceLanguage = sourceLanguage;
-        participant.TargetLanguage = targetLanguage;
+        static string ClampCode(string? raw, string fallback)
+        {
+            var v = string.IsNullOrWhiteSpace(raw) ? fallback : raw.Trim();
+            return v.Length > 12 ? v[..12] : v;
+        }
+
+        var safeSrc = ClampCode(sourceLanguage, "en-US");
+        var safeTgt = ClampCode(targetLanguage, "en-US");
+        participant.SourceLanguage = safeSrc;
+        participant.TargetLanguage = safeTgt;
         await dbContext.SaveChangesAsync(Context.ConnectionAborted);
 
         // Update Gemini Live session configuration
-        await geminiLiveService.UpdateSessionLanguagesAsync(callSessionId, userId, sourceLanguage, targetLanguage, Context.ConnectionAborted);
+        await geminiLiveService.UpdateSessionLanguagesAsync(callSessionId, userId, safeSrc, safeTgt, Context.ConnectionAborted);
 
         var recipient = OtherParticipant(session, userId);
         await Clients.Group(UserGroup(recipient.UserId)).SendAsync("RemoteLanguageUpdated", new
         {
             callSessionId,
             userId,
-            sourceLanguage,
-            targetLanguage
+            sourceLanguage = safeSrc,
+            targetLanguage = safeTgt
         }, Context.ConnectionAborted);
     }
 

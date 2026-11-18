@@ -93,10 +93,14 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               children: [
                 Text(
                   widget.roomName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
                 ),
                 Text(
                   'Global Multi-Country Voice Conference',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: Colors.white.withValues(alpha: 0.65), fontSize: 11),
                 ),
               ],
@@ -382,8 +386,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
 
                 // Bottom Control Toolbar
                 Container(
-                  margin: const EdgeInsets.fromLTRB(14, 6, 14, 10),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  margin: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
                   decoration: BoxDecoration(
                     color: AppTheme.cosmicCardBg,
                     borderRadius: BorderRadius.circular(30),
@@ -392,58 +396,79 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      _buildControlBtn(
-                        icon: conf.isSpeakerOn ? Icons.volume_up : Icons.volume_off,
-                        label: 'Speaker',
-                        isActive: conf.isSpeakerOn,
-                        onTap: conf.toggleSpeaker,
+                      Expanded(
+                        child: _buildControlBtn(
+                          icon: conf.isSpeakerOn ? Icons.volume_up : Icons.volume_off,
+                          label: 'Speaker',
+                          isActive: conf.isSpeakerOn,
+                          onTap: conf.toggleSpeaker,
+                        ),
                       ),
-                      _buildControlBtn(
-                        icon: conf.isMuted ? Icons.mic_off : Icons.mic,
-                        label: conf.isMuted ? 'Muted' : 'Mic',
-                        isActive: !conf.isMuted,
-                        onTap: conf.toggleMute,
+                      Expanded(
+                        child: _buildControlBtn(
+                          icon: conf.isMuted ? Icons.mic_off : Icons.mic,
+                          label: conf.isMuted ? 'Muted' : 'Mic',
+                          isActive: !conf.isMuted,
+                          onTap: conf.toggleMute,
+                        ),
                       ),
-                      _buildControlBtn(
-                        icon: Icons.screen_share_outlined,
-                        label: conf.isScreenSharing ? 'Sharing' : 'Screen',
-                        isActive: conf.isScreenSharing,
-                        onTap: conf.toggleScreenShare,
+                      Expanded(
+                        child: _buildControlBtn(
+                          icon: Icons.person_add_alt_1_rounded,
+                          label: 'Add',
+                          isActive: true,
+                          onTap: () => showAddParticipantsSheet(context, conf),
+                        ),
                       ),
-                      GestureDetector(
-                        onTap: conf.toggleLiveMicTranslation,
-                        child: Container(
-                          width: 54,
-                          height: 54,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: conf.isCapturingLiveSpeech ? Colors.redAccent : AppTheme.onlineGreen,
-                            boxShadow: [
-                              BoxShadow(
-                                color: conf.isCapturingLiveSpeech ? Colors.redAccent : AppTheme.onlineGreen,
-                                blurRadius: 16,
-                                spreadRadius: 2,
-                              ),
-                            ],
-                          ),
-                          child: Icon(
-                            conf.isCapturingLiveSpeech ? Icons.stop_rounded : Icons.translate_rounded,
-                            color: Colors.white,
-                            size: 26,
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: GestureDetector(
+                          onTap: conf.toggleLiveMicTranslation,
+                          child: Container(
+                            width: 50,
+                            height: 50,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: conf.isCapturingLiveSpeech ? Colors.redAccent : AppTheme.onlineGreen,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: conf.isCapturingLiveSpeech ? Colors.redAccent : AppTheme.onlineGreen,
+                                  blurRadius: 16,
+                                  spreadRadius: 2,
+                                ),
+                              ],
+                            ),
+                            child: Icon(
+                              conf.isCapturingLiveSpeech ? Icons.stop_rounded : Icons.translate_rounded,
+                              color: Colors.white,
+                              size: 24,
+                            ),
                           ),
                         ),
                       ),
-                      _buildControlBtn(
-                        icon: Icons.back_hand_outlined,
-                        label: conf.isHandRaised ? 'Hand Up' : 'Raise Hand',
-                        isActive: conf.isHandRaised,
-                        onTap: conf.toggleHandRaise,
+                      Expanded(
+                        child: _buildControlBtn(
+                          icon: Icons.screen_share_outlined,
+                          label: conf.isScreenSharing ? 'Sharing' : 'Screen',
+                          isActive: conf.isScreenSharing,
+                          onTap: conf.toggleScreenShare,
+                        ),
                       ),
-                      _buildControlBtn(
-                        icon: Icons.shield_outlined,
-                        label: 'Host',
-                        isActive: true,
-                        onTap: () => _openHostControlsModal(conf),
+                      Expanded(
+                        child: _buildControlBtn(
+                          icon: Icons.back_hand_outlined,
+                          label: conf.isHandRaised ? 'Hand' : 'Raise',
+                          isActive: conf.isHandRaised,
+                          onTap: conf.toggleHandRaise,
+                        ),
+                      ),
+                      Expanded(
+                        child: _buildControlBtn(
+                          icon: Icons.shield_outlined,
+                          label: 'Host',
+                          isActive: true,
+                          onTap: () => _openHostControlsModal(conf),
+                        ),
                       ),
                     ],
                   ),
@@ -596,6 +621,15 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               ),
             ),
             const SizedBox(height: 12),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.person_add_alt_1_rounded, color: AppTheme.cosmicAccentCyan),
+              title: const Text('Add People to Call', style: TextStyle(color: Colors.white, fontSize: 14)),
+              onTap: () {
+                Navigator.pop(ctx);
+                showAddParticipantsSheet(context, conf);
+              },
+            ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.mic_off_rounded, color: Colors.redAccent),

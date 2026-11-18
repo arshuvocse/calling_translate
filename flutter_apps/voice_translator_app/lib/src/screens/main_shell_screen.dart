@@ -10,6 +10,7 @@ import '../models.dart';
 import '../services/offline_messaging_queue.dart';
 import '../theme/app_theme.dart';
 import '../widgets/floating_mini_player_overlay.dart';
+import '../widgets/group_call_sheets.dart';
 import 'home_feed_screen.dart';
 import 'live_ai_voice_translator_screen.dart';
 import 'shorts_feed_screen.dart';
@@ -33,6 +34,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
   String? _connectedToken;
   Timer? _incomingPollTimer;
   final Set<String> _handledIncomingCallSessionIds = <String>{};
+  final Set<String> _handledGroupInviteKeys = <String>{};
 
   @override
   void didChangeDependencies() {
@@ -76,6 +78,20 @@ class _MainShellScreenState extends State<MainShellScreen> {
         _showIncomingCall(map);
       });
 
+      connection.on('MeetingActionReceived', (args) {
+        final map = args?.firstOrNull is Map
+            ? Map<Object?, Object?>.from(args!.firstOrNull as Map)
+            : <Object?, Object?>{};
+        unawaited(
+          handleIncomingGroupCallInvite(
+            context: context,
+            map: map,
+            activeInviteRoomIds: _handledGroupInviteKeys,
+            isMounted: () => mounted,
+          ),
+        );
+      });
+
       _hub = connection;
       await connection.start();
     } catch (e) {
@@ -117,6 +133,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
     _hub = null;
     _connectedToken = null;
     _handledIncomingCallSessionIds.clear();
+    _handledGroupInviteKeys.clear();
   }
 
   Future<void> _showIncomingCall(Map<Object?, Object?> map) async {

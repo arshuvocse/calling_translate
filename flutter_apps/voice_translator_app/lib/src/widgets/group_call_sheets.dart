@@ -1,12 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
+import '../incoming_ringtone.dart';
+import '../screens/video_room_screen.dart';
+import '../screens/voice_room_screen.dart';
 import '../services/group_conference_service.dart';
 import '../services/language_config.dart';
+import '../services/platform_audio_bridge.dart';
 import '../theme/app_theme.dart';
 
 /// Searchable language picker that updates both the active conference and user profile.
@@ -121,9 +126,28 @@ Future<void> showAddParticipantsSheet(
 ) async {
   final messenger = ScaffoldMessenger.of(context);
   final appState = context.read<AppState>();
-  final allUsers = appState.users.where((u) => u.id != conf.myUserId).toList();
   String query = '';
   final invitedIds = <String>{};
+  final invitingIds = <String>{};
+  bool initialized = false;
+  bool isLoadingUsers = false;
+
+  Future<void> refreshContacts(
+    BuildContext ctx,
+    StateSetter setSheetState,
+  ) async {
+    if (isLoadingUsers) return;
+    setSheetState(() => isLoadingUsers = true);
+    try {
+      await appState.loadUsers();
+    } catch (e) {
+      debugPrint('Failed to refresh group contacts: $e');
+    } finally {
+      if (ctx.mounted) {
+        setSheetState(() => isLoadingUsers = false);
+      }
+    }
+  }
 
   await showModalBottomSheet<void>(
     context: context,
@@ -134,6 +158,23 @@ Future<void> showAddParticipantsSheet(
     ),
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setSheetState) {
+        if (!initialized) {
+          initialized = true;
+          final existing = appState.users
+              .where((u) => u.id != conf.myUserId)
+              .toList();
+          if (existing.isEmpty) {
+            scheduleMicrotask(() {
+              if (ctx.mounted) {
+                unawaited(refreshContacts(ctx, setSheetState));
+              }
+            });
+          }
+        }
+
+        final allUsers = appState.users
+            .where((u) => u.id != conf.myUserId)
+            .toList();
         final filtered = allUsers.where((u) {
           if (query.trim().isEmpty) return true;
           final q = query.toLowerCase();
@@ -154,12 +195,32 @@ Future<void> showAddParticipantsSheet(
                 height: 4,
                 decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
               ),
-              const SizedBox(height: 12),
-              const Text(
-                'Add People to Group Call',
-                style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-              ),
               const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Add People to Group Call',
+                        style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Refresh Contacts',
+                      onPressed: isLoadingUsers ? null : () => refreshContacts(ctx, setSheetState),
+                      icon: isLoadingUsers
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white70),
+                            )
+                          : const Icon(Icons.refresh_rounded, color: Colors.white70, size: 20),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 4),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: SizedBox(
@@ -212,63 +273,91 @@ Future<void> showAddParticipantsSheet(
                 ),
               ),
               Expanded(
-                child: filtered.isEmpty
+                child: isLoadingUsers && filtered.isEmpty
                     ? const Center(
-                        child: Text(
-                          'No contacts found. Share the Room Invite above!',
-                          style: TextStyle(color: Colors.white54, fontSize: 13),
-                        ),
+                        child: CircularProgressIndicator(color: AppTheme.cosmicAccentCyan),
                       )
-                    : ListView.builder(
-                        controller: scrollCtrl,
-                        itemCount: filtered.length,
-                        itemBuilder: (_, idx) {
-                          final user = filtered[idx];
-                          final isInvited = invitedIds.contains(user.id);
-                          return ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: AppTheme.cosmicAccentPurple,
-                              child: Text(
-                                user.displayName.isNotEmpty ? user.displayName[0].toUpperCase() : 'U',
-                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                              ),
+                    : filtered.isEmpty
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text(
+                                  'No contacts found. Share the Room Invite above!',
+                                  style: TextStyle(color: Colors.white54, fontSize: 13),
+                                ),
+                                const SizedBox(height: 10),
+                                TextButton.icon(
+                                  onPressed: () => refreshContacts(ctx, setSheetState),
+                                  icon: const Icon(Icons.refresh_rounded, color: AppTheme.cosmicAccentCyan),
+                                  label: const Text('Reload Contacts', style: TextStyle(color: AppTheme.cosmicAccentCyan)),
+                                ),
+                              ],
                             ),
-                            title: Text(
-                              user.displayName,
-                              style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600),
-                            ),
-                            subtitle: Text(
-                              LanguageConfig.resolve(user.preferredSourceLanguage).menuLabel,
-                              style: const TextStyle(color: Colors.white54, fontSize: 11.5),
-                            ),
-                            trailing: FilledButton(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: isInvited ? const Color(0xFF10B981) : AppTheme.cosmicAccentPurple,
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                              ),
-                              onPressed: isInvited
-                                  ? null
-                                  : () async {
-                                      final ok = await conf.inviteUserToRoom(user);
-                                      if (ctx.mounted) {
-                                        setSheetState(() => invitedIds.add(user.id));
-                                      }
-                                      messenger.showSnackBar(
-                                        SnackBar(
-                                          backgroundColor: ok ? const Color(0xFF10B981) : Colors.orange,
-                                          content: Text(
-                                            ok
-                                                ? 'Invited ${user.displayName} to the call!'
-                                                : 'Invite sent locally (connection offline).',
-                                          ),
-                                        ),
-                                      );
-                                    },
-                              child: Text(isInvited ? 'Invited' : 'Add'),
-                            ),
-                          );
-                        },
-                      ),
+                          )
+                        : ListView.builder(
+                            controller: scrollCtrl,
+                            itemCount: filtered.length,
+                            itemBuilder: (_, idx) {
+                              final user = filtered[idx];
+                              final isInvited = invitedIds.contains(user.id);
+                              final isInviting = invitingIds.contains(user.id);
+                              return ListTile(
+                                leading: CircleAvatar(
+                                  backgroundColor: AppTheme.cosmicAccentPurple,
+                                  child: Text(
+                                    user.displayName.isNotEmpty ? user.displayName[0].toUpperCase() : 'U',
+                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                                title: Text(
+                                  user.displayName,
+                                  style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600),
+                                ),
+                                subtitle: Text(
+                                  LanguageConfig.resolve(user.preferredSourceLanguage).menuLabel,
+                                  style: const TextStyle(color: Colors.white54, fontSize: 11.5),
+                                ),
+                                trailing: FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: isInvited ? const Color(0xFF10B981) : AppTheme.cosmicAccentPurple,
+                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                                  ),
+                                  onPressed: (isInvited || isInviting)
+                                      ? null
+                                      : () async {
+                                          setSheetState(() => invitingIds.add(user.id));
+                                          final ok = await conf.inviteUserToRoom(user);
+                                          if (ctx.mounted) {
+                                            setSheetState(() {
+                                              invitingIds.remove(user.id);
+                                              if (ok) {
+                                                invitedIds.add(user.id);
+                                              }
+                                            });
+                                          }
+                                          messenger.showSnackBar(
+                                            SnackBar(
+                                              backgroundColor: ok ? const Color(0xFF10B981) : Colors.orange,
+                                              content: Text(
+                                                ok
+                                                    ? 'Invited ${user.displayName} to the call!'
+                                                    : 'Could not reach ${user.displayName} live. Tap Add to retry.',
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                  child: isInviting
+                                      ? const SizedBox(
+                                          width: 14,
+                                          height: 14,
+                                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                        )
+                                      : Text(isInvited ? 'Invited' : 'Add'),
+                                ),
+                              );
+                            },
+                          ),
               ),
             ],
           ),
@@ -276,4 +365,187 @@ Future<void> showAddParticipantsSheet(
       },
     ),
   );
+}
+
+class GroupCallInvitePayload {
+  final String roomId;
+  final String callerUserId;
+  final String callerName;
+  final String roomName;
+  final bool isVideo;
+
+  const GroupCallInvitePayload({
+    required this.roomId,
+    required this.callerUserId,
+    required this.callerName,
+    required this.roomName,
+    required this.isVideo,
+  });
+}
+
+String? _inviteMapValue(Map<Object?, Object?> map, String key) {
+  if (key.isEmpty) return null;
+  final exact = map[key];
+  if (exact != null) return exact.toString();
+  final pascal = key[0].toUpperCase() + key.substring(1);
+  if (map[pascal] != null) return map[pascal].toString();
+  final lower = key.toLowerCase();
+  for (final entry in map.entries) {
+    if (entry.key?.toString().toLowerCase() == lower) {
+      return entry.value?.toString();
+    }
+  }
+  return null;
+}
+
+/// Parses SignalR `MeetingActionReceived` payloads emitted by CallHub when a user
+/// invites someone into a Group Voice or Video conference room.
+GroupCallInvitePayload? parseGroupCallInviteAction(
+  Map<Object?, Object?> map, {
+  String? currentUserId,
+}) {
+  final roomId = _inviteMapValue(map, 'roomId')?.trim();
+  final callerUserId = _inviteMapValue(map, 'callerUserId')?.trim();
+  final action = _inviteMapValue(map, 'action')?.trim();
+  if (roomId == null ||
+      roomId.isEmpty ||
+      callerUserId == null ||
+      callerUserId.isEmpty ||
+      action == null ||
+      action.isEmpty) {
+    return null;
+  }
+  if (currentUserId != null && callerUserId == currentUserId) {
+    return null;
+  }
+
+  if (action == 'invite') {
+    return GroupCallInvitePayload(
+      roomId: roomId,
+      callerUserId: callerUserId,
+      callerName: 'Group Call Host',
+      roomName: 'Group Call',
+      isVideo: false,
+    );
+  }
+
+  const prefix = 'skayhigh_invite:';
+  if (!action.startsWith(prefix)) {
+    return null;
+  }
+
+  try {
+    final decoded = jsonDecode(action.substring(prefix.length));
+    if (decoded is! Map) return null;
+    final parsedRoomId = decoded['roomId']?.toString().trim();
+    final roomName = decoded['roomName']?.toString().trim();
+    final callerName = decoded['callerName']?.toString().trim();
+    final isVideoRaw = decoded['isVideo'];
+    final isVideo = isVideoRaw == true ||
+        isVideoRaw?.toString().toLowerCase() == 'true';
+
+    return GroupCallInvitePayload(
+      roomId: (parsedRoomId != null && parsedRoomId.isNotEmpty) ? parsedRoomId : roomId,
+      callerUserId: callerUserId,
+      callerName: (callerName != null && callerName.isNotEmpty) ? callerName : 'Group Call Host',
+      roomName: (roomName != null && roomName.isNotEmpty) ? roomName : 'Group Call',
+      isVideo: isVideo,
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Handles an incoming group call invite globally from MainShellScreen or UserListScreen.
+Future<void> handleIncomingGroupCallInvite({
+  required BuildContext context,
+  required Map<Object?, Object?> map,
+  required Set<String> activeInviteRoomIds,
+  required bool Function() isMounted,
+}) async {
+  if (!isMounted()) return;
+  final appState = context.read<AppState>();
+  final invite = parseGroupCallInviteAction(
+    map,
+    currentUserId: appState.currentUser?.userId,
+  );
+  if (invite == null) return;
+
+  final key = '${invite.roomId}:${invite.callerUserId}';
+  if (!activeInviteRoomIds.add(key)) return;
+
+  String callerDisplay = invite.callerName;
+  if (callerDisplay == 'Group Call Host') {
+    final match = appState.users.where((u) => u.id == invite.callerUserId);
+    if (match.isNotEmpty) {
+      callerDisplay = match.first.displayName;
+    }
+  }
+
+  await IncomingRingtone.start();
+  if (!isMounted() || !context.mounted) {
+    await IncomingRingtone.stop();
+    activeInviteRoomIds.remove(key);
+    return;
+  }
+
+  bool? accepted;
+  try {
+    accepted = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E1B4B),
+        title: Row(
+          children: [
+            Icon(
+              invite.isVideo ? Icons.videocam_rounded : Icons.call_rounded,
+              color: AppTheme.onlineGreen,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                invite.isVideo ? 'Group Video Call Invite' : 'Group Voice Call Invite',
+                style: const TextStyle(color: Colors.white, fontSize: 17),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          '$callerDisplay invited you to join "${invite.roomName}".',
+          style: const TextStyle(color: Colors.white70, fontSize: 14),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: const Text('Decline', style: TextStyle(color: Colors.white54)),
+          ),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.onlineGreen),
+            onPressed: () {
+              PlatformAudioBridge.resumeWebAudio();
+              Navigator.of(dialogCtx).pop(true);
+            },
+            icon: Icon(invite.isVideo ? Icons.videocam : Icons.call, size: 18),
+            label: const Text('Join Call'),
+          ),
+        ],
+      ),
+    );
+  } finally {
+    await IncomingRingtone.stop();
+  }
+
+  try {
+    if (!isMounted() || !context.mounted || accepted != true) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => invite.isVideo
+            ? VideoRoomScreen(roomName: invite.roomName, roomId: invite.roomId)
+            : VoiceRoomScreen(roomName: invite.roomName, roomId: invite.roomId),
+      ),
+    );
+  } finally {
+    activeInviteRoomIds.remove(key);
+  }
 }

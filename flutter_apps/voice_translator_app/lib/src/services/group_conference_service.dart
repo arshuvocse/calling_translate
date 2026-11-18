@@ -527,9 +527,46 @@ class GroupConferenceService extends ChangeNotifier {
   }
 
   Future<bool> inviteUserToRoom(AppUser user) async {
-    if (_connection == null) return false;
+    if (_disposed) return false;
     try {
-      await _connection!.invoke(
+      if (_connection == null) {
+        await connect();
+      } else if (_connection!.state != signalr.HubConnectionState.Connected) {
+        await _connection!.start();
+      }
+    } catch (e) {
+      debugPrint('Invite reconnect notice: $e');
+    }
+
+    final conn = _connection;
+    if (conn == null || conn.state != signalr.HubConnectionState.Connected) {
+      return false;
+    }
+
+    final invitePayload =
+        'skayhigh_invite:${jsonEncode({
+          'roomId': roomGuid,
+          'roomName': roomName,
+          'isVideo': isVideoRoom,
+          'callerName': myDisplayName,
+        })}';
+
+    bool actionSent = false;
+    try {
+      if (_uuidRegex.hasMatch(user.id)) {
+        await conn.invoke(
+          'MeetingAction',
+          args: [roomGuid, invitePayload, user.id],
+        );
+        actionSent = true;
+      }
+    } catch (e) {
+      debugPrint('Invite MeetingAction notice: $e');
+    }
+
+    // Best-effort chat notice so missed invites also leave a room code in chat.
+    try {
+      await conn.invoke(
         'SendChatMessage',
         args: [
           {
@@ -540,15 +577,14 @@ class GroupConferenceService extends ChangeNotifier {
           },
         ],
       );
-      await _connection!.invoke(
-        'MeetingAction',
-        args: [roomGuid, 'invite', user.id],
-      );
-      return true;
+      if (!actionSent) {
+        actionSent = true;
+      }
     } catch (e) {
-      debugPrint('Invite user notice: $e');
-      return false;
+      debugPrint('Invite chat notice: $e');
     }
+
+    return actionSent;
   }
 
   Future<void> toggleHandRaise() async {

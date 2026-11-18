@@ -2,13 +2,57 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:voice_translator_app/src/api_client.dart';
 import 'package:voice_translator_app/src/app_state.dart';
 import 'package:voice_translator_app/src/models.dart';
 import 'package:voice_translator_app/src/screens/call_screen.dart';
 import 'package:voice_translator_app/src/services/global_countries_data.dart';
+import 'package:voice_translator_app/src/services/group_conference_service.dart';
 import 'package:voice_translator_app/src/services/language_config.dart';
 import 'package:voice_translator_app/src/services/webrtc_voice_helper.dart';
+import 'package:voice_translator_app/src/widgets/group_call_sheets.dart';
 import 'package:voice_translator_app/src/widgets/region_language_selector_dialog.dart';
+
+class _TestInviteGroupConferenceService extends GroupConferenceService {
+  final List<AppUser> invitedUsers = [];
+  bool nextInviteResult = true;
+
+  _TestInviteGroupConferenceService()
+      : super(
+          api: ApiClient(),
+          token: 'test-token',
+          myUserId: '11111111-1111-1111-1111-111111111111',
+          myDisplayName: 'Host Babu',
+          roomName: 'Global Standup',
+          roomIdOrCode: '33333333-3333-3333-3333-333333333333',
+          isVideoRoom: true,
+        );
+
+  @override
+  Future<bool> inviteUserToRoom(AppUser user) async {
+    invitedUsers.add(user);
+    return nextInviteResult;
+  }
+}
+
+class _TestContactsAppState extends AppState {
+  int loadUsersCallCount = 0;
+
+  @override
+  Future<void> loadUsers() async {
+    loadUsersCallCount++;
+    users = [
+      AppUser(
+        id: '22222222-2222-2222-2222-222222222222',
+        displayName: 'Asad Friend',
+        email: 'asad@example.com',
+        preferredSourceLanguage: 'bn-BD',
+        preferredTargetLanguage: 'en-US',
+      ),
+    ];
+    notifyListeners();
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -175,6 +219,99 @@ void main() {
     final urls = servers.map((s) => (s as Map)['urls'].toString()).toList();
     expect(urls.any((u) => u.contains('openrelay.metered.ca')), isFalse);
     expect(urls.any((u) => u.startsWith('stun:')), isTrue);
+  });
+
+  test('parseGroupCallInviteAction decodes structured invites, legacy invite, and ignores non-invites', () {
+    final videoInvite = parseGroupCallInviteAction(
+      {
+        'roomId': '33333333-3333-3333-3333-333333333333',
+        'callerUserId': '22222222-2222-2222-2222-222222222222',
+        'action':
+            'skayhigh_invite:{"roomId":"33333333-3333-3333-3333-333333333333","roomName":"Product Sync","isVideo":true,"callerName":"Asad"}',
+      },
+      currentUserId: '11111111-1111-1111-1111-111111111111',
+    );
+    expect(videoInvite, isNotNull);
+    expect(videoInvite!.roomId, '33333333-3333-3333-3333-333333333333');
+    expect(videoInvite.roomName, 'Product Sync');
+    expect(videoInvite.callerName, 'Asad');
+    expect(videoInvite.isVideo, isTrue);
+
+    final legacyInvite = parseGroupCallInviteAction(
+      {
+        'roomId': '44444444-4444-4444-4444-444444444444',
+        'callerUserId': '22222222-2222-2222-2222-222222222222',
+        'action': 'invite',
+      },
+      currentUserId: '11111111-1111-1111-1111-111111111111',
+    );
+    expect(legacyInvite, isNotNull);
+    expect(legacyInvite!.isVideo, isFalse);
+
+    final selfInvite = parseGroupCallInviteAction(
+      {
+        'roomId': '33333333-3333-3333-3333-333333333333',
+        'callerUserId': '11111111-1111-1111-1111-111111111111',
+        'action': 'invite',
+      },
+      currentUserId: '11111111-1111-1111-1111-111111111111',
+    );
+    expect(selfInvite, isNull);
+
+    final confPayload = parseGroupCallInviteAction(
+      {
+        'roomId': '33333333-3333-3333-3333-333333333333',
+        'callerUserId': '22222222-2222-2222-2222-222222222222',
+        'action': 'conf_json:{"kind":"caption"}',
+      },
+      currentUserId: '11111111-1111-1111-1111-111111111111',
+    );
+    expect(confPayload, isNull);
+  });
+
+  testWidgets('showAddParticipantsSheet auto-loads contacts and only marks Invited on success', (tester) async {
+    final appState = _TestContactsAppState();
+    final conf = _TestInviteGroupConferenceService();
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: appState,
+        child: MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () => showAddParticipantsSheet(context, conf),
+                  child: const Text('Add People'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Add People'));
+    await tester.pumpAndSettle();
+
+    expect(appState.loadUsersCallCount, 1);
+    expect(find.text('Asad Friend'), findsOneWidget);
+
+    conf.nextInviteResult = false;
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+
+    expect(conf.invitedUsers.length, 1);
+    expect(find.text('Add'), findsOneWidget);
+    expect(find.text('Invited'), findsNothing);
+
+    conf.nextInviteResult = true;
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+
+    expect(conf.invitedUsers.length, 2);
+    expect(find.text('Invited'), findsOneWidget);
+    conf.dispose();
   });
 }
 

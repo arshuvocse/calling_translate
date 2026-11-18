@@ -93,36 +93,44 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
               children: [
                 Text(
                   widget.roomName,
-                  style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
                 ),
                 const Text(
                   'Multi-Country Video Conference',
-                  style: TextStyle(color: Colors.white54, fontSize: 11),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: Colors.white54, fontSize: 10.5),
                 ),
               ],
             ),
             actions: [
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(conf.formattedElapsed, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                  const SizedBox(width: 8),
+                  Text(conf.formattedElapsed, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                  const SizedBox(width: 4),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
                     decoration: BoxDecoration(
                       color: AppTheme.liveRed,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: const Text(
                       'LIVE',
-                      style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                      style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.bold),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  const Icon(Icons.people_alt_outlined, color: Colors.white70, size: 16),
                   const SizedBox(width: 4),
-                  Text('${participants.length}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  const Icon(Icons.people_alt_outlined, color: Colors.white70, size: 14),
+                  const SizedBox(width: 2),
+                  Text('${participants.length}', style: const TextStyle(color: Colors.white70, fontSize: 11)),
                   IconButton(
                     tooltip: _fullScreenUserId != null ? 'Exit Full Screen' : 'Full Screen',
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.all(4),
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                     onPressed: () {
                       PlatformAudioBridge.toggleWebFullscreen();
                       if (_fullScreenUserId != null) {
@@ -138,16 +146,22 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                     icon: Icon(
                       _fullScreenUserId != null ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
                       color: Colors.white,
-                      size: 22,
+                      size: 20,
                     ),
                   ),
                   IconButton(
                     tooltip: 'Add People',
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.all(4),
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                     onPressed: () => showAddParticipantsSheet(context, conf),
-                    icon: const Icon(Icons.person_add_alt_1_rounded, color: Colors.white, size: 20),
+                    icon: const Icon(Icons.person_add_alt_1_rounded, color: Colors.white, size: 19),
                   ),
                   IconButton(
                     tooltip: 'Voice Effects',
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.all(4),
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                     onPressed: () async {
                       final chosen = await showVoiceChangerModal(
                         context,
@@ -157,7 +171,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                         unawaited(conf.setVoicePreset(chosen));
                       }
                     },
-                    icon: const Icon(Icons.auto_fix_high_rounded, color: Colors.amberAccent, size: 20),
+                    icon: const Icon(Icons.auto_fix_high_rounded, color: Colors.amberAccent, size: 19),
                   ),
                 ],
               ),
@@ -339,7 +353,7 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                 // Bottom Control Toolbar
                 Container(
                   margin: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
                   decoration: BoxDecoration(
                     color: AppTheme.cosmicCardBg,
                     borderRadius: BorderRadius.circular(30),
@@ -348,46 +362,63 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      _buildControlBtn(
-                        icon: conf.isCameraOn ? Icons.videocam : Icons.videocam_off,
-                        label: 'Camera',
-                        isActive: conf.isCameraOn,
-                        onTap: conf.toggleCamera,
+                      Expanded(
+                        child: _buildControlBtn(
+                          icon: conf.isCameraOn ? Icons.videocam : Icons.videocam_off,
+                          label: 'Camera',
+                          isActive: conf.isCameraOn,
+                          onTap: conf.toggleCamera,
+                        ),
                       ),
-                      _buildControlBtn(
-                        icon: conf.isMuted ? Icons.mic_off : Icons.mic,
-                        label: 'Mic',
-                        isActive: !conf.isMuted,
-                        onTap: conf.toggleMute,
+                      Expanded(
+                        child: _buildControlBtn(
+                          icon: conf.isMuted ? Icons.mic_off : Icons.mic,
+                          label: 'Mic',
+                          isActive: !conf.isMuted,
+                          onTap: conf.toggleMute,
+                        ),
+                      ),
+                      Expanded(
+                        child: _buildControlBtn(
+                          icon: Icons.person_add_alt_1_rounded,
+                          label: 'Add',
+                          isActive: true,
+                          onTap: () => showAddParticipantsSheet(context, conf),
+                        ),
                       ),
                       GestureDetector(
                         onTap: () => Navigator.of(context).pop(),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                           decoration: BoxDecoration(
                             color: AppTheme.liveRed,
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: const Row(
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.call_end, color: Colors.white, size: 18),
-                              SizedBox(width: 6),
-                              Text('Leave', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                              Icon(Icons.call_end, color: Colors.white, size: 17),
+                              SizedBox(width: 4),
+                              Text('Leave', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
                             ],
                           ),
                         ),
                       ),
-                      _buildControlBtn(
-                        icon: Icons.screen_share_outlined,
-                        label: conf.isScreenSharing ? 'Sharing' : 'Screen',
-                        isActive: conf.isScreenSharing,
-                        onTap: conf.toggleScreenShare,
+                      Expanded(
+                        child: _buildControlBtn(
+                          icon: Icons.screen_share_outlined,
+                          label: conf.isScreenSharing ? 'Sharing' : 'Screen',
+                          isActive: conf.isScreenSharing,
+                          onTap: conf.toggleScreenShare,
+                        ),
                       ),
-                      _buildControlBtn(
-                        icon: Icons.shield_outlined,
-                        label: 'Host',
-                        isActive: true,
-                        onTap: () => _openHostControlsModal(conf),
+                      Expanded(
+                        child: _buildControlBtn(
+                          icon: Icons.shield_outlined,
+                          label: 'Host',
+                          isActive: true,
+                          onTap: () => _openHostControlsModal(conf),
+                        ),
                       ),
                     ],
                   ),
@@ -694,6 +725,15 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
               ),
             ),
             const SizedBox(height: 12),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.person_add_alt_1_rounded, color: AppTheme.cosmicAccentCyan),
+              title: const Text('Add People to Call', style: TextStyle(color: Colors.white, fontSize: 14)),
+              onTap: () {
+                Navigator.pop(ctx);
+                showAddParticipantsSheet(context, conf);
+              },
+            ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.mic_off_rounded, color: Colors.redAccent),

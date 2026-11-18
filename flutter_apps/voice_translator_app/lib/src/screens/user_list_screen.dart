@@ -12,6 +12,7 @@ import '../services/platform_audio_bridge.dart';
 import 'call_screen.dart';
 import 'chat_screen.dart';
 
+import '../widgets/group_call_sheets.dart';
 import '../widgets/region_language_selector_dialog.dart';
 
 class UserListScreen extends StatefulWidget {
@@ -26,6 +27,7 @@ class _UserListScreenState extends State<UserListScreen> {
   String? connectedToken;
   Timer? incomingPollTimer;
   final handledIncomingCallSessionIds = <String>{};
+  final handledGroupInviteKeys = <String>{};
 
   @override
   void didChangeDependencies() {
@@ -132,6 +134,20 @@ class _UserListScreenState extends State<UserListScreen> {
       _showIncomingCall(map);
     });
 
+    connection.on('MeetingActionReceived', (args) {
+      final map = args?.firstOrNull is Map
+          ? Map<Object?, Object?>.from(args!.firstOrNull as Map)
+          : <Object?, Object?>{};
+      unawaited(
+        handleIncomingGroupCallInvite(
+          context: context,
+          map: map,
+          activeInviteRoomIds: handledGroupInviteKeys,
+          isMounted: () => mounted,
+        ),
+      );
+    });
+
     try {
       hub = connection;
       await connection.start();
@@ -170,6 +186,7 @@ class _UserListScreenState extends State<UserListScreen> {
     hub = null;
     connectedToken = null;
     handledIncomingCallSessionIds.clear();
+    handledGroupInviteKeys.clear();
   }
 
   Future<void> _showIncomingCall(Map<Object?, Object?> map) async {

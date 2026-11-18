@@ -1,3 +1,5 @@
+import 'global_countries_data.dart';
+
 class SupportedLanguage {
   final String code;
   final String displayName;
@@ -19,7 +21,7 @@ class SupportedLanguage {
 }
 
 class LanguageConfig {
-  static const List<SupportedLanguage> languages = [
+  static const List<SupportedLanguage> _curatedLanguages = [
     // Asia & Middle East
     SupportedLanguage(code: 'bn-BD', displayName: 'Bangla (Bangladesh)', nativeName: 'বাংলা', flagEmoji: '🇧🇩', googleSttCode: 'bn-BD', googleTtsVoice: 'bn-IN-Wavenet-A'),
     SupportedLanguage(code: 'hi-IN', displayName: 'Hindi (India)', nativeName: 'हिन्दी', flagEmoji: '🇮🇳', googleSttCode: 'hi-IN', googleTtsVoice: 'hi-IN-Neural2-A'),
@@ -157,6 +159,35 @@ class LanguageConfig {
     // Pacific / Oceania
     SupportedLanguage(code: 'en-FJ', displayName: 'English (Fiji)', nativeName: 'Na Vosa Vakaviti / English', flagEmoji: '🇫🇯', googleSttCode: 'en-FJ', googleTtsVoice: 'en-AU-Neural2-A'),
   ];
+
+  static final List<SupportedLanguage> languages = _buildAllCountryLanguages();
+
+  static List<SupportedLanguage> _buildAllCountryLanguages() {
+    final result = List<SupportedLanguage>.from(_curatedLanguages);
+    final seenCodes = result.map((l) => l.code.toLowerCase()).toSet();
+    final prefixVoices = <String, String>{};
+    for (final lang in _curatedLanguages) {
+      final prefix = lang.code.split(RegExp(r'[-_]')).first.toLowerCase();
+      prefixVoices.putIfAbsent(prefix, () => lang.googleTtsVoice);
+    }
+
+    for (final country in GlobalCountriesData.allCountries) {
+      final code = country.defaultLanguageCode.trim();
+      if (code.isEmpty || !seenCodes.add(code.toLowerCase())) continue;
+      final prefix = code.split(RegExp(r'[-_]')).first.toLowerCase();
+      result.add(
+        SupportedLanguage(
+          code: code,
+          displayName: '${country.name} (${country.code})',
+          nativeName: '${country.region} • ${country.currency}',
+          flagEmoji: country.flag,
+          googleSttCode: code,
+          googleTtsVoice: prefixVoices[prefix] ?? '$code-Standard-A',
+        ),
+      );
+    }
+    return List<SupportedLanguage>.unmodifiable(result);
+  }
 
   static SupportedLanguage resolve(String? code, {String defaultCode = 'en-US'}) {
     if (code == null || code.trim().isEmpty) {

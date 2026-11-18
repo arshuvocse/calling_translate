@@ -107,6 +107,9 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   bool _isVideoCall = false;
   bool _liveMediaStarted = false;
   bool _iceRestartAttempted = false;
+  bool _isWebAudioBlocked = false;
+  bool _micUnavailable = false;
+  Timer? _audioHealthTimer;
   Map<Object?, Object?>? _pendingOffer;
   String _lastHandledTranslationKey = '';
   int _lastHandledTranslationMs = 0;
@@ -162,6 +165,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     callSessionId = widget.incomingCallSessionId;
 
     _renderersReady = _initRenderers();
+    PlatformAudioBridge.resumeWebAudio();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     if (widget.isIncoming) {
       status = 'incoming';
@@ -233,6 +237,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     _ringingTimeoutTimer?.cancel();
     _speechInactivityTimer?.cancel();
     _fallbackVoiceTimer?.cancel();
+    _audioHealthTimer?.cancel();
     _durationTimer?.cancel();
     _waveController.dispose();
     _closeMedia();
@@ -258,7 +263,12 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     final isRemoteRenderedInVideoOverlay = _isVideoCall && hasRemoteVideo && status != 'incoming';
 
     return Listener(
-      onPointerDown: (_) => PlatformAudioBridge.resumeWebAudio(),
+      onPointerDown: (_) {
+        PlatformAudioBridge.resumeWebAudio();
+        if (kIsWeb && _isWebAudioBlocked && !PlatformAudioBridge.isWebAudioPlaybackBlocked()) {
+          setState(() => _isWebAudioBlocked = false);
+        }
+      },
       child: Scaffold(
       backgroundColor: const Color(0xFF020617),
       body: Stack(
@@ -504,6 +514,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           const SizedBox(height: 16),
 
           // Live Subtitle Indicator + Real-Time Voice Effect Selector
+          _buildAudioRecoveryBanner(),
           _buildLiveStatusBadge(),
           const SizedBox(height: 10),
           Padding(
@@ -645,6 +656,8 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                     ),
                   ],
                 ),
+                const SizedBox(height: 6),
+                _buildAudioRecoveryBanner(),
               ],
             ),
           ),
@@ -992,12 +1005,12 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     );
   }
 
-  void _syncLanguageUpdate() {
+  void _syncLanguageUpdate({bool persistProfile = true}) {
     final id = callSessionId;
     if (id != null && hub != null) {
       hub?.invoke('UpdateCallLanguages', args: <Object>[id, sourceLanguage, targetLanguage]);
     }
-    if (mounted) {
+    if (persistProfile && mounted) {
       unawaited(context.read<AppState>().updateLanguagesAndRegion(sourceLanguage, targetLanguage));
     }
   }
@@ -1220,6 +1233,74 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAudioRecoveryBanner() {
+    if (!_live || (!_isWebAudioBlocked && !_micUnavailable)) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          if (_isWebAudioBlocked)
+            GestureDetector(
+              onTap: () {
+                PlatformAudioBridge.resumeWebAudio();
+                PlatformAudioBridge.ensureWebRemoteAudioPlaying();
+                if (mounted) {
+                  setState(() => _isWebAudioBlocked = PlatformAudioBridge.isWebAudioPlaybackBlocked());
+                }
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0284C7),
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 8)],
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.volume_up_rounded, color: Colors.white, size: 16),
+                    SizedBox(width: 6),
+                    Text(
+                      'Tap here to enable call sound',
+                      style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (_micUnavailable)
+            GestureDetector(
+              onTap: _retryLocalMicrophone,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFDC2626),
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 8)],
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.mic_off_rounded, color: Colors.white, size: 16),
+                    SizedBox(width: 6),
+                    Text(
+                      'Mic blocked — tap to allow mic',
+                      style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -1482,6 +1563,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   }
 
   Future<void> _startOutgoingCall() async {
+    PlatformAudioBridge.resumeWebAudio();
     final state = context.read<AppState>();
     final auth = state.currentUser;
     final token = auth?.token ?? '';
@@ -1561,7 +1643,8 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
         track.enabled = allowRawMic ? !isMuted : false;
       }
     }
-    _syncLanguageUpdate();
+    _syncLanguageUpdate(persistProfile: false);
+    _startAudioHealthMonitor();
     final currentUserId = context.read<AppState>().currentUser?.userId ?? '00000000-0000-0000-0000-000000000001';
     if (kIsWeb && localStream != null) {
       WebRtcVoiceHelper.attachAndApplyPreset(
@@ -1586,6 +1669,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   }
 
   Future<void> _acceptIncomingCall() async {
+    PlatformAudioBridge.resumeWebAudio();
     unawaited(IncomingRingtone.stop());
     audioFeedback.stopRingingBeeps();
     final id = callSessionId ?? 'call-${DateTime.now().millisecondsSinceEpoch}';
@@ -1889,7 +1973,8 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       }
     }
 
-    if (localStream != null) {
+    if (localStream != null && localStream!.getAudioTracks().isNotEmpty) {
+      _micUnavailable = false;
       if (_isVideoCall && localStream!.getVideoTracks().isNotEmpty) {
         localRenderer.srcObject = localStream;
       }
@@ -1906,6 +1991,9 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           },
         );
       }
+      if (mounted) setState(() {});
+    } else {
+      _micUnavailable = true;
       if (mounted) setState(() {});
     }
 
@@ -1960,6 +2048,16 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
         remoteRenderer.srcObject = remoteStream;
         PlatformAudioBridge.setWebRemoteAudioMuted(!isSpeakerOn);
         PlatformAudioBridge.ensureWebRemoteAudioPlaying();
+        Future.delayed(const Duration(milliseconds: 180), () {
+          if (!mounted) return;
+          PlatformAudioBridge.ensureWebRemoteAudioPlaying();
+          if (kIsWeb) {
+            final blocked = PlatformAudioBridge.isWebAudioPlaybackBlocked();
+            if (blocked != _isWebAudioBlocked) {
+              setState(() => _isWebAudioBlocked = blocked);
+            }
+          }
+        });
         try {
           Helper.setSpeakerphoneOn(isSpeakerOn);
         } catch (_) {}
@@ -2400,10 +2498,84 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     }
   }
 
+  void _startAudioHealthMonitor() {
+    _audioHealthTimer?.cancel();
+    if (!kIsWeb) return;
+    _audioHealthTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || !_live) return;
+      PlatformAudioBridge.ensureWebRemoteAudioPlaying();
+      final blocked = PlatformAudioBridge.isWebAudioPlaybackBlocked();
+      if (blocked != _isWebAudioBlocked) {
+        setState(() => _isWebAudioBlocked = blocked);
+      }
+    });
+  }
+
+  Future<void> _retryLocalMicrophone() async {
+    PlatformAudioBridge.resumeWebAudio();
+    try {
+      MediaStream? fresh;
+      try {
+        fresh = await navigator.mediaDevices.getUserMedia({
+          'audio': {'echoCancellation': true, 'noiseSuppression': true},
+          'video': false,
+        });
+      } catch (_) {
+        fresh = await navigator.mediaDevices.getUserMedia({'audio': true, 'video': false});
+      }
+      final tracks = fresh.getAudioTracks();
+      if (tracks.isEmpty) return;
+
+      localStream ??= fresh;
+      if (localStream != fresh) {
+        for (final t in tracks) {
+          await localStream!.addTrack(t);
+        }
+      }
+
+      final uid = _currentUserIdCache ?? '00000000-0000-0000-0000-000000000001';
+      if (kIsWeb) {
+        WebRtcVoiceHelper.attachAndApplyPreset(
+          localStream,
+          _voicePreset,
+          onPcm16Base64: (pcmBase64) {
+            if (!isMuted && _live) {
+              _longSequenceCounter++;
+              _invokeAudioChunk(uid, pcmBase64, _longSequenceCounter);
+            }
+          },
+        );
+      }
+
+      if (peerConnection != null) {
+        final senders = await peerConnection!.getSenders();
+        final existingAudioSender = senders.where((s) => s.track?.kind == 'audio').firstOrNull;
+        if (existingAudioSender != null) {
+          await existingAudioSender.replaceTrack(tracks.first);
+        } else {
+          await peerConnection!.addTrack(tracks.first, localStream!);
+        }
+        await WebRtcVoiceHelper.syncPeersAudioTracks(
+          [peerConnection],
+          localStream,
+          preset: _voicePreset,
+          isMuted: isMuted,
+        );
+        await _sendOffer();
+      }
+      if (mounted) {
+        setState(() => _micUnavailable = false);
+      }
+    } catch (e) {
+      debugPrint('Retry mic error: $e');
+    }
+  }
+
   Future<void> _closeMedia() async {
     _ringingTimeoutTimer?.cancel();
     _speechInactivityTimer?.cancel();
     _fallbackVoiceTimer?.cancel();
+    _audioHealthTimer?.cancel();
     _durationTimer?.cancel();
     await audioSubscription?.cancel();
     audioSubscription = null;

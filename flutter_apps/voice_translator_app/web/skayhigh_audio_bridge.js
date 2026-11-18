@@ -21,6 +21,8 @@
   var unlocked = false;
   var speechPrimed = false;
   var remoteAudioMuted = false;
+  var remoteAudioBlocked = false;
+  var domObserverStarted = false;
 
   // DSP pipeline state
   var dspNodes = null;
@@ -30,32 +32,130 @@
     if (!AudioCtx) return null;
     if (!ctx) {
       ctx = new AudioCtx();
+      try {
+        ctx.onstatechange = function () {
+          if (ctx && ctx.state === 'running') {
+            unlocked = true;
+            syncStreamTrackForPreset(activePreset);
+            ensureRemoteAudioPlaying();
+          }
+        };
+      } catch (_) {}
     }
     if (ctx.state === 'suspended') {
-      ctx.resume().catch(function () {});
+      ctx.resume().then(function () {
+        if (ctx && ctx.state === 'running') {
+          unlocked = true;
+          syncStreamTrackForPreset(activePreset);
+        }
+      }).catch(function () {});
     }
     return ctx;
+  }
+
+  function isLocalAudioElement(el) {
+    try {
+      if (!el || !el.srcObject || typeof el.srcObject.getAudioTracks !== 'function') return false;
+      if (!dspNodes) return false;
+      var tracks = el.srcObject.getAudioTracks();
+      for (var i = 0; i < tracks.length; i++) {
+        var t = tracks[i];
+        if (t && (t === dspNodes.origTrack || t === dspNodes.processedTrack)) {
+          return true;
+        }
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function tryPlayRemoteElement(el) {
+    if (!el || !el.srcObject || isLocalAudioElement(el)) return;
+    try {
+      el.autoplay = true;
+      el.playsInline = true;
+      el.muted = remoteAudioMuted;
+      el.volume = remoteAudioMuted ? 0.0 : 1.0;
+      if (!el.dataset.shHooked) {
+        el.dataset.shHooked = '1';
+        var onReady = function () { tryPlayRemoteElement(el); };
+        el.addEventListener('loadedmetadata', onReady);
+        el.addEventListener('canplay', onReady);
+      }
+      if (el.paused && !remoteAudioMuted) {
+        var p = el.play();
+        if (p && typeof p.then === 'function') {
+          p.then(function () {
+            remoteAudioBlocked = false;
+          }).catch(function () {
+            remoteAudioBlocked = true;
+          });
+        }
+      } else {
+        remoteAudioBlocked = false;
+      }
+    } catch (_) {}
   }
 
   function ensureRemoteAudioPlaying() {
     if (typeof document === 'undefined') return false;
     try {
+      startAudioDomObserver();
       var list = document.getElementById('html_webrtc_audio_manager_list');
       var audios = list ? list.querySelectorAll('audio') : document.querySelectorAll('audio');
       for (var i = 0; i < audios.length; i++) {
-        var el = audios[i];
-        if (!el || !el.srcObject) continue;
-        el.muted = remoteAudioMuted;
-        el.volume = remoteAudioMuted ? 0.0 : 1.0;
-        if (el.paused) {
-          var p = el.play();
-          if (p && typeof p.catch === 'function') p.catch(function () {});
+        tryPlayRemoteElement(audios[i]);
+      }
+      if (list) {
+        var extra = document.querySelectorAll('audio');
+        for (var j = 0; j < extra.length; j++) {
+          tryPlayRemoteElement(extra[j]);
         }
       }
       return true;
     } catch (_) {
       return false;
     }
+  }
+
+  function startAudioDomObserver() {
+    if (domObserverStarted || typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+    if (!document.body) return;
+    domObserverStarted = true;
+    try {
+      var obs = new MutationObserver(function (mutations) {
+        for (var i = 0; i < mutations.length; i++) {
+          var added = mutations[i].addedNodes;
+          for (var j = 0; j < added.length; j++) {
+            var n = added[j];
+            if (!n || n.nodeType !== 1) continue;
+            if (n.tagName === 'AUDIO' || n.id === 'html_webrtc_audio_manager_list' || (n.querySelectorAll && n.querySelectorAll('audio').length > 0)) {
+              setTimeout(ensureRemoteAudioPlaying, 30);
+              return;
+            }
+          }
+        }
+      });
+      obs.observe(document.body, { childList: true, subtree: true });
+    } catch (_) {}
+  }
+
+  function isAudioPlaybackBlocked() {
+    if (remoteAudioBlocked) return true;
+    if (ctx && ctx.state === 'suspended') return true;
+    if (typeof document !== 'undefined') {
+      try {
+        var audios = document.querySelectorAll('audio');
+        for (var i = 0; i < audios.length; i++) {
+          var el = audios[i];
+          if (el && el.srcObject && !isLocalAudioElement(el) && !remoteAudioMuted && el.paused) {
+            return true;
+          }
+        }
+      } catch (_) {}
+    }
+    return false;
   }
 
   function setRemoteAudioMuted(muted) {
@@ -89,6 +189,7 @@
     ['pointerdown', 'touchstart', 'keydown', 'click'].forEach(function (ev) {
       document.addEventListener(ev, unlockAudio, { passive: true });
     });
+    startAudioDomObserver();
   }
 
   function playToneBurst(freq1, freq2, startOffsetSec, durationSec, peakGain, type) {
@@ -214,7 +315,9 @@
     if (!dspNodes || !dspNodes.jsStream || !dspNodes.origTrack || !dspNodes.processedTrack) return;
     try {
       var stream = dspNodes.jsStream;
-      var wantProcessed = !isIdentityPreset(preset);
+      var ctxRunning = ctx && ctx.state === 'running';
+      // Never route through Web Audio processedTrack while AudioContext is suspended (outputs silence).
+      var wantProcessed = !isIdentityPreset(preset) && ctxRunning;
       var targetTrack = wantProcessed ? dspNodes.processedTrack : dspNodes.origTrack;
       var otherTrack = wantProcessed ? dspNodes.origTrack : dspNodes.processedTrack;
       var currentTracks = stream.getAudioTracks();
@@ -821,6 +924,7 @@
   global.SkayHighAudio = {
     resumeAudioContext: ensureCtx,
     ensureRemoteAudioPlaying: ensureRemoteAudioPlaying,
+    isAudioPlaybackBlocked: isAudioPlaybackBlocked,
     setRemoteAudioMuted: setRemoteAudioMuted,
     startIncomingRingtone: startIncomingRingtone,
     startOutgoingRingback: startOutgoingRingback,

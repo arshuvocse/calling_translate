@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
 import 'models.dart';
+import 'services/global_countries_data.dart';
 
 class AppState extends ChangeNotifier {
   static const _authUserKey = 'auth_user';
@@ -306,6 +307,9 @@ class AppState extends ChangeNotifier {
   Future<void> updateLanguagesAndRegion(String sourceLanguage, String targetLanguage) async {
     final user = currentUser;
     if (user == null) return;
+    final matchedCountry = GlobalCountriesData.allCountries
+        .where((c) => c.defaultLanguageCode.toLowerCase() == sourceLanguage.toLowerCase())
+        .firstOrNull;
     final updatedUser = AuthUser(
       userId: user.userId,
       displayName: user.displayName,
@@ -318,8 +322,13 @@ class AppState extends ChangeNotifier {
     );
     currentUser = updatedUser;
     await _saveSession(updatedUser);
-    await api.updateProfile(updatedUser.token, sourceLanguage: sourceLanguage, targetLanguage: targetLanguage);
     notifyListeners();
+    await api.updateProfile(
+      updatedUser.token,
+      country: matchedCountry?.name,
+      sourceLanguage: sourceLanguage,
+      targetLanguage: targetLanguage,
+    );
   }
 
   Future<void> logout() async {

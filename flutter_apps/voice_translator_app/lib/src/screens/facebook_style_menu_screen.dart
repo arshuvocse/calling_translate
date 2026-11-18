@@ -1754,14 +1754,18 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
   }
 
   void _showCountriesDirectorySheet(BuildContext context) {
+    final appState = context.read<AppState>();
+    final user = appState.currentUser;
     showDialog(
       context: context,
       builder: (ctx) => RegionLanguageSelectorDialog(
-        currentSourceLang: 'en',
-        currentTargetLang: 'bn',
-        onSave: (src, tgt) {
+        currentSourceLang: user?.preferredSourceLanguage ?? 'bn-BD',
+        currentTargetLang: user?.preferredTargetLanguage ?? 'en-US',
+        onSave: (src, tgt) async {
+          await appState.updateLanguagesAndRegion(src, tgt);
+          if (!context.mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Region & Languages updated ($src → $tgt) across 193 Countries!')),
+            SnackBar(content: Text('Region & Languages saved ($src → $tgt)')),
           );
         },
       ),

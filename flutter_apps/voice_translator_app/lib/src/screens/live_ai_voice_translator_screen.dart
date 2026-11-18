@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../app_state.dart';
 import '../models.dart';
+import '../services/platform_audio_bridge.dart';
 import '../theme/app_theme.dart';
 import '../widgets/region_language_selector_dialog.dart';
 import 'call_screen.dart';
@@ -34,6 +35,7 @@ class _LiveAiVoiceTranslatorScreenState
   String _searchQuery = '';
   String _sourceLang = 'bn-BD';
   String _targetLang = 'en-US';
+  String _syncedUserLangKey = '';
 
   @override
   void initState() {
@@ -45,19 +47,28 @@ class _LiveAiVoiceTranslatorScreenState
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final user = context.read<AppState>().currentUser;
-      if (user != null) {
-        setState(() {
-          _sourceLang = user.preferredSourceLanguage.isNotEmpty
-              ? user.preferredSourceLanguage
-              : 'bn-BD';
-          _targetLang = user.preferredTargetLanguage.isNotEmpty
-              ? user.preferredTargetLanguage
-              : 'en-US';
-        });
-      }
       context.read<AppState>().loadUsers();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final user = context.watch<AppState>().currentUser;
+    if (user != null) {
+      final src = user.preferredSourceLanguage.isNotEmpty
+          ? user.preferredSourceLanguage
+          : 'bn-BD';
+      final tgt = user.preferredTargetLanguage.isNotEmpty
+          ? user.preferredTargetLanguage
+          : 'en-US';
+      final key = '$src|$tgt';
+      if (key != _syncedUserLangKey) {
+        _syncedUserLangKey = key;
+        _sourceLang = src;
+        _targetLang = tgt;
+      }
+    }
   }
 
   @override
@@ -476,6 +487,7 @@ class _LiveAiVoiceTranslatorScreenState
               icon: const Icon(Icons.call, color: Colors.white, size: 20),
               tooltip: 'Start Live AI Voice Call',
               onPressed: () {
+                PlatformAudioBridge.resumeWebAudio();
                 Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => CallScreen.outgoing(
@@ -505,6 +517,7 @@ class _LiveAiVoiceTranslatorScreenState
               icon: const Icon(Icons.videocam, color: Colors.white, size: 20),
               tooltip: 'Start Live AI Video Call',
               onPressed: () {
+                PlatformAudioBridge.resumeWebAudio();
                 Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => CallScreen.outgoing(

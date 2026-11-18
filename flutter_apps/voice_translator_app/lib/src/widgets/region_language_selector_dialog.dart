@@ -190,8 +190,27 @@ class _RegionLanguageSelectorDialogState extends State<RegionLanguageSelectorDia
             r.nativeName.toLowerCase().contains(_searchFilter) ||
             r.code.toLowerCase().contains(_searchFilter)).toList();
 
-    final availableRegions = filteredRegions.isNotEmpty ? filteredRegions : regions;
-    final currentValue = availableRegions.any((r) => r.code == value) ? value : availableRegions.first.code;
+    final baseList = filteredRegions.isNotEmpty ? filteredRegions : regions;
+    final availableRegions = <RegionLanguageOption>[];
+    final seenCodes = <String>{};
+
+    // Always keep the active selection in items so searching for the other
+    // field's country never silently switches this dropdown's displayed value.
+    if (!baseList.any((r) => r.code == value)) {
+      final currentMatch = regions.where((r) => r.code == value).firstOrNull;
+      if (currentMatch != null && seenCodes.add(currentMatch.code)) {
+        availableRegions.add(currentMatch);
+      }
+    }
+    for (final r in baseList) {
+      if (seenCodes.add(r.code)) {
+        availableRegions.add(r);
+      }
+    }
+
+    final currentValue = availableRegions.any((r) => r.code == value)
+        ? value
+        : availableRegions.first.code;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12),

@@ -38,6 +38,8 @@ class PlatformAudioBridge {
 
   static void setWebRemoteAudioMuted(bool muted) {}
 
+  static bool isWebAudioPlaybackBlocked() => false;
+
   static void detachWebVoiceChanger() {}
 
   static bool playBase64WithEffect(

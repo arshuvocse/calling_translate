@@ -8,6 +8,7 @@ import '../app_state.dart';
 import '../config.dart';
 import '../incoming_ringtone.dart';
 import '../models.dart';
+import '../services/platform_audio_bridge.dart';
 import 'call_screen.dart';
 import 'chat_screen.dart';
 
@@ -212,7 +213,10 @@ class _UserListScreenState extends State<UserListScreen> {
               child: const Text('Reject'),
             ),
             FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
+              onPressed: () {
+                PlatformAudioBridge.resumeWebAudio();
+                Navigator.of(context).pop(true);
+              },
               child: const Text('Accept'),
             ),
           ],
@@ -299,20 +303,26 @@ class _UserTile extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.call),
             tooltip: 'Audio Call',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => CallScreen.outgoing(remoteUser: user, isVideo: false),
-              ),
-            ),
+            onPressed: () {
+              PlatformAudioBridge.resumeWebAudio();
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => CallScreen.outgoing(remoteUser: user, isVideo: false),
+                ),
+              );
+            },
           ),
           IconButton(
             icon: const Icon(Icons.videocam),
             tooltip: 'Video Call',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => CallScreen.outgoing(remoteUser: user, isVideo: true),
-              ),
-            ),
+            onPressed: () {
+              PlatformAudioBridge.resumeWebAudio();
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => CallScreen.outgoing(remoteUser: user, isVideo: true),
+                ),
+              );
+            },
           ),
         ],
       ),

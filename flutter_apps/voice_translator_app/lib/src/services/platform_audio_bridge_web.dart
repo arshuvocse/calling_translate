@@ -88,6 +88,15 @@ class PlatformAudioBridge {
     } catch (_) {}
   }
 
+  static bool isWebAudioPlaybackBlocked() {
+    try {
+      final res = _skayHighAudio?.callMethod('isAudioPlaybackBlocked'.toJS);
+      return (res as JSBoolean?)?.toDart ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static void detachWebVoiceChanger() {
     try {
       _skayHighAudio?.callMethod('detachVoiceChanger'.toJS);

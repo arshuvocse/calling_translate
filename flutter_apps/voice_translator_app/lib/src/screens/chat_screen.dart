@@ -10,6 +10,7 @@ import '../config.dart';
 import '../models.dart';
 import '../services/global_countries_data.dart';
 import '../services/offline_messaging_queue.dart';
+import '../services/platform_audio_bridge.dart';
 import '../services/realtime_voice_changer_service.dart';
 import '../theme/app_theme.dart';
 import 'call_screen.dart';
@@ -74,6 +75,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _startFullScreenCall(bool isVideo) {
+    PlatformAudioBridge.resumeWebAudio();
     if (widget.onStartCall != null) {
       widget.onStartCall!(widget.remoteUser, isVideo);
       return;

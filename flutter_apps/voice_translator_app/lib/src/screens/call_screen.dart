@@ -187,24 +187,29 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     if (!_languagesInitialized) {
       _languagesInitialized = true;
       final currentUser = context.read<AppState>().currentUser;
+      final prefSource = currentUser?.preferredSourceLanguage ?? '';
+      final prefTarget = currentUser?.preferredTargetLanguage ?? '';
       if (widget.isIncoming) {
         sourceLanguage = LanguageConfig.resolve(
-          widget.incomingSourceLanguage ?? currentUser?.preferredSourceLanguage ?? 'bn-BD',
+          prefSource.isNotEmpty
+              ? prefSource
+              : (widget.incomingSourceLanguage ?? 'bn-BD'),
         ).code;
         targetLanguage = LanguageConfig.resolve(
-          widget.incomingTargetLanguage ??
-              (widget.remoteUser.preferredSourceLanguage.isNotEmpty
-                  ? widget.remoteUser.preferredSourceLanguage
-                  : (currentUser?.preferredTargetLanguage ?? 'en-US')),
+          prefTarget.isNotEmpty
+              ? prefTarget
+              : (widget.incomingTargetLanguage ??
+                  (widget.remoteUser.preferredSourceLanguage.isNotEmpty
+                      ? widget.remoteUser.preferredSourceLanguage
+                      : 'en-US')),
         ).code;
       } else {
         sourceLanguage = LanguageConfig.resolve(
-          currentUser?.preferredSourceLanguage ?? 'bn-BD',
+          prefSource.isNotEmpty ? prefSource : 'bn-BD',
         ).code;
-        final userPrefTarget = currentUser?.preferredTargetLanguage ?? '';
         targetLanguage = LanguageConfig.resolve(
-          userPrefTarget.isNotEmpty
-              ? userPrefTarget
+          prefTarget.isNotEmpty
+              ? prefTarget
               : (widget.remoteUser.preferredSourceLanguage.isNotEmpty
                   ? widget.remoteUser.preferredSourceLanguage
                   : 'en-US'),
@@ -1899,7 +1904,10 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       if (!_isCurrentCall(map)) return;
       final remoteSpeakingLang = _stringValue(map, 'sourceLanguage');
       if (remoteSpeakingLang != null && remoteSpeakingLang.isNotEmpty && mounted) {
-        setState(() => targetLanguage = remoteSpeakingLang);
+        final info = LanguageConfig.resolve(remoteSpeakingLang);
+        setState(() {
+          statusMessage = 'Partner speaking in ${info.flagEmoji} ${info.displayName}';
+        });
       }
     });
 
@@ -2248,11 +2256,12 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   void _openCallLanguageSheet() {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       backgroundColor: const Color(0xFF1E293B),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) => StatefulBuilder(
+      builder: (sheetModalCtx) => StatefulBuilder(
         builder: (sheetContext, setSheetState) => SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -2260,6 +2269,19 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                 _buildHeaderBanner(),
                 const SizedBox(height: 12),
                 _buildLanguageSelectorPanel(onUpdated: () => setSheetState(() {})),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF38BDF8),
+                      foregroundColor: const Color(0xFF0F172A),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    onPressed: () => Navigator.of(sheetModalCtx).pop(),
+                    child: const Text('Done', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ),
               ],
             ),
           ),

@@ -394,5 +394,114 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.textContaining('hi-IN'), findsOneWidget);
   });
+
+  testWidgets('CallScreen in-call language sheet changes speaking and target languages live', (tester) async {
+    final state = AppState();
+    state.currentUser = AuthUser(
+      userId: '11111111-1111-1111-1111-111111111111',
+      displayName: 'Caller',
+      email: 'caller@example.com',
+      token: 'demo-token-qa',
+      preferredSourceLanguage: 'hi-IN',
+      preferredTargetLanguage: 'en-US',
+    );
+    final remote = AppUser(
+      id: '22222222-2222-2222-2222-222222222222',
+      displayName: 'Araful',
+      email: 'araful@example.com',
+      preferredSourceLanguage: 'bn-BD',
+      preferredTargetLanguage: 'en-US',
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: state,
+        child: MaterialApp(
+          home: CallScreen.outgoing(remoteUser: remote, isVideo: false),
+        ),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('ORIGINAL (hi-IN)'), findsOneWidget);
+    expect(find.text('TRANSLATED VOICE (en-US)'), findsOneWidget);
+
+    // Open in-call language selector sheet
+    await tester.tap(find.text(' ➔ '));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    // Change speaking language
+    await tester.ensureVisible(find.text('Hindi (India)'));
+    await tester.tap(find.text('Hindi (India)'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.enterText(find.byType(TextField), 'Saudi Arabia');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Arabic (Saudi Arabia)').last);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    // Change target language
+    await tester.ensureVisible(find.text('English (United States)'));
+    await tester.tap(find.text('English (United States)'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.enterText(find.byType(TextField), 'Japan');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Japanese (Japan)').last);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    await tester.tap(find.text('Done'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text('ORIGINAL (ar-SA)'), findsOneWidget);
+    expect(find.text('TRANSLATED VOICE (ja-JP)'), findsOneWidget);
+    expect(state.currentUser?.preferredSourceLanguage, 'ar-SA');
+    expect(state.currentUser?.preferredTargetLanguage, 'ja-JP');
+  });
+
+  testWidgets('CallScreen incoming preserves local user preferred languages over caller payload', (tester) async {
+    final state = AppState();
+    state.currentUser = AuthUser(
+      userId: '22222222-2222-2222-2222-222222222222',
+      displayName: 'Araful',
+      email: 'araful@example.com',
+      token: 'demo-token-qa',
+      preferredSourceLanguage: 'ar-SA',
+      preferredTargetLanguage: 'ja-JP',
+    );
+    final caller = AppUser(
+      id: '11111111-1111-1111-1111-111111111111',
+      displayName: 'Caller',
+      email: 'caller@example.com',
+      preferredSourceLanguage: 'bn-BD',
+      preferredTargetLanguage: 'en-US',
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: state,
+        child: MaterialApp(
+          home: CallScreen.incoming(
+            remoteUser: caller,
+            incomingCallSessionId: '33333333-3333-3333-3333-333333333333',
+            incomingCallerName: 'Caller',
+            incomingSourceLanguage: 'en-US',
+            incomingTargetLanguage: 'hi-IN',
+            isVideo: false,
+          ),
+        ),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.byIcon(Icons.call));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('ORIGINAL (ar-SA)'), findsOneWidget);
+    expect(find.text('TRANSLATED VOICE (ja-JP)'), findsOneWidget);
+  });
 }
 

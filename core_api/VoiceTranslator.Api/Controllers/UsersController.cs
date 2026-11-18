@@ -342,8 +342,16 @@ public sealed class UsersController(IApplicationDbContext dbContext, IUsernameVa
         if (!string.IsNullOrWhiteSpace(request.Country)) user.Country = request.Country.Trim();
         if (!string.IsNullOrWhiteSpace(request.AvatarUrl)) user.AvatarUrl = request.AvatarUrl.Trim();
         if (!string.IsNullOrWhiteSpace(request.CoverPhotoUrl)) user.CoverPhotoUrl = request.CoverPhotoUrl.Trim();
-        if (!string.IsNullOrWhiteSpace(request.PreferredSourceLanguage)) user.PreferredSourceLanguage = request.PreferredSourceLanguage.Trim();
-        if (!string.IsNullOrWhiteSpace(request.PreferredTargetLanguage)) user.PreferredTargetLanguage = request.PreferredTargetLanguage.Trim();
+        if (!string.IsNullOrWhiteSpace(request.PreferredSourceLanguage))
+        {
+            var trimmedSrc = request.PreferredSourceLanguage.Trim();
+            user.PreferredSourceLanguage = trimmedSrc.Length > 12 ? trimmedSrc[..12] : trimmedSrc;
+        }
+        if (!string.IsNullOrWhiteSpace(request.PreferredTargetLanguage))
+        {
+            var trimmedTgt = request.PreferredTargetLanguage.Trim();
+            user.PreferredTargetLanguage = trimmedTgt.Length > 12 ? trimmedTgt[..12] : trimmedTgt;
+        }
 
         if (request.Profession != null) user.Profession = request.Profession.Trim();
         if (request.Company != null) user.Company = request.Company.Trim();

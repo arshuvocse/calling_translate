@@ -41,20 +41,37 @@
   </div>
   <style>@keyframes shspin{to{transform:rotate(360deg)}}</style>
   <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations().then(function (regs) {
-        for (var i = 0; i < regs.length; i++) {
-          regs[i].unregister();
-        }
-      }).catch(function () {});
-    }
     window.addEventListener('flutter-first-frame', function () {
       var el = document.getElementById('skayhigh-loader');
       if (el) el.remove();
     });
+
+    (function () {
+      function bootFlutter() {
+        var s = document.createElement('script');
+        s.src = 'flutter_bootstrap.js?v=20261118e';
+        s.async = true;
+        document.body.appendChild(s);
+      }
+
+      var swPromise = ('serviceWorker' in navigator)
+        ? navigator.serviceWorker.getRegistrations().then(function (regs) {
+            return Promise.all(regs.map(function (r) { return r.unregister(); }));
+          }).catch(function () {})
+        : Promise.resolve();
+
+      var cachePromise = ('caches' in window)
+        ? caches.keys().then(function (keys) {
+            return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+          }).catch(function () {})
+        : Promise.resolve();
+
+      var timeoutPromise = new Promise(function (resolve) { setTimeout(resolve, 600); });
+      Promise.race([Promise.all([swPromise, cachePromise]), timeoutPromise])
+        .then(bootFlutter, bootFlutter);
+    })();
   </script>
-  <script src="skayhigh_audio_bridge.js?v=20261118d"></script>
-  <script src="flutter_bootstrap.js?v=20261118d" async></script>
+  <script src="skayhigh_audio_bridge.js?v=20261118e"></script>
 </body>
 
 </html>

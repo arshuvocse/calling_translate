@@ -921,6 +921,28 @@
     }
   }
 
+  function installAutoResumeHooks() {
+    if (global.__skayhighAutoResumeInstalled) return;
+    global.__skayhighAutoResumeInstalled = true;
+    var resumeHandler = function () {
+      try {
+        if (ctx && ctx.state === 'suspended') {
+          ensureCtx();
+        }
+        ensureRemoteAudioPlaying();
+      } catch (_) {}
+    };
+    ['pointerdown', 'touchstart', 'click', 'keydown'].forEach(function (evt) {
+      global.addEventListener(evt, resumeHandler, { passive: true, capture: true });
+    });
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) resumeHandler();
+      });
+    }
+  }
+  installAutoResumeHooks();
+
   global.SkayHighAudio = {
     resumeAudioContext: ensureCtx,
     ensureRemoteAudioPlaying: ensureRemoteAudioPlaying,

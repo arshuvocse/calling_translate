@@ -1,6 +1,55 @@
 import os
+import re
 import shutil
 import zipfile
+
+WEB_VERSION = "20261118e"
+
+KILL_SWITCH_SW = """// Self-unregistering kill-switch service worker to purge stale caches on Mobile Chrome
+self.addEventListener('install', function () {
+  self.skipWaiting();
+});
+self.addEventListener('activate', function (event) {
+  event.waitUntil(
+    caches.keys().then(function (keys) {
+      return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+    }).then(function () {
+      return self.registration.unregister();
+    }).then(function () {
+      return self.clients.matchAll({ type: 'window' });
+    }).then(function (clients) {
+      clients.forEach(function (client) {
+        try { client.navigate(client.url); } catch (_) {}
+      });
+    })
+  );
+});
+"""
+
+
+def _harden_web_output(web_dir: str) -> None:
+    # 1. Always ship kill-switch service worker instead of empty file
+    sw_path = os.path.join(web_dir, "flutter_service_worker.js")
+    with open(sw_path, "w", encoding="utf-8") as f:
+        f.write(KILL_SWITCH_SW)
+
+    # 2. Strip serviceWorkerSettings and version main.dart.js in flutter_bootstrap.js
+    bootstrap_path = os.path.join(web_dir, "flutter_bootstrap.js")
+    if os.path.exists(bootstrap_path):
+        with open(bootstrap_path, "r", encoding="utf-8") as f:
+            bootstrap = f.read()
+        bootstrap = re.sub(
+            r'serviceWorkerSettings\s*:\s*\{[^}]*\}\s*,?',
+            '',
+            bootstrap,
+        )
+        bootstrap = bootstrap.replace(
+            '"mainJsPath":"main.dart.js"',
+            f'"mainJsPath":"main.dart.js?v={WEB_VERSION}"',
+        )
+        with open(bootstrap_path, "w", encoding="utf-8") as f:
+            f.write(bootstrap)
+
 
 def package_web():
     workspace = r"D:\my_business\babu\calling_translate"
@@ -10,6 +59,8 @@ def package_web():
     if not os.path.exists(web_dir):
         print(f"Error: web build directory not found at {web_dir}")
         return
+
+    _harden_web_output(web_dir)
         
     print(f"Zipping {web_dir} -> {zip_dest}...")
     if os.path.exists(zip_dest):

@@ -53,13 +53,17 @@ public sealed class MyMemoryTranslationService(
             {
                 var json = await response.Content.ReadAsStringAsync(cancellationToken);
                 using var doc = JsonDocument.Parse(json);
-                if (doc.RootElement.TryGetProperty("responseData", out var respData) &&
+                var statusOk = !doc.RootElement.TryGetProperty("responseStatus", out var statusProp)
+                    || (statusProp.ValueKind == JsonValueKind.Number && statusProp.GetInt32() == 200);
+                if (statusOk &&
+                    doc.RootElement.TryGetProperty("responseData", out var respData) &&
                     respData.TryGetProperty("translatedText", out var transProp))
                 {
                     var result = transProp.GetString();
-                    if (!string.IsNullOrWhiteSpace(result))
+                    if (!string.IsNullOrWhiteSpace(result) &&
+                        !result.StartsWith("MYMEMORY WARNING", StringComparison.OrdinalIgnoreCase))
                     {
-                        return result;
+                        return System.Net.WebUtility.HtmlDecode(result).Trim();
                     }
                 }
             }

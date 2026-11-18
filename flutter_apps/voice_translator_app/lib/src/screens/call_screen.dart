@@ -1013,13 +1013,53 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     );
   }
 
+  static final RegExp _guidPattern = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
+
+  bool _isValidCallGuid(String? id) =>
+      id != null && !id.startsWith('call-') && _guidPattern.hasMatch(id);
+
   void _syncLanguageUpdate({bool persistProfile = true}) {
     final id = callSessionId;
-    if (id != null && hub != null) {
-      hub?.invoke('UpdateCallLanguages', args: <Object>[id, sourceLanguage, targetLanguage]);
+    if (_isValidCallGuid(id) && hub != null) {
+      try {
+        unawaited(
+          Future<void>.sync(() => hub!.invoke('UpdateCallLanguages', args: <Object>[id!, sourceLanguage, targetLanguage]))
+              .catchError((Object e) {
+            debugPrint('[CallScreen] UpdateCallLanguages error: $e');
+          }),
+        );
+      } catch (e) {
+        debugPrint('[CallScreen] UpdateCallLanguages dispatch skipped: $e');
+      }
     }
     if (persistProfile && mounted) {
-      unawaited(context.read<AppState>().updateLanguagesAndRegion(sourceLanguage, targetLanguage));
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      final srcLabel = LanguageConfig.resolve(sourceLanguage).displayName;
+      final tgtLabel = LanguageConfig.resolve(targetLanguage).displayName;
+      unawaited(
+        context.read<AppState>().updateLanguagesAndRegion(sourceLanguage, targetLanguage).then((ok) {
+          if (!mounted) return;
+          if (!ok && messenger != null) {
+            messenger.showSnackBar(
+              const SnackBar(
+                content: Text('Language applied for this call, but server profile save failed.'),
+                backgroundColor: Colors.orange,
+                duration: Duration(seconds: 2),
+              ),
+            );
+          } else if (ok && messenger != null) {
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text('Call language: $srcLabel -> $tgtLabel'),
+                backgroundColor: const Color(0xFF0F766E),
+                duration: const Duration(seconds: 2),
+              ),
+            );
+          }
+        }),
+      );
     }
   }
 
@@ -1042,63 +1082,66 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                 lang.nativeName.toLowerCase().contains(q) ||
                 lang.code.toLowerCase().contains(q);
           }).toList();
-          return DraggableScrollableSheet(
-            initialChildSize: 0.72,
-            maxChildSize: 0.92,
-            minChildSize: 0.45,
-            expand: false,
-            builder: (_, scrollCtrl) => Column(
-              children: [
-                const SizedBox(height: 12),
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  isSource ? 'Select My Speaking Language' : 'Select Target Translation Language',
-                  style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  child: TextField(
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
-                    onChanged: (v) => setSheetState(() => query = v),
-                    decoration: InputDecoration(
-                      hintText: 'Search language (e.g. Bangla, English, Arabic)...',
-                      hintStyle: const TextStyle(color: Colors.white38, fontSize: 12),
-                      prefixIcon: const Icon(Icons.search, color: Colors.white54, size: 18),
-                      filled: true,
-                      fillColor: Colors.white10,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide.none,
+          return Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+            child: DraggableScrollableSheet(
+              initialChildSize: 0.72,
+              maxChildSize: 0.92,
+              minChildSize: 0.45,
+              expand: false,
+              builder: (_, scrollCtrl) => Column(
+                children: [
+                  const SizedBox(height: 12),
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    isSource ? 'Select My Speaking Language' : 'Select Target Translation Language',
+                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    child: TextField(
+                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      onChanged: (v) => setSheetState(() => query = v),
+                      decoration: InputDecoration(
+                        hintText: 'Search language (e.g. Bangla, English, Arabic)...',
+                        hintStyle: const TextStyle(color: Colors.white38, fontSize: 12),
+                        prefixIcon: const Icon(Icons.search, color: Colors.white54, size: 18),
+                        filled: true,
+                        fillColor: Colors.white10,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide.none,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                       ),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     ),
                   ),
-                ),
-                Expanded(
-                  child: ListView.builder(
-                    controller: scrollCtrl,
-                    itemCount: filtered.length,
-                    itemBuilder: (_, idx) {
-                      final lang = filtered[idx];
-                      final isCurrent = lang.code == LanguageConfig.resolve(currentCode).code;
-                      return ListTile(
-                        leading: Text(lang.flagEmoji, style: const TextStyle(fontSize: 24)),
-                        title: Text(lang.displayName, style: const TextStyle(color: Colors.white, fontSize: 14)),
-                        subtitle: Text(lang.nativeName, style: const TextStyle(color: Colors.white54, fontSize: 12)),
-                        trailing: isCurrent
-                            ? const Icon(Icons.check_circle_rounded, color: Color(0xFF10B981))
-                            : null,
-                        onTap: () => Navigator.pop(ctx, lang),
-                      );
-                    },
+                  Expanded(
+                    child: ListView.builder(
+                      controller: scrollCtrl,
+                      itemCount: filtered.length,
+                      itemBuilder: (_, idx) {
+                        final lang = filtered[idx];
+                        final isCurrent = lang.code == LanguageConfig.resolve(currentCode).code;
+                        return ListTile(
+                          leading: Text(lang.flagEmoji, style: const TextStyle(fontSize: 24)),
+                          title: Text(lang.displayName, style: const TextStyle(color: Colors.white, fontSize: 14)),
+                          subtitle: Text(lang.nativeName, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                          trailing: isCurrent
+                              ? const Icon(Icons.check_circle_rounded, color: Color(0xFF10B981))
+                              : null,
+                          onTap: () => Navigator.pop(ctx, lang),
+                        );
+                      },
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           );
         },
@@ -1113,8 +1156,11 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           targetLanguage = selected.code;
         }
       });
-      onUpdated?.call();
-      _syncLanguageUpdate();
+      if (onUpdated != null) {
+        onUpdated.call();
+      } else {
+        _syncLanguageUpdate();
+      }
     }
   }
 
@@ -2336,24 +2382,34 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
 
   void _invokeAudioChunk(String userId, String audioBase64, int seq) {
     final id = callSessionId;
-    if (id == null || hub == null) return;
+    if (!_isValidCallGuid(id) || hub == null) return;
 
-    hub?.invoke(
-      'SendAudioChunk',
-      args: [
-        {
-          'callSessionId': id,
-          'senderUserId': userId,
-          'sourceLanguage': sourceLanguage,
-          'targetLanguage': targetLanguage,
-          'audioBase64': audioBase64,
-          'sequence': seq,
-          'timestamp': DateTime.now().millisecondsSinceEpoch,
-          'audioFormat': 'pcm16',
-          'voicePreset': _voicePreset.id,
-        },
-      ],
-    );
+    try {
+      unawaited(
+        Future<void>.sync(
+          () => hub!.invoke(
+            'SendAudioChunk',
+            args: [
+              {
+                'callSessionId': id!,
+                'senderUserId': userId,
+                'sourceLanguage': sourceLanguage,
+                'targetLanguage': targetLanguage,
+                'audioBase64': audioBase64,
+                'sequence': seq,
+                'timestamp': DateTime.now().millisecondsSinceEpoch,
+                'audioFormat': 'pcm16',
+                'voicePreset': _voicePreset.id,
+              },
+            ],
+          ),
+        ).catchError((Object e) {
+          debugPrint('[CallScreen] SendAudioChunk failed: $e');
+        }),
+      );
+    } catch (e) {
+      debugPrint('[CallScreen] SendAudioChunk dispatch error: $e');
+    }
   }
 
   void _toggleMute() {

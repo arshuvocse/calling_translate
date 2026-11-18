@@ -805,12 +805,21 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
                           builder: (_) => RegionLanguageSelectorDialog(
                             currentSourceLang: _speakingLanguage,
                             currentTargetLang: _translateTargetLanguage,
-                            onSave: (src, tgt) {
+                            onSave: (src, tgt) async {
+                              final messenger = ScaffoldMessenger.of(context);
                               setState(() {
                                 _speakingLanguage = src;
                                 _translateTargetLanguage = tgt;
                               });
-                              appState.updateLanguagesAndRegion(src, tgt);
+                              final saved = await appState.updateLanguagesAndRegion(src, tgt);
+                              if (!saved) {
+                                messenger.showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Updated for stream, but server sync failed.'),
+                                    backgroundColor: Colors.orange,
+                                  ),
+                                );
+                              }
                             },
                           ),
                         );

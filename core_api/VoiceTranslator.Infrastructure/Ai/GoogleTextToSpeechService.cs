@@ -49,15 +49,14 @@ public sealed class GoogleTextToSpeechService(
             url += $"?key={Uri.EscapeDataString(apiKey)}";
         }
 
+        object voiceSpec = string.IsNullOrWhiteSpace(voiceName)
+            ? new { languageCode = ttsLangCode, ssmlGender }
+            : new { languageCode = ttsLangCode, name = voiceName, ssmlGender };
+
         var payload = new
         {
             input = new { text },
-            voice = new
-            {
-                languageCode = ttsLangCode,
-                name = voiceName,
-                ssmlGender
-            },
+            voice = voiceSpec,
             audioConfig = new
             {
                 audioEncoding = options.AudioEncoding ?? "LINEAR16",

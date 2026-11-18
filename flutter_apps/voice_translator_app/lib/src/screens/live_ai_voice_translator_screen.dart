@@ -84,16 +84,22 @@ class _LiveAiVoiceTranslatorScreenState
       builder: (context) => RegionLanguageSelectorDialog(
         currentSourceLang: _sourceLang,
         currentTargetLang: _targetLang,
-        onSave: (source, target) {
+        onSave: (source, target) async {
+          final appState = context.read<AppState>();
+          final messenger = ScaffoldMessenger.of(context);
           setState(() {
             _sourceLang = source;
             _targetLang = target;
           });
-          context.read<AppState>().updateLanguagesAndRegion(source, target);
-          ScaffoldMessenger.of(context).showSnackBar(
+          final saved = await appState.updateLanguagesAndRegion(source, target);
+          messenger.showSnackBar(
             SnackBar(
-              content: Text('Translation Dialect Updated: $source ➔ $target'),
-              backgroundColor: AppTheme.cosmicAccentPurple,
+              content: Text(
+                saved
+                    ? 'Translation Dialect Updated: $source ➔ $target'
+                    : 'Saved locally, but server sync failed. Please retry.',
+              ),
+              backgroundColor: saved ? AppTheme.cosmicAccentPurple : Colors.orange,
             ),
           );
         },
@@ -568,13 +574,14 @@ class _LiveAiVoiceTranslatorScreenState
       sourceLang: _sourceLang,
       targetLang: _targetLang,
       onOpenLanguageSelector: _openLanguageSelector,
-      onSwapLanguages: () {
+      onSwapLanguages: () async {
+        final appState = context.read<AppState>();
         setState(() {
           final temp = _sourceLang;
           _sourceLang = _targetLang;
           _targetLang = temp;
         });
-        context.read<AppState>().updateLanguagesAndRegion(_sourceLang, _targetLang);
+        await appState.updateLanguagesAndRegion(_sourceLang, _targetLang);
       },
     );
   }

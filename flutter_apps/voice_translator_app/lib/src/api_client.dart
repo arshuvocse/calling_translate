@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'config.dart';
@@ -156,12 +157,22 @@ class ApiClient {
       });
       final headers = {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'};
       final uri = AppConfig.api('/api/users/profile');
-      var response = await http.put(uri, headers: headers, body: payload);
+      // Use POST first (Plesk IIS 10 WebDAV blocks PUT on some configs), with PUT fallback.
+      var response = await http
+          .post(uri, headers: headers, body: payload)
+          .timeout(const Duration(seconds: 15));
       if (response.statusCode == 405) {
-        response = await http.post(uri, headers: headers, body: payload);
+        response = await http
+            .put(uri, headers: headers, body: payload)
+            .timeout(const Duration(seconds: 15));
       }
-      return response.statusCode < 400;
-    } catch (_) {
+      if (response.statusCode >= 400) {
+        debugPrint('[ApiClient] updateProfile failed: ${response.statusCode} ${response.body}');
+        return false;
+      }
+      return true;
+    } catch (e) {
+      debugPrint('[ApiClient] updateProfile error: $e');
       return false;
     }
   }

@@ -40,6 +40,12 @@ public sealed class GoogleTranslationService(
 
         if (string.IsNullOrWhiteSpace(apiKey) && string.IsNullOrWhiteSpace(accessToken))
         {
+            var myMemoryResult = await TryMyMemoryTranslateAsync(text, srcCode, tgtCode, cancellationToken);
+            if (!string.IsNullOrWhiteSpace(myMemoryResult))
+            {
+                return new TranslationResult(myMemoryResult, sourceLanguage, targetLanguage, text.Length, true);
+            }
+
             logger.LogInformation("Google Cloud credentials not configured. Using high-fidelity natural translation for {Src} -> {Tgt}.", srcCode, tgtCode);
             var simResult = FallbackTranslate(text, srcCode, tgtCode);
             return new TranslationResult(simResult, sourceLanguage, targetLanguage, text.Length, true);
@@ -127,10 +133,60 @@ public sealed class GoogleTranslationService(
             }
         }
 
+        // Try free MyMemory fallback before hardcoded phrase table
+        var backupResult = await TryMyMemoryTranslateAsync(text, srcCode, tgtCode, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(backupResult))
+        {
+            return new TranslationResult(backupResult, sourceLanguage, targetLanguage, text.Length, true);
+        }
+
         // Graceful conversational fallback
         logger.LogWarning("Google Translation temporarily unavailable. Using resilient conversational translation.");
         var fallback = FallbackTranslate(text, srcCode, tgtCode);
         return new TranslationResult(fallback, sourceLanguage, targetLanguage, text.Length, false);
+    }
+
+    private async Task<string?> TryMyMemoryTranslateAsync(string text, string srcCode, string tgtCode, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var src = string.IsNullOrWhiteSpace(srcCode) || srcCode.Equals("auto", StringComparison.OrdinalIgnoreCase)
+                ? "en"
+                : srcCode.Split('-')[0].ToLowerInvariant();
+            var tgt = string.IsNullOrWhiteSpace(tgtCode)
+                ? "en"
+                : tgtCode.Split('-')[0].ToLowerInvariant();
+            if (src == tgt) return text;
+
+            var url = $"https://api.mymemory.translated.net/get?q={Uri.EscapeDataString(text)}&langpair={src}|{tgt}";
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(4));
+
+            var resp = await httpClient.GetAsync(url, cts.Token);
+            if (!resp.IsSuccessStatusCode) return null;
+
+            var json = await resp.Content.ReadAsStringAsync(cts.Token);
+            using var doc = JsonDocument.Parse(json);
+            var statusOk = !doc.RootElement.TryGetProperty("responseStatus", out var statusProp)
+                || (statusProp.ValueKind == JsonValueKind.Number && statusProp.GetInt32() == 200);
+            if (statusOk &&
+                doc.RootElement.TryGetProperty("responseData", out var respData) &&
+                respData.TryGetProperty("translatedText", out var transProp))
+            {
+                var translated = transProp.GetString();
+                if (!string.IsNullOrWhiteSpace(translated) &&
+                    !translated.StartsWith("MYMEMORY WARNING", StringComparison.OrdinalIgnoreCase))
+                {
+                    return System.Net.WebUtility.HtmlDecode(translated).Trim();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "MyMemory backup translation failed for {Src}->{Tgt}.", srcCode, tgtCode);
+        }
+
+        return null;
     }
 
     private static string FallbackTranslate(string text, string src, string tgt)

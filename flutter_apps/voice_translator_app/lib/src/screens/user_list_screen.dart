@@ -68,10 +68,18 @@ class _UserListScreenState extends State<UserListScreen> {
                 builder: (context) => RegionLanguageSelectorDialog(
                   currentSourceLang: currentUser.preferredSourceLanguage,
                   currentTargetLang: currentUser.preferredTargetLanguage,
-                  onSave: (source, target) {
-                    state.updateLanguagesAndRegion(source, target);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Region updated: $source -> $target')),
+                  onSave: (source, target) async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    final saved = await state.updateLanguagesAndRegion(source, target);
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          saved
+                              ? 'Region updated: $source -> $target'
+                              : 'Updated locally, but server sync failed.',
+                        ),
+                        backgroundColor: saved ? null : Colors.orange,
+                      ),
                     );
                   },
                 ),

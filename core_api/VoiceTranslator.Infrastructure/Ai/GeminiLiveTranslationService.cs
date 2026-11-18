@@ -52,13 +52,10 @@ public sealed class GeminiLiveTranslationService(
             return new GeminiTranslateResult("", "", Array.Empty<byte>(), request.SourceLanguage, request.TargetLanguage, request.Sequence, 0, true, "wav", utteranceId);
         }
 
-        var processBytes = vadAnalysis.TrimmedAudio.Length > 0 ? vadAnalysis.TrimmedAudio : request.AudioPcmBytes;
+        var processBytes = vadAnalysis.TrimmedAudio.Length >= Math.Max(8000, request.AudioPcmBytes.Length / 2)
+            ? vadAnalysis.TrimmedAudio
+            : request.AudioPcmBytes;
         var wavAudio = EnsureWavHeader(processBytes, request.SampleRate > 0 ? request.SampleRate : 16000, 1, 16);
-
-        var srcInfo = LanguageRegistry.Resolve(request.SourceLanguage);
-        var tgtInfo = LanguageRegistry.Resolve(request.TargetLanguage);
-
-        var apiKey = GetGeminiApiKey();
 
         var sessionKey = (request.CallSessionId, request.SenderUserId);
         var session = ActiveSessions.GetOrAdd(sessionKey, _ => new GeminiSessionState
@@ -68,6 +65,26 @@ public sealed class GeminiLiveTranslationService(
             SourceLanguage = request.SourceLanguage,
             TargetLanguage = request.TargetLanguage
         });
+
+        var effectiveSource = !string.IsNullOrWhiteSpace(request.SourceLanguage)
+            ? request.SourceLanguage.Trim()
+            : (!string.IsNullOrWhiteSpace(session.SourceLanguage) ? session.SourceLanguage : "en-US");
+        var effectiveTarget = !string.IsNullOrWhiteSpace(request.TargetLanguage)
+            ? request.TargetLanguage.Trim()
+            : (!string.IsNullOrWhiteSpace(session.TargetLanguage) ? session.TargetLanguage : "en-US");
+
+        if (!string.Equals(session.SourceLanguage, effectiveSource, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(session.TargetLanguage, effectiveTarget, StringComparison.OrdinalIgnoreCase))
+        {
+            session.SourceLanguage = effectiveSource;
+            session.TargetLanguage = effectiveTarget;
+            session.ClearTurns();
+        }
+
+        var srcInfo = LanguageRegistry.Resolve(effectiveSource);
+        var tgtInfo = LanguageRegistry.Resolve(effectiveTarget);
+
+        var apiKey = GetGeminiApiKey();
 
         // 2. Call Gemini Live Multimodal Translation Engine
         string recognizedText = "";
@@ -115,8 +132,12 @@ public sealed class GeminiLiveTranslationService(
                     generationConfig = new
                     {
                         temperature = 0.2,
-                        maxOutputTokens = 300,
-                        responseMimeType = "application/json"
+                        maxOutputTokens = 1024,
+                        responseMimeType = "application/json",
+                        thinkingConfig = new
+                        {
+                            thinkingBudget = 0
+                        }
                     }
                 };
 
@@ -248,13 +269,29 @@ public sealed class GeminiLiveTranslationService(
         CancellationToken cancellationToken)
     {
         var sessionKey = (callSessionId, userId);
-        if (ActiveSessions.TryGetValue(sessionKey, out var session))
-        {
-            session.SourceLanguage = sourceLanguage;
-            session.TargetLanguage = targetLanguage;
-            logger.LogInformation("[GeminiLive] Updated session languages for CallId={CallId}, User={UserId} to {Src}->{Tgt}",
-                callSessionId, userId, sourceLanguage, targetLanguage);
-        }
+        var session = ActiveSessions.AddOrUpdate(
+            sessionKey,
+            _ => new GeminiSessionState
+            {
+                CallSessionId = callSessionId,
+                UserId = userId,
+                SourceLanguage = sourceLanguage,
+                TargetLanguage = targetLanguage
+            },
+            (_, existing) =>
+            {
+                if (!string.Equals(existing.SourceLanguage, sourceLanguage, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(existing.TargetLanguage, targetLanguage, StringComparison.OrdinalIgnoreCase))
+                {
+                    existing.SourceLanguage = sourceLanguage;
+                    existing.TargetLanguage = targetLanguage;
+                    existing.ClearTurns();
+                }
+                return existing;
+            });
+
+        logger.LogInformation("[GeminiLive] Updated session languages for CallId={CallId}, User={UserId} to {Src}->{Tgt}",
+            session.CallSessionId, session.UserId, session.SourceLanguage, session.TargetLanguage);
 
         return Task.CompletedTask;
     }
@@ -443,5 +480,10 @@ public sealed class GeminiLiveTranslationService(
         }
 
         public IReadOnlyList<string> GetRecentContext() => _recentTurns.ToArray();
+
+        public void ClearTurns()
+        {
+            while (_recentTurns.TryDequeue(out _)) { }
+        }
     }
 }

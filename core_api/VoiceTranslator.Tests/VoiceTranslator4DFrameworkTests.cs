@@ -901,5 +901,95 @@ public class VoiceTranslator4DFrameworkTests
         Assert.Equal(3, parameters.Length);
         Assert.Equal(typeof(Guid?), parameters[2].ParameterType);
     }
+
+    [Fact]
+    public void LanguageRegistry_Resolve_SupportsExpandedGlobalDialectsAndAvoidsInvalidVoices()
+    {
+        var ur = VoiceTranslator.Application.Languages.LanguageRegistry.Resolve("ur-PK");
+        Assert.Equal("ur", ur.TranslationCode);
+        Assert.Equal("ur-PK", ur.SttLanguageCode);
+
+        var zhTw = VoiceTranslator.Application.Languages.LanguageRegistry.Resolve("zh-TW");
+        Assert.Equal("zh-TW", zhTw.TranslationCode);
+        Assert.Equal("cmn-Hant-TW", zhTw.SttLanguageCode);
+
+        var ta = VoiceTranslator.Application.Languages.LanguageRegistry.Resolve("ta-IN");
+        Assert.Equal("ta", ta.TranslationCode);
+
+        var unknown = VoiceTranslator.Application.Languages.LanguageRegistry.Resolve("zz-TEST");
+        Assert.Equal(string.Empty, unknown.TtsDefaultVoiceName);
+    }
+
+    [Fact]
+    public void VoiceActivityDetector_Analyze_PreservesPrePostRollSpeechPadding()
+    {
+        var vad = new VoiceTranslator.Infrastructure.Ai.VoiceActivityDetector();
+        // 1 second of 16kHz 16-bit mono PCM (32,000 bytes) with speech burst at sample 8000..8400
+        var pcm = new byte[32000];
+        for (int s = 8000; s < 8400; s++)
+        {
+            short val = (short)(Math.Sin(s * 0.2) * 12000);
+            pcm[s * 2] = (byte)(val & 0xFF);
+            pcm[s * 2 + 1] = (byte)((val >> 8) & 0xFF);
+        }
+
+        var analysis = vad.Analyze(pcm);
+        Assert.True(analysis.IsSpeaking);
+        Assert.True(analysis.TrimmedAudio.Length >= 8000);
+    }
+
+    [Fact]
+    public async Task GeminiLiveTranslationService_UpdateSessionLanguagesAsync_UpsertsPreAudioSession()
+    {
+        var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+        var tts = new VoiceTranslator.Infrastructure.Ai.GoogleTextToSpeechService(
+            new HttpClient(),
+            new VoiceTranslator.Infrastructure.Ai.GoogleCloudAuthHelper(
+                new HttpClient(),
+                config,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<VoiceTranslator.Infrastructure.Ai.GoogleCloudAuthHelper>.Instance),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<VoiceTranslator.Infrastructure.Ai.GoogleTextToSpeechService>.Instance);
+        var vad = new VoiceTranslator.Infrastructure.Ai.VoiceActivityDetector();
+        var vp = new VoiceTranslator.Infrastructure.Ai.VoicePreservationService();
+        var gemini = new VoiceTranslator.Infrastructure.Ai.GeminiLiveTranslationService(
+            new HttpClient(),
+            config,
+            tts,
+            vad,
+            new _StubUsageTracker(),
+            vp,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<VoiceTranslator.Infrastructure.Ai.GeminiLiveTranslationService>.Instance);
+
+        var callId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        await gemini.UpdateSessionLanguagesAsync(callId, userId, "bn-BD", "ja-JP", CancellationToken.None);
+
+        var pcm = new byte[16000];
+        for (int s = 1000; s < 3000; s++)
+        {
+            short val = (short)(Math.Sin(s * 0.2) * 10000);
+            pcm[s * 2] = (byte)(val & 0xFF);
+            pcm[s * 2 + 1] = (byte)((val >> 8) & 0xFF);
+        }
+
+        var result = await gemini.TranslateLiveAudioAsync(
+            new VoiceTranslator.Application.Abstractions.GeminiTranslateRequest(
+                CallSessionId: callId,
+                SenderUserId: userId,
+                SourceLanguage: "",
+                TargetLanguage: "",
+                AudioPcmBytes: pcm,
+                Sequence: 1,
+                UtteranceId: null,
+                SampleRate: 16000),
+            CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+    }
+
+    private sealed class _StubUsageTracker : IAiUsageTrackingService
+    {
+        public Task TrackUsageAsync(AiUsageRecord record, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
 }
 

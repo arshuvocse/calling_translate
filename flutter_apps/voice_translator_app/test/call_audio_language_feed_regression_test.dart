@@ -503,5 +503,53 @@ void main() {
     expect(find.text('ORIGINAL (ar-SA)'), findsOneWidget);
     expect(find.text('TRANSLATED VOICE (ja-JP)'), findsOneWidget);
   });
+
+  testWidgets('RegionLanguageSelectorDialog preserves fr-CA and ta-IN cleanly with soft keyboard open', (tester) async {
+    String? savedSrc;
+    String? savedTgt;
+
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      tester.view.resetViewInsets();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => ElevatedButton(
+              onPressed: () {
+                showDialog<void>(
+                  context: ctx,
+                  builder: (_) => RegionLanguageSelectorDialog(
+                    currentSourceLang: 'fr-CA',
+                    currentTargetLang: 'ta-IN',
+                    onSave: (src, tgt) {
+                      savedSrc = src;
+                      savedTgt = tgt;
+                    },
+                  ),
+                );
+              },
+              child: const Text('OpenLang'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('OpenLang'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save Settings'));
+    await tester.tap(find.text('Save Settings'));
+    await tester.pumpAndSettle();
+
+    expect(savedSrc, 'fr-CA');
+    expect(savedTgt, 'ta-IN');
+  });
 }
 

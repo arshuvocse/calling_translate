@@ -36,7 +36,9 @@ Future<void> showGroupLanguagePickerSheet(
               lang.nativeName.toLowerCase().contains(q) ||
               lang.code.toLowerCase().contains(q);
         }).toList();
-        return DraggableScrollableSheet(
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          child: DraggableScrollableSheet(
           initialChildSize: 0.72,
           maxChildSize: 0.92,
           minChildSize: 0.45,
@@ -102,19 +104,34 @@ Future<void> showGroupLanguagePickerSheet(
               ),
             ],
           ),
+        ),
         );
       },
     ),
   );
 
   if (selected != null && context.mounted) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
     await conf.setMyLanguage(selected);
     if (context.mounted) {
       final appState = context.read<AppState>();
-      unawaited(appState.updateLanguagesAndRegion(
+      final saved = await appState.updateLanguagesAndRegion(
         selected.code,
         appState.currentUser?.preferredTargetLanguage ?? 'en-US',
-      ));
+      );
+      if (messenger != null) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              saved
+                  ? 'Conference language: ${selected.flagEmoji} ${selected.displayName}'
+                  : 'Language active in call, but server profile save failed.',
+            ),
+            backgroundColor: saved ? const Color(0xFF0F766E) : Colors.orange,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
     }
   }
 }

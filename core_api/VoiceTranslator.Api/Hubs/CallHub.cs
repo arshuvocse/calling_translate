@@ -114,65 +114,103 @@ public sealed class CallHub(
         await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslationStatusChanged",
             new TranslationStatusDto(request.CallSessionId, senderUserId, "translating", UtteranceId: utteranceId), Context.ConnectionAborted);
 
+        var effectiveSource = !string.IsNullOrWhiteSpace(request.SourceLanguage)
+            ? request.SourceLanguage.Trim()
+            : (!string.IsNullOrWhiteSpace(senderParticipant.SourceLanguage) ? senderParticipant.SourceLanguage : "en-US");
+        var effectiveTarget = !string.IsNullOrWhiteSpace(request.TargetLanguage)
+            ? request.TargetLanguage.Trim()
+            : (!string.IsNullOrWhiteSpace(senderParticipant.TargetLanguage) ? senderParticipant.TargetLanguage : "en-US");
+
+        if (!string.Equals(senderParticipant.SourceLanguage, effectiveSource, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(senderParticipant.TargetLanguage, effectiveTarget, StringComparison.OrdinalIgnoreCase))
+        {
+            senderParticipant.SourceLanguage = effectiveSource;
+            senderParticipant.TargetLanguage = effectiveTarget;
+            await dbContext.SaveChangesAsync(Context.ConnectionAborted);
+            await geminiLiveService.UpdateSessionLanguagesAsync(
+                request.CallSessionId,
+                senderUserId,
+                effectiveSource,
+                effectiveTarget,
+                Context.ConnectionAborted);
+        }
+
+        var normalizedRequest = request with
+        {
+            SourceLanguage = effectiveSource,
+            TargetLanguage = effectiveTarget,
+        };
+
         try
         {
-            var response = await translationProcessor.ProcessAsync(request, Context.ConnectionAborted);
+            var response = await translationProcessor.ProcessAsync(normalizedRequest, Context.ConnectionAborted);
 
-            if (response.IsSpeaking && !string.IsNullOrWhiteSpace(response.TranslatedText))
+            var hasSource = response.IsSpeaking && !string.IsNullOrWhiteSpace(response.SourceText);
+            var hasTranslated = response.IsSpeaking && !string.IsNullOrWhiteSpace(response.TranslatedText);
+
+            if (hasSource || hasTranslated)
             {
                 var timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-                // 1. Broadcast original speech recognition event to sender and receiver
-                var speechEvent = new SpeechRecognitionEventDto(
-                    request.CallSessionId,
-                    senderUserId,
-                    request.SourceLanguage,
-                    response.SourceText,
-                    true,
-                    timestamp,
-                    utteranceId);
+                if (hasSource)
+                {
+                    // 1. Broadcast original speech recognition event to sender
+                    var speechEvent = new SpeechRecognitionEventDto(
+                        request.CallSessionId,
+                        senderUserId,
+                        effectiveSource,
+                        response.SourceText,
+                        true,
+                        timestamp,
+                        utteranceId);
 
-                await Clients.Group(UserGroup(senderUserId)).SendAsync("SpeechRecognized", speechEvent, Context.ConnectionAborted);
+                    await Clients.Group(UserGroup(senderUserId)).SendAsync("SpeechRecognized", speechEvent, Context.ConnectionAborted);
+                }
 
-                // 2. Broadcast translated voice and subtitles to recipient
-                var chunkDto = new TranslatedAudioChunkDto(
-                    CallId: request.CallSessionId,
-                    SpeakerId: senderUserId,
-                    UtteranceId: utteranceId,
-                    Sequence: response.Sequence,
-                    SourceLanguage: request.SourceLanguage,
-                    TargetLanguage: request.TargetLanguage,
-                    AudioFormat: response.AudioFormat,
-                    Subtitle: response.TranslatedText,
-                    AudioData: response.TranslatedAudioBase64,
-                    // Backward-compatible properties
-                    CallSessionId: request.CallSessionId,
-                    SenderUserId: senderUserId,
-                    OriginalSubtitle: response.SourceText,
-                    TranslatedSubtitle: response.TranslatedText,
-                    AudioBase64: response.TranslatedAudioBase64,
-                    Timestamp: timestamp,
-                    DurationMs: response.DurationMs,
-                    IsFinal: true,
-                    VoicePreset: request.VoicePreset);
+                if (hasTranslated)
+                {
+                    // 2. Broadcast translated voice and subtitles to recipient
+                    var chunkDto = new TranslatedAudioChunkDto(
+                        CallId: request.CallSessionId,
+                        SpeakerId: senderUserId,
+                        UtteranceId: utteranceId,
+                        Sequence: response.Sequence,
+                        SourceLanguage: effectiveSource,
+                        TargetLanguage: effectiveTarget,
+                        AudioFormat: response.AudioFormat,
+                        Subtitle: response.TranslatedText,
+                        AudioData: response.TranslatedAudioBase64,
+                        CallSessionId: request.CallSessionId,
+                        SenderUserId: senderUserId,
+                        OriginalSubtitle: response.SourceText,
+                        TranslatedSubtitle: response.TranslatedText,
+                        AudioBase64: response.TranslatedAudioBase64,
+                        Timestamp: timestamp,
+                        DurationMs: response.DurationMs,
+                        IsFinal: true,
+                        VoicePreset: request.VoicePreset);
 
-                // Legacy TranslationReceived event for older clients
-                var legacyMessage = new TranslatedAudioMessage(
-                    request.CallSessionId,
-                    senderUserId,
-                    response.TranslatedText,
-                    response.TranslatedAudioBase64,
-                    response.SourceText,
-                    response.Sequence,
-                    request.SourceLanguage,
-                    request.TargetLanguage);
+                    var legacyMessage = new TranslatedAudioMessage(
+                        request.CallSessionId,
+                        senderUserId,
+                        response.TranslatedText,
+                        response.TranslatedAudioBase64,
+                        response.SourceText,
+                        response.Sequence,
+                        effectiveSource,
+                        effectiveTarget);
 
-                await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslatedAudioChunk", chunkDto, Context.ConnectionAborted);
-                await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslationReceived", legacyMessage, Context.ConnectionAborted);
+                    await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslatedAudioChunk", chunkDto, Context.ConnectionAborted);
+                    await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslationReceived", legacyMessage, Context.ConnectionAborted);
 
-                // 3. Broadcast speaking state
-                await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslationStatusChanged",
-                    new TranslationStatusDto(request.CallSessionId, senderUserId, "speaking", UtteranceId: utteranceId), Context.ConnectionAborted);
+                    await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslationStatusChanged",
+                        new TranslationStatusDto(request.CallSessionId, senderUserId, "speaking", UtteranceId: utteranceId), Context.ConnectionAborted);
+                }
+                else
+                {
+                    await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslationStatusChanged",
+                        new TranslationStatusDto(request.CallSessionId, senderUserId, "idle", UtteranceId: utteranceId), Context.ConnectionAborted);
+                }
             }
             else
             {

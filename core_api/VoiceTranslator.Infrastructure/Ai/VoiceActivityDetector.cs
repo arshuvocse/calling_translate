@@ -58,9 +58,17 @@ public sealed class VoiceActivityDetector : IVoiceActivityDetectionService
         byte[] trimmedAudio = audioBytes;
         if (firstSpeechIndex >= 0 && lastSpeechIndex > firstSpeechIndex && lastSpeechIndex <= audioBytes.Length)
         {
-            int length = lastSpeechIndex - firstSpeechIndex;
-            trimmedAudio = new byte[length];
-            Array.Copy(audioBytes, firstSpeechIndex, trimmedAudio, 0, length);
+            // Keep 250ms (8000 bytes @ 16kHz 16-bit mono) pre/post roll padding so word onsets/endings aren't clipped,
+            // and never trim down to tiny sub-0.25s fragments when the chunk contains speech.
+            const int paddingBytes = 8000;
+            int paddedStart = Math.Max(0, firstSpeechIndex - paddingBytes);
+            int paddedEnd = Math.Min(audioBytes.Length, lastSpeechIndex + paddingBytes);
+            int length = (paddedEnd - paddedStart) & ~1;
+            if (length >= 8000)
+            {
+                trimmedAudio = new byte[length];
+                Array.Copy(audioBytes, paddedStart, trimmedAudio, 0, length);
+            }
         }
 
         return new VoiceActivityAnalysis(isSpeaking, rms, zcr, durationMs, trimmedAudio);

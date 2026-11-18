@@ -26,22 +26,47 @@ class RegionLanguageSelectorDialog extends StatefulWidget {
   final String currentTargetLang;
   final Function(String sourceLang, String targetLang) onSave;
 
-  static final List<RegionLanguageOption> regions = GlobalCountriesData.allCountries.map((c) {
-    final langInfo = LanguageConfig.resolve(c.defaultLanguageCode);
-    final langPart = langInfo.nativeName.isNotEmpty && langInfo.nativeName != langInfo.displayName
-        ? '${langInfo.displayName} • ${langInfo.nativeName}'
-        : langInfo.displayName;
-    final searchable = '${c.name} ${c.code} ${c.dialCode} ${c.currency} ${c.defaultLanguageCode} ${langInfo.displayName} ${langInfo.nativeName}'
-        .toLowerCase();
-    return RegionLanguageOption(
-      code: c.defaultLanguageCode,
-      name: '${c.name} (${c.code})',
-      flag: c.flag,
-      nativeName: '${langInfo.displayName} • ${c.dialCode}',
-      languageLabel: langPart,
-      searchText: searchable,
-    );
-  }).toList();
+  static final List<RegionLanguageOption> regions = _buildRegions();
+
+  static List<RegionLanguageOption> _buildRegions() {
+    final list = <RegionLanguageOption>[];
+    final seenCodes = <String>{};
+
+    // 1) All 193 countries (keeps 'Country (CC)' display formatting)
+    for (final c in GlobalCountriesData.allCountries) {
+      final langInfo = LanguageConfig.resolve(c.defaultLanguageCode);
+      final langPart = langInfo.nativeName.isNotEmpty && langInfo.nativeName != langInfo.displayName
+          ? '${langInfo.displayName} • ${langInfo.nativeName}'
+          : langInfo.displayName;
+      final searchable = '${c.name} ${c.code} ${c.dialCode} ${c.currency} ${c.defaultLanguageCode} ${langInfo.displayName} ${langInfo.nativeName}'
+          .toLowerCase();
+      seenCodes.add(c.defaultLanguageCode.toLowerCase());
+      list.add(RegionLanguageOption(
+        code: c.defaultLanguageCode,
+        name: '${c.name} (${c.code})',
+        flag: c.flag,
+        nativeName: '${langInfo.displayName} • ${c.dialCode}',
+        languageLabel: langPart,
+        searchText: searchable,
+      ));
+    }
+
+    // 2) Add curated dialects from LanguageConfig not directly mapped as a country default (e.g. fr-CA, ta-IN, zh-TW, yue-HK)
+    for (final lang in LanguageConfig.languages) {
+      if (seenCodes.add(lang.code.toLowerCase())) {
+        final searchable = '${lang.displayName} ${lang.nativeName} ${lang.code}'.toLowerCase();
+        list.add(RegionLanguageOption(
+          code: lang.code,
+          name: lang.displayName,
+          flag: lang.flagEmoji,
+          nativeName: lang.nativeName,
+          languageLabel: lang.displayName,
+          searchText: searchable,
+        ));
+      }
+    }
+    return list;
+  }
 
   const RegionLanguageSelectorDialog({
     super.key,
@@ -69,30 +94,38 @@ class _RegionLanguageSelectorDialogState extends State<RegionLanguageSelectorDia
   }
 
   String _resolveRegionCode(String raw) {
-    final resolved = LanguageConfig.resolve(raw).code;
-    if (regions.any((r) => r.code.toLowerCase() == resolved.toLowerCase())) {
-      return regions.firstWhere((r) => r.code.toLowerCase() == resolved.toLowerCase()).code;
-    }
+    final normalizedRaw = raw.trim();
+    final exactRaw = regions.where((r) => r.code.toLowerCase() == normalizedRaw.toLowerCase()).firstOrNull;
+    if (exactRaw != null) return exactRaw.code;
+
+    final resolved = LanguageConfig.resolve(normalizedRaw).code;
+    final exactResolved = regions.where((r) => r.code.toLowerCase() == resolved.toLowerCase()).firstOrNull;
+    if (exactResolved != null) return exactResolved.code;
+
     final prefix = resolved.split(RegExp(r'[-_]')).first.toLowerCase();
     for (final r in regions) {
-      if (r.code.toLowerCase().startsWith(prefix)) return r.code;
+      if (r.code.split(RegExp(r'[-_]')).first.toLowerCase() == prefix) return r.code;
     }
     return regions.first.code;
   }
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440, maxHeight: 600),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    return AnimatedPadding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      duration: const Duration(milliseconds: 150),
+      child: Dialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440, maxHeight: 620),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
               Row(
                 children: [
                   const Icon(Icons.public, color: Color(0xFF6366F1), size: 24),
@@ -204,33 +237,39 @@ class _RegionLanguageSelectorDialogState extends State<RegionLanguageSelectorDia
               ),
               const SizedBox(height: 20),
 
-              // Save / Cancel Buttons
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Cancel', style: TextStyle(color: Colors.black54)),
-                  ),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF6366F1),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              // Save / Cancel Buttons (Wrap prevents horizontal overflow on narrow 360px phones)
+              Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Cancel', style: TextStyle(color: Colors.black54)),
                     ),
-                    onPressed: () {
-                      widget.onSave(_selectedSource, _selectedTarget);
-                      Navigator.of(context).pop();
-                    },
-                    child: const Text('Save Settings', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                  ),
-                ],
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF6366F1),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                      ),
+                      onPressed: () {
+                        widget.onSave(_selectedSource, _selectedTarget);
+                        Navigator.of(context).pop();
+                      },
+                      child: const Text('Save Settings', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
       ),
+    ),
     );
   }
 

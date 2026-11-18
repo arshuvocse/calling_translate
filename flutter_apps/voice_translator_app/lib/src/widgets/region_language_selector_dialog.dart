@@ -8,12 +8,16 @@ class RegionLanguageOption {
   final String name;
   final String flag;
   final String nativeName;
+  final String languageLabel;
+  final String searchText;
 
   const RegionLanguageOption({
     required this.code,
     required this.name,
     required this.flag,
     required this.nativeName,
+    required this.languageLabel,
+    required this.searchText,
   });
 }
 
@@ -23,11 +27,19 @@ class RegionLanguageSelectorDialog extends StatefulWidget {
   final Function(String sourceLang, String targetLang) onSave;
 
   static final List<RegionLanguageOption> regions = GlobalCountriesData.allCountries.map((c) {
+    final langInfo = LanguageConfig.resolve(c.defaultLanguageCode);
+    final langPart = langInfo.nativeName.isNotEmpty && langInfo.nativeName != langInfo.displayName
+        ? '${langInfo.displayName} • ${langInfo.nativeName}'
+        : langInfo.displayName;
+    final searchable = '${c.name} ${c.code} ${c.dialCode} ${c.currency} ${c.defaultLanguageCode} ${langInfo.displayName} ${langInfo.nativeName}'
+        .toLowerCase();
     return RegionLanguageOption(
       code: c.defaultLanguageCode,
       name: '${c.name} (${c.code})',
       flag: c.flag,
-      nativeName: '${c.name} • ${c.dialCode} [${c.currency}]',
+      nativeName: '${langInfo.displayName} • ${c.dialCode}',
+      languageLabel: langPart,
+      searchText: searchable,
     );
   }).toList();
 
@@ -119,7 +131,7 @@ class _RegionLanguageSelectorDialogState extends State<RegionLanguageSelectorDia
                   style: const TextStyle(fontSize: 13),
                   decoration: const InputDecoration(
                     icon: Icon(Icons.search, size: 18, color: Colors.black45),
-                    hintText: 'Search country or language (e.g. Bangladesh, UK)...',
+                    hintText: 'Search country or language (e.g. Bangla, Saudi, UK)...',
                     hintStyle: TextStyle(color: Colors.black38, fontSize: 12),
                     border: InputBorder.none,
                     isDense: true,
@@ -128,10 +140,50 @@ class _RegionLanguageSelectorDialogState extends State<RegionLanguageSelectorDia
                   onChanged: (val) => setState(() => _searchFilter = val.trim().toLowerCase()),
                 ),
               ),
-              const SizedBox(height: 14),
+              if (_searchFilter.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Builder(
+                  builder: (_) {
+                    final matchCount = regions.where((r) => r.searchText.contains(_searchFilter)).length;
+                    return Text(
+                      matchCount > 0
+                          ? 'Found $matchCount matching countries — tap dropdown below to choose'
+                          : 'No country or language matched "$_searchFilter" — showing all 195',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: matchCount > 0 ? const Color(0xFF059669) : const Color(0xFFD97706),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    );
+                  },
+                ),
+              ],
+              const SizedBox(height: 12),
 
               // Source Language Selector
-              const Text('My Speaking Language & Region:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text('My Speaking Language & Region:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      setState(() {
+                        final tmp = _selectedSource;
+                        _selectedSource = _selectedTarget;
+                        _selectedTarget = tmp;
+                      });
+                    },
+                    icon: const Icon(Icons.swap_vert_rounded, size: 16),
+                    label: const Text('Swap', style: TextStyle(fontSize: 11.5)),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 6),
               _buildDropdown(
                 value: _selectedSource,
@@ -185,10 +237,7 @@ class _RegionLanguageSelectorDialogState extends State<RegionLanguageSelectorDia
   Widget _buildDropdown({required String value, required ValueChanged<String?> onChanged}) {
     final filteredRegions = _searchFilter.isEmpty
         ? regions
-        : regions.where((r) =>
-            r.name.toLowerCase().contains(_searchFilter) ||
-            r.nativeName.toLowerCase().contains(_searchFilter) ||
-            r.code.toLowerCase().contains(_searchFilter)).toList();
+        : regions.where((r) => r.searchText.contains(_searchFilter)).toList();
 
     final baseList = filteredRegions.isNotEmpty ? filteredRegions : regions;
     final availableRegions = <RegionLanguageOption>[];
@@ -231,15 +280,27 @@ class _RegionLanguageSelectorDialogState extends State<RegionLanguageSelectorDia
               child: Row(
                 children: [
                   Text(item.flag, style: const TextStyle(fontSize: 18)),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
+                    flex: 3,
                     child: Text(
                       item.name,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
                     ),
                   ),
-                  Text(item.nativeName, style: const TextStyle(fontSize: 11, color: Colors.black45)),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    flex: 2,
+                    child: Text(
+                      item.nativeName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: const TextStyle(fontSize: 10.5, color: Colors.black54),
+                    ),
+                  ),
                 ],
               ),
             );

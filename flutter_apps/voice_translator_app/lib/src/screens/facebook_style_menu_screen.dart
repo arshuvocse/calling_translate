@@ -1762,10 +1762,16 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
         currentSourceLang: user?.preferredSourceLanguage ?? 'bn-BD',
         currentTargetLang: user?.preferredTargetLanguage ?? 'en-US',
         onSave: (src, tgt) async {
-          await appState.updateLanguagesAndRegion(src, tgt);
+          final saved = await appState.updateLanguagesAndRegion(src, tgt);
           if (!context.mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Region & Languages saved ($src → $tgt)')),
+            SnackBar(
+              content: Text(
+                saved
+                    ? 'Region & Languages saved ($src → $tgt)'
+                    : 'Updated locally ($src → $tgt); server sync failed',
+              ),
+            ),
           );
         },
       ),

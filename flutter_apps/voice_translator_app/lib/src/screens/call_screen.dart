@@ -201,10 +201,13 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
         sourceLanguage = LanguageConfig.resolve(
           currentUser?.preferredSourceLanguage ?? 'bn-BD',
         ).code;
+        final userPrefTarget = currentUser?.preferredTargetLanguage ?? '';
         targetLanguage = LanguageConfig.resolve(
-          widget.remoteUser.preferredSourceLanguage.isNotEmpty
-              ? widget.remoteUser.preferredSourceLanguage
-              : (currentUser?.preferredTargetLanguage ?? 'en-US'),
+          userPrefTarget.isNotEmpty
+              ? userPrefTarget
+              : (widget.remoteUser.preferredSourceLanguage.isNotEmpty
+                  ? widget.remoteUser.preferredSourceLanguage
+                  : 'en-US'),
         ).code;
       }
     }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
+import '../widgets/region_language_selector_dialog.dart';
 import 'friends_screen.dart';
 import 'kyc/kyc_intro_landing_screen.dart';
 import 'exchange/p2p_agent_profile_screen.dart';
@@ -58,6 +59,14 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
   void initState() {
     super.initState();
     _categories = [
+      _SettingsCategoryItem(
+        id: 'language_region',
+        title: 'Language & 193 Countries',
+        subtitle: 'Change speaking & target translation dialect',
+        icon: Icons.language_rounded,
+        iconBg: const Color(0xFF0EA5E9),
+        destination: () => const SizedBox.shrink(),
+      ),
       _SettingsCategoryItem(
         id: 'account_security',
         title: 'Account & Security',
@@ -495,6 +504,30 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                         bottom: index == filteredCategories.length - 1 ? const Radius.circular(16) : Radius.zero,
                       ),
                       onTap: () {
+                        if (cat.id == 'language_region') {
+                          final user = appState.currentUser;
+                          showDialog(
+                            context: context,
+                            builder: (_) => RegionLanguageSelectorDialog(
+                              currentSourceLang: user?.preferredSourceLanguage ?? 'bn-BD',
+                              currentTargetLang: user?.preferredTargetLanguage ?? 'en-US',
+                              onSave: (src, tgt) async {
+                                final saved = await appState.updateLanguagesAndRegion(src, tgt);
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      saved
+                                          ? 'Region & Languages saved ($src → $tgt)'
+                                          : 'Language updated locally ($src → $tgt); server sync pending',
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          );
+                          return;
+                        }
                         Navigator.of(context).push(
                           MaterialPageRoute(builder: (_) => cat.destination()),
                         );

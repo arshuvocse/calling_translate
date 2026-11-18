@@ -17,6 +17,7 @@ import '../services/audio_playback_queue.dart';
 import '../services/client_vad.dart';
 import '../services/language_config.dart';
 import '../services/realtime_voice_changer_service.dart';
+import '../widgets/region_language_selector_dialog.dart';
 import '../widgets/voice_changer_sheet.dart';
 
 class LiveStreamBroadcastScreen extends StatefulWidget {
@@ -796,33 +797,58 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
                   spacing: 8,
                   runSpacing: 6,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1E293B).withValues(alpha: 0.85),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: Colors.white24),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            LanguageConfig.resolve(_speakingLanguage).flagEmoji,
-                            style: const TextStyle(fontSize: 13),
+                    GestureDetector(
+                      onTap: () {
+                        final appState = context.read<AppState>();
+                        showDialog(
+                          context: context,
+                          builder: (_) => RegionLanguageSelectorDialog(
+                            currentSourceLang: _speakingLanguage,
+                            currentTargetLang: _translateTargetLanguage,
+                            onSave: (src, tgt) {
+                              setState(() {
+                                _speakingLanguage = src;
+                                _translateTargetLanguage = tgt;
+                              });
+                              appState.updateLanguagesAndRegion(src, tgt);
+                            },
                           ),
-                          const SizedBox(width: 5),
-                          Text(
-                            _speakingLanguage,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
+                        );
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1E293B).withValues(alpha: 0.85),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: Colors.white24),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              LanguageConfig.resolve(_speakingLanguage).flagEmoji,
+                              style: const TextStyle(fontSize: 13),
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 5),
+                            Text(
+                              _speakingLanguage,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            const Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              color: Colors.white70,
+                              size: 14,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                     VoiceChangerBadgePill(

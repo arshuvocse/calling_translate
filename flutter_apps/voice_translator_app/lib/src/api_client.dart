@@ -135,29 +135,31 @@ class ApiClient {
     bool? showLastSeen,
   }) async {
     try {
-      final response = await http.put(
-        AppConfig.api('/api/users/profile'),
-        headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'displayName': displayName,
-          'bio': bio,
-          'country': country,
-          'username': username,
-          'avatarUrl': avatarUrl,
-          'coverPhotoUrl': coverPhotoUrl,
-          'preferredSourceLanguage': sourceLanguage,
-          'preferredTargetLanguage': targetLanguage,
-          'profession': profession,
-          'company': company,
-          'skillsJson': skillsJson,
-          'websiteUrl': websiteUrl,
-          'socialLinksJson': socialLinksJson,
-          'isPrivateProfile': isPrivateProfile,
-          'allowDirectMessages': allowDirectMessages,
-          'showOnlineStatus': showOnlineStatus,
-          'showLastSeen': showLastSeen,
-        }),
-      );
+      final payload = jsonEncode({
+        'displayName': displayName,
+        'bio': bio,
+        'country': country,
+        'username': username,
+        'avatarUrl': avatarUrl,
+        'coverPhotoUrl': coverPhotoUrl,
+        'preferredSourceLanguage': sourceLanguage,
+        'preferredTargetLanguage': targetLanguage,
+        'profession': profession,
+        'company': company,
+        'skillsJson': skillsJson,
+        'websiteUrl': websiteUrl,
+        'socialLinksJson': socialLinksJson,
+        'isPrivateProfile': isPrivateProfile,
+        'allowDirectMessages': allowDirectMessages,
+        'showOnlineStatus': showOnlineStatus,
+        'showLastSeen': showLastSeen,
+      });
+      final headers = {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'};
+      final uri = AppConfig.api('/api/users/profile');
+      var response = await http.put(uri, headers: headers, body: payload);
+      if (response.statusCode == 405) {
+        response = await http.post(uri, headers: headers, body: payload);
+      }
       return response.statusCode < 400;
     } catch (_) {
       return false;
@@ -312,6 +314,18 @@ class ApiClient {
     return null;
   }
 
+  /// Detects dominant script when sourceLanguage is `'auto'` so translation APIs receive a valid ISO code.
+  static String _detectScriptLanguageCode(String text, String fallbackTarget) {
+    if (RegExp(r'[\u0980-\u09FF]').hasMatch(text)) return 'bn';
+    if (RegExp(r'[\u0600-\u06FF]').hasMatch(text)) return 'ar';
+    if (RegExp(r'[\u0900-\u097F]').hasMatch(text)) return 'hi';
+    if (RegExp(r'[\u4E00-\u9FFF]').hasMatch(text)) return 'zh';
+    if (RegExp(r'[\u3040-\u30FF]').hasMatch(text)) return 'ja';
+    if (RegExp(r'[\uAC00-\uD7AF]').hasMatch(text)) return 'ko';
+    if (RegExp(r'[\u0400-\u04FF]').hasMatch(text)) return 'ru';
+    return fallbackTarget == 'en' ? 'bn' : 'en';
+  }
+
   /// Translates free-form text via MyMemory translation API (matching backend MyMemoryTranslationService).
   /// Returns `null` if translation fails rather than fabricating placeholder text.
   Future<String?> translateText(
@@ -322,8 +336,11 @@ class ApiClient {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return '';
 
-    final src = sourceLanguage.split('-').first.trim().toLowerCase();
     final tgt = targetLanguage.split('-').first.trim().toLowerCase();
+    var src = sourceLanguage.split('-').first.trim().toLowerCase();
+    if (src.isEmpty || src == 'auto') {
+      src = _detectScriptLanguageCode(trimmed, tgt);
+    }
     if (src == tgt) return trimmed;
 
     try {
@@ -334,6 +351,10 @@ class ApiClient {
       final response = await http.get(uri).timeout(const Duration(seconds: 10));
       if (response.statusCode < 400) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final statusNum = int.tryParse(data['responseStatus']?.toString() ?? '200');
+        if (statusNum != null && statusNum >= 400) {
+          return null;
+        }
         final respData = data['responseData'];
         if (respData is Map<String, dynamic>) {
           final translated = respData['translatedText']?.toString().trim();

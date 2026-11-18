@@ -281,6 +281,7 @@ public sealed class UsersController(IApplicationDbContext dbContext, IUsernameVa
     }
 
     [HttpPut("profile")]
+    [HttpPost("profile")]
     public async Task<IActionResult> UpdateProfile([FromBody] UpdateUserProfileRequest request, CancellationToken cancellationToken)
     {
         var userId = GetUserId();

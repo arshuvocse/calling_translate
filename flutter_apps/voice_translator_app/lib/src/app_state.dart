@@ -72,6 +72,7 @@ class AppState extends ChangeNotifier {
     ];
     if (hasAuthenticatedBackendToken) {
       tasks.addAll([
+        syncCurrentUserLanguagesFromServer().catchError((_) {}),
         loadUsers().catchError((_) {}),
         loadRooms().catchError((_) {}),
         loadSpaces().catchError((_) {}),
@@ -80,6 +81,34 @@ class AppState extends ChangeNotifier {
       ]);
     }
     await Future.wait(tasks);
+  }
+
+  Future<void> syncCurrentUserLanguagesFromServer() async {
+    final user = currentUser;
+    if (user == null || !hasAuthenticatedBackendToken) return;
+    final profile = await api.fetchMyProfile(user.token);
+    if (profile == null) return;
+    if (profile.preferredSourceLanguage != user.preferredSourceLanguage ||
+        profile.preferredTargetLanguage != user.preferredTargetLanguage ||
+        profile.displayName != user.displayName) {
+      final updatedUser = AuthUser(
+        userId: user.userId,
+        displayName: profile.displayName.isNotEmpty ? profile.displayName : user.displayName,
+        email: user.email,
+        token: user.token,
+        username: profile.username ?? user.username,
+        avatarUrl: profile.avatarUrl ?? user.avatarUrl,
+        preferredSourceLanguage: profile.preferredSourceLanguage.isNotEmpty
+            ? profile.preferredSourceLanguage
+            : user.preferredSourceLanguage,
+        preferredTargetLanguage: profile.preferredTargetLanguage.isNotEmpty
+            ? profile.preferredTargetLanguage
+            : user.preferredTargetLanguage,
+      );
+      currentUser = updatedUser;
+      await _saveSession(updatedUser);
+      notifyListeners();
+    }
   }
 
   Future<void> loginAsDemo() async {
@@ -304,9 +333,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> updateLanguagesAndRegion(String sourceLanguage, String targetLanguage) async {
+  Future<bool> updateLanguagesAndRegion(String sourceLanguage, String targetLanguage) async {
     final user = currentUser;
-    if (user == null) return;
+    if (user == null) return false;
     final matchedCountry = GlobalCountriesData.allCountries
         .where((c) => c.defaultLanguageCode.toLowerCase() == sourceLanguage.toLowerCase())
         .firstOrNull;
@@ -323,7 +352,8 @@ class AppState extends ChangeNotifier {
     currentUser = updatedUser;
     await _saveSession(updatedUser);
     notifyListeners();
-    await api.updateProfile(
+    if (!hasAuthenticatedBackendToken) return true;
+    return await api.updateProfile(
       updatedUser.token,
       country: matchedCountry?.name,
       sourceLanguage: sourceLanguage,

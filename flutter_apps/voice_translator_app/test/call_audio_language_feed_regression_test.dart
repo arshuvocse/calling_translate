@@ -313,5 +313,86 @@ void main() {
     expect(find.text('Invited'), findsOneWidget);
     conf.dispose();
   });
+
+  testWidgets('RegionLanguageSelectorDialog searches by language name and swaps dialects', (tester) async {
+    String? savedSrc;
+    String? savedTgt;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () {
+                  showDialog(
+                    context: context,
+                    builder: (_) => RegionLanguageSelectorDialog(
+                      currentSourceLang: 'bn-BD',
+                      currentTargetLang: 'en-US',
+                      onSave: (s, t) {
+                        savedSrc = s;
+                        savedTgt = t;
+                      },
+                    ),
+                  );
+                },
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    // Searching by language name ("Arabic") must report matches (> 0), not fall back silently
+    await tester.enterText(find.byType(TextField), 'Arabic');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Found '), findsOneWidget);
+
+    // Swap speaking & target selections
+    await tester.tap(find.text('Swap'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Save Settings'));
+    await tester.pumpAndSettle();
+
+    expect(savedSrc, 'en-US');
+    expect(savedTgt, 'bn-BD');
+  });
+
+  testWidgets('CallScreen preserves user changed preferredTargetLanguage on outgoing call', (tester) async {
+    final state = AppState();
+    state.currentUser = AuthUser(
+      userId: '11111111-1111-1111-1111-111111111111',
+      displayName: 'Caller',
+      email: 'caller@example.com',
+      token: 'demo-token-qa',
+      preferredSourceLanguage: 'bn-BD',
+      preferredTargetLanguage: 'hi-IN',
+    );
+    final remote = AppUser(
+      id: '22222222-2222-2222-2222-222222222222',
+      displayName: 'Receiver',
+      email: 'receiver@example.com',
+      preferredSourceLanguage: 'en-US',
+      preferredTargetLanguage: 'bn-BD',
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AppState>.value(
+        value: state,
+        child: MaterialApp(
+          home: CallScreen.outgoing(remoteUser: remote, isVideo: false),
+        ),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.textContaining('hi-IN'), findsOneWidget);
+  });
 }
 

@@ -270,7 +270,12 @@ public sealed class GeminiLiveTranslationService(
             Sequence: request.Sequence,
             DurationMs: ttsResult.DurationMs > 0 ? ttsResult.DurationMs : (int)(translatedText.Length * 70),
             IsSuccess: true,
-            AudioFormat: ttsResult.IsFallbackTone ? "synthetic-wav" : "wav",
+            AudioFormat: ttsResult.IsFallbackTone
+                ? "synthetic-wav"
+                : (ttsResult.ContentType.Contains("mpeg", StringComparison.OrdinalIgnoreCase) ||
+                   ttsResult.ContentType.Contains("mp3", StringComparison.OrdinalIgnoreCase)
+                    ? "mp3"
+                    : "wav"),
             UtteranceId: utteranceId);
     }
 
@@ -327,10 +332,12 @@ public sealed class GeminiLiveTranslationService(
         sb.AppendLine($"Input Spoken Language: '{src.DisplayName}' ({src.NativeName}, code: '{src.Code}').");
         sb.AppendLine($"Target Spoken Language: '{tgt.DisplayName}' ({tgt.NativeName}, code: '{tgt.Code}').");
         sb.AppendLine("Instructions:");
-        sb.AppendLine("1. Accurately transcribe the exact spoken words from the input audio in original language.");
-        sb.AppendLine("2. Accurately and naturally translate the spoken words into the target language with polite conversational tone.");
+        sb.AppendLine("1. Accurately transcribe the exact spoken words from the input audio in original language in its native script.");
+        sb.AppendLine($"2. Accurately and naturally translate the spoken words into the target language ('{tgt.DisplayName}', code: '{tgt.Code}').");
         sb.AppendLine("3. Output strictly valid JSON matching this schema: {\"recognizedText\": \"...\", \"translatedText\": \"...\"}");
         sb.AppendLine("4. Do NOT converse with the user. Do NOT summarize or explain. Translate only.");
+        sb.AppendLine("5. If the audio contains only silence, background noise, static, breathing, or no clear human speech, return strictly: {\"recognizedText\": \"\", \"translatedText\": \"\"}");
+        sb.AppendLine("6. Never leave translatedText in the source language when input and target languages differ.");
 
         if (context != null && context.Count > 0)
         {
@@ -373,7 +380,25 @@ public sealed class GeminiLiveTranslationService(
         }
         catch
         {
-            return ("", json.Trim().Trim('\"', '\''));
+            try
+            {
+                var recMatch = System.Text.RegularExpressions.Regex.Match(json, "\"recognizedText\"\\s*:\\s*\"([^\"]*)\"");
+                var transMatch = System.Text.RegularExpressions.Regex.Match(json, "\"translatedText\"\\s*:\\s*\"([^\"]*)\"");
+                if (recMatch.Success || transMatch.Success)
+                {
+                    return (recMatch.Groups[1].Value.Trim(), transMatch.Groups[1].Value.Trim());
+                }
+            }
+            catch
+            {
+            }
+
+            var fallback = json.Trim().Trim('\"', '\'');
+            if (fallback.StartsWith("{") || fallback.StartsWith("["))
+            {
+                return ("", "");
+            }
+            return ("", fallback);
         }
     }
 

@@ -27,6 +27,22 @@ public sealed class GoogleCloudAuthHelper(
         return string.IsNullOrWhiteSpace(apiKey) ? null : apiKey.Trim();
     }
 
+    public bool HasLiveAiConfiguration()
+    {
+        var geminiKey = configuration["Gemini:ApiKey"]
+            ?? configuration["AiServices:GeminiApiKey"]
+            ?? configuration["GEMINI_API_KEY"]
+            ?? Environment.GetEnvironmentVariable("GEMINI_API_KEY");
+
+        if (!string.IsNullOrWhiteSpace(geminiKey)) return true;
+
+        var googleKey = GetApiKey();
+        if (!string.IsNullOrWhiteSpace(googleKey)) return true;
+
+        var sa = ResolveServiceAccountJson();
+        return !string.IsNullOrWhiteSpace(sa);
+    }
+
     public async Task<string?> GetAccessTokenAsync(CancellationToken cancellationToken = default)
     {
         if (!string.IsNullOrEmpty(_cachedAccessToken) && DateTimeOffset.UtcNow < _tokenExpiresAt.AddMinutes(-5))

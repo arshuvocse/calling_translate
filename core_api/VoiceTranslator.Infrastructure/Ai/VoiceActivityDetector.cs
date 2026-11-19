@@ -4,15 +4,23 @@ namespace VoiceTranslator.Infrastructure.Ai;
 
 public sealed class VoiceActivityDetector : IVoiceActivityDetectionService
 {
-    public VoiceActivityAnalysis Analyze(byte[] audioBytes, double energyThreshold = 0.012)
+    public VoiceActivityAnalysis Analyze(byte[] audioBytes, double energyThreshold = 0.005)
     {
         if (audioBytes == null || audioBytes.Length < 4)
         {
             return new VoiceActivityAnalysis(false, 0, 0, 0, Array.Empty<byte>());
         }
 
-        // We assume 16-bit PCM (2 bytes per sample, Little Endian)
-        var sampleCount = audioBytes.Length / 2;
+        int headerOffset = 0;
+        if (audioBytes.Length >= 44 &&
+            audioBytes[0] == (byte)'R' && audioBytes[1] == (byte)'I' && audioBytes[2] == (byte)'F' && audioBytes[3] == (byte)'F' &&
+            audioBytes[8] == (byte)'W' && audioBytes[9] == (byte)'A' && audioBytes[10] == (byte)'V' && audioBytes[11] == (byte)'E')
+        {
+            headerOffset = 44;
+        }
+
+        var pcmLength = audioBytes.Length - headerOffset;
+        var sampleCount = pcmLength / 2;
         if (sampleCount == 0)
         {
             return new VoiceActivityAnalysis(false, 0, 0, 0, Array.Empty<byte>());
@@ -27,7 +35,7 @@ public sealed class VoiceActivityDetector : IVoiceActivityDetectionService
 
         for (int i = 0; i < sampleCount; i++)
         {
-            short sample = BitConverter.ToInt16(audioBytes, i * 2);
+            short sample = BitConverter.ToInt16(audioBytes, headerOffset + i * 2);
             double normalized = sample / 32768.0;
             sumSquares += normalized * normalized;
 
@@ -44,7 +52,7 @@ public sealed class VoiceActivityDetector : IVoiceActivityDetectionService
                 {
                     firstSpeechIndex = Math.Max(0, (i - 200) * 2); // 200 samples pre-roll
                 }
-                lastSpeechIndex = Math.Min(audioBytes.Length, (i + 200) * 2); // 200 samples post-roll
+                lastSpeechIndex = Math.Min(pcmLength, (i + 200) * 2); // 200 samples post-roll
             }
         }
 
@@ -55,19 +63,19 @@ public sealed class VoiceActivityDetector : IVoiceActivityDetectionService
         int sampleRate = 16000;
         int durationMs = (int)((double)sampleCount / sampleRate * 1000);
 
-        byte[] trimmedAudio = audioBytes;
-        if (firstSpeechIndex >= 0 && lastSpeechIndex > firstSpeechIndex && lastSpeechIndex <= audioBytes.Length)
+        byte[] trimmedAudio = headerOffset > 0 ? audioBytes[headerOffset..] : audioBytes;
+        if (firstSpeechIndex >= 0 && lastSpeechIndex > firstSpeechIndex && lastSpeechIndex <= pcmLength)
         {
             // Keep 250ms (8000 bytes @ 16kHz 16-bit mono) pre/post roll padding so word onsets/endings aren't clipped,
             // and never trim down to tiny sub-0.25s fragments when the chunk contains speech.
             const int paddingBytes = 8000;
             int paddedStart = Math.Max(0, firstSpeechIndex - paddingBytes);
-            int paddedEnd = Math.Min(audioBytes.Length, lastSpeechIndex + paddingBytes);
+            int paddedEnd = Math.Min(pcmLength, lastSpeechIndex + paddingBytes);
             int length = (paddedEnd - paddedStart) & ~1;
             if (length >= 8000)
             {
                 trimmedAudio = new byte[length];
-                Array.Copy(audioBytes, paddedStart, trimmedAudio, 0, length);
+                Array.Copy(audioBytes, headerOffset + paddedStart, trimmedAudio, 0, length);
             }
         }
 

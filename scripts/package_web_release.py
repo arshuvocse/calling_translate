@@ -3,7 +3,7 @@ import re
 import shutil
 import zipfile
 
-WEB_VERSION = "20261118g"
+WEB_VERSION = "20261119a"
 
 KILL_SWITCH_SW = """// Self-unregistering kill-switch service worker to purge stale caches on Mobile Chrome
 self.addEventListener('install', function () {

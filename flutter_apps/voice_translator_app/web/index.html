@@ -35,11 +35,21 @@
 </head>
 
 <body style="margin:0;background:#020617;">
-  <div id="skayhigh-loader" style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#020617;color:#fff;font-family:system-ui,-apple-system,sans-serif;z-index:9999;">
-    <div style="width:44px;height:44px;border:3px solid rgba(168,85,247,0.25);border-top-color:#a855f7;border-radius:50%;animation:shspin 0.8s linear infinite;"></div>
-    <div style="margin-top:14px;font-size:14px;font-weight:600;letter-spacing:0.4px;color:#e2e8f0;">Loading SkayHigh...</div>
+  <div id="skayhigh-loader"
+    style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#020617;color:#fff;font-family:system-ui,-apple-system,sans-serif;z-index:9999;">
+    <div
+      style="width:44px;height:44px;border:3px solid rgba(168,85,247,0.25);border-top-color:#a855f7;border-radius:50%;animation:shspin 0.8s linear infinite;">
+    </div>
+    <div style="margin-top:14px;font-size:14px;font-weight:600;letter-spacing:0.4px;color:#e2e8f0;">Loading SkayHigh...
+    </div>
   </div>
-  <style>@keyframes shspin{to{transform:rotate(360deg)}}</style>
+  <style>
+    @keyframes shspin {
+      to {
+        transform: rotate(360deg)
+      }
+    }
+  </style>
   <script>
     window.addEventListener('flutter-first-frame', function () {
       var el = document.getElementById('skayhigh-loader');
@@ -49,21 +59,21 @@
     (function () {
       function bootFlutter() {
         var s = document.createElement('script');
-        s.src = 'flutter_bootstrap.js?v=20261118g';
+        s.src = 'flutter_bootstrap.js?v=20261119a';
         s.async = true;
         document.body.appendChild(s);
       }
 
       var swPromise = ('serviceWorker' in navigator)
         ? navigator.serviceWorker.getRegistrations().then(function (regs) {
-            return Promise.all(regs.map(function (r) { return r.unregister(); }));
-          }).catch(function () {})
+          return Promise.all(regs.map(function (r) { return r.unregister(); }));
+        }).catch(function () { })
         : Promise.resolve();
 
       var cachePromise = ('caches' in window)
         ? caches.keys().then(function (keys) {
-            return Promise.all(keys.map(function (k) { return caches.delete(k); }));
-          }).catch(function () {})
+          return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+        }).catch(function () { })
         : Promise.resolve();
 
       var timeoutPromise = new Promise(function (resolve) { setTimeout(resolve, 600); });
@@ -71,7 +81,7 @@
         .then(bootFlutter, bootFlutter);
     })();
   </script>
-  <script src="skayhigh_audio_bridge.js?v=20261118g"></script>
+  <script src="skayhigh_audio_bridge.js?v=20261119a"></script>
 </body>
 
 </html>

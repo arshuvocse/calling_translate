@@ -42,17 +42,33 @@ public sealed class CallHub(
         }
 
         var callerSrc = ClampLang(request.SourceLanguage, "en-US");
-        var callerTgt = ClampLang(request.TargetLanguage, calleeUser.PreferredSourceLanguage ?? "en-US");
         var calleeSrc = ClampLang(
             !string.IsNullOrWhiteSpace(calleeUser.PreferredSourceLanguage)
                 ? calleeUser.PreferredSourceLanguage
                 : request.CalleeSourceLanguage,
             "en-US");
-        var calleeTgt = ClampLang(
-            !string.IsNullOrWhiteSpace(calleeUser.PreferredTargetLanguage)
-                ? calleeUser.PreferredTargetLanguage
-                : callerSrc,
-            callerSrc);
+
+        string callerTgt;
+        string calleeTgt;
+
+        if (!string.Equals(callerSrc, calleeSrc, StringComparison.OrdinalIgnoreCase))
+        {
+            calleeTgt = callerSrc;
+            if (string.IsNullOrWhiteSpace(request.TargetLanguage) ||
+                (string.Equals(request.TargetLanguage.Trim(), "en-US", StringComparison.OrdinalIgnoreCase) && !string.Equals(calleeSrc, "en-US", StringComparison.OrdinalIgnoreCase)))
+            {
+                callerTgt = calleeSrc;
+            }
+            else
+            {
+                callerTgt = ClampLang(request.TargetLanguage, calleeSrc);
+            }
+        }
+        else
+        {
+            callerTgt = ClampLang(request.TargetLanguage, calleeSrc);
+            calleeTgt = ClampLang(calleeUser.PreferredTargetLanguage, callerSrc);
+        }
 
         var session = new CallSession
         {
@@ -142,6 +158,15 @@ public sealed class CallHub(
             ? request.TargetLanguage.Trim()
             : (!string.IsNullOrWhiteSpace(senderParticipant.TargetLanguage) ? senderParticipant.TargetLanguage : "en-US");
 
+        if (string.Equals(effectiveTarget, "en-US", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(effectiveSource, "en-US", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(recipient.SourceLanguage) &&
+            !string.Equals(recipient.SourceLanguage, "en-US", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(recipient.SourceLanguage, effectiveSource, StringComparison.OrdinalIgnoreCase))
+        {
+            effectiveTarget = recipient.SourceLanguage;
+        }
+
         if (!string.Equals(senderParticipant.SourceLanguage, effectiveSource, StringComparison.OrdinalIgnoreCase) ||
             !string.Equals(senderParticipant.TargetLanguage, effectiveTarget, StringComparison.OrdinalIgnoreCase))
         {
@@ -173,20 +198,19 @@ public sealed class CallHub(
             {
                 var timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-                if (hasSource)
-                {
-                    // 1. Broadcast original speech recognition event to sender
-                    var speechEvent = new SpeechRecognitionEventDto(
-                        request.CallSessionId,
-                        senderUserId,
-                        effectiveSource,
-                        response.SourceText,
-                        true,
-                        timestamp,
-                        utteranceId);
+                // 1. Broadcast original speech recognition event and translated text to sender
+                var speechEvent = new SpeechRecognitionEventDto(
+                    request.CallSessionId,
+                    senderUserId,
+                    effectiveSource,
+                    response.SourceText,
+                    true,
+                    timestamp,
+                    utteranceId,
+                    response.TranslatedText,
+                    effectiveTarget);
 
-                    await Clients.Group(UserGroup(senderUserId)).SendAsync("SpeechRecognized", speechEvent, Context.ConnectionAborted);
-                }
+                await Clients.Group(UserGroup(senderUserId)).SendAsync("SpeechRecognized", speechEvent, Context.ConnectionAborted);
 
                 if (hasTranslated)
                 {

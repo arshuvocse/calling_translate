@@ -61,7 +61,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   static const _sampleRate = 16000;
   static const _channels = 1;
   static const _bytesPerSample = 2;
-  static const _chunkMilliseconds = 500; // 500ms (~16KB PCM / ~21KB b64) for low latency & reliable WS delivery
+  static const _chunkMilliseconds = 1400; // 1.4s phrase window for speech-aware recognition
 
   final recorder = AudioRecorder();
   final audioBuffer = BytesBuilder(copy: false);
@@ -133,8 +133,11 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     playbackQueue.setMuted(!isSpeakerOn);
   }
   Map<Object?, Object?>? _pendingOffer;
-  String _lastHandledTranslationKey = '';
-  int _lastHandledTranslationMs = 0;
+  bool _userManuallySetLanguageInCall = false;
+  String? _activeSubtitleSrcLang;
+  String? _activeSubtitleTgtLang;
+  final Set<String> _handledTranslationKeys = <String>{};
+  final List<Map<String, dynamic>> _pendingOutgoingAudioChunks = [];
   VoiceChangerPreset _voicePreset = RealtimeVoiceChangerService.presets.first;
   VoiceChangerPreset _remoteVoicePreset = RealtimeVoiceChangerService.presets.first;
   String? _currentUserIdCache;
@@ -1051,7 +1054,12 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
               value: sourceLanguage,
               onChanged: (val) {
                 if (val != null) {
-                  setState(() => sourceLanguage = val);
+                  setState(() {
+                    sourceLanguage = val;
+                    _userManuallySetLanguageInCall = true;
+                    _activeSubtitleSrcLang = null;
+                    _activeSubtitleTgtLang = null;
+                  });
                   onUpdated?.call();
                   _syncLanguageUpdate();
                 }
@@ -1067,6 +1075,9 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                   final tmp = sourceLanguage;
                   sourceLanguage = targetLanguage;
                   targetLanguage = tmp;
+                  _userManuallySetLanguageInCall = true;
+                  _activeSubtitleSrcLang = null;
+                  _activeSubtitleTgtLang = null;
                 });
                 onUpdated?.call();
                 _syncLanguageUpdate();
@@ -1079,7 +1090,12 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
               value: targetLanguage,
               onChanged: (val) {
                 if (val != null) {
-                  setState(() => targetLanguage = val);
+                  setState(() {
+                    targetLanguage = val;
+                    _userManuallySetLanguageInCall = true;
+                    _activeSubtitleSrcLang = null;
+                    _activeSubtitleTgtLang = null;
+                  });
                   onUpdated?.call();
                   _syncLanguageUpdate();
                 }
@@ -1229,6 +1245,9 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
 
     if (selected != null && mounted) {
       setState(() {
+        _userManuallySetLanguageInCall = true;
+        _activeSubtitleSrcLang = null;
+        _activeSubtitleTgtLang = null;
         if (isSource) {
           sourceLanguage = selected.code;
         } else {
@@ -1494,8 +1513,8 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   }
 
   Widget _buildSubtitlesCard() {
-    final srcInfo = LanguageConfig.resolve(sourceLanguage);
-    final tgtInfo = LanguageConfig.resolve(targetLanguage);
+    final srcInfo = LanguageConfig.resolve(_activeSubtitleSrcLang ?? sourceLanguage);
+    final tgtInfo = LanguageConfig.resolve(_activeSubtitleTgtLang ?? targetLanguage);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -1919,8 +1938,16 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       final map = _firstMap(args);
       if (!_isCurrentCall(map)) return;
       final recognized = _stringValue(map, 'recognizedText') ?? '';
-      if (recognized.isNotEmpty && mounted) {
-        setState(() => originalSubtitle = recognized);
+      final translated = _stringValue(map, 'translatedText') ?? '';
+      final srcLang = _stringValue(map, 'sourceLanguage') ?? '';
+      final tgtLang = _stringValue(map, 'targetLanguage') ?? '';
+      if (mounted) {
+        setState(() {
+          if (recognized.isNotEmpty) originalSubtitle = recognized;
+          if (translated.isNotEmpty) translatedSubtitle = translated;
+          if (srcLang.isNotEmpty) _activeSubtitleSrcLang = srcLang;
+          if (tgtLang.isNotEmpty) _activeSubtitleTgtLang = tgtLang;
+        });
       }
     });
 
@@ -2031,7 +2058,13 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
         final info = LanguageConfig.resolve(remoteSpeakingLang);
         setState(() {
           statusMessage = 'Partner speaking in ${info.flagEmoji} ${info.displayName}';
+          if (!_userManuallySetLanguageInCall) {
+            if (info.code != sourceLanguage && (targetLanguage == 'en-US' || _live)) {
+              targetLanguage = info.code;
+            }
+          }
         });
+        _applyRemoteAudioRouting();
       }
     });
 
@@ -2461,37 +2494,48 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   void _invokeAudioChunk(String userId, String audioBase64, int seq) {
     final id = callSessionId;
     if (!_isValidCallGuid(id) || hub == null) return;
-    if (_inFlightAudioChunks >= 2) return;
 
+    final chunkPayload = {
+      'callSessionId': id!,
+      'senderUserId': userId,
+      'sourceLanguage': sourceLanguage,
+      'targetLanguage': targetLanguage,
+      'audioBase64': audioBase64,
+      'sequence': seq,
+      'timestamp': DateTime.now().millisecondsSinceEpoch,
+      'audioFormat': 'pcm16',
+      'voicePreset': _voicePreset.id,
+    };
+
+    if (_pendingOutgoingAudioChunks.length >= 6) {
+      _pendingOutgoingAudioChunks.removeAt(0);
+    }
+    _pendingOutgoingAudioChunks.add(chunkPayload);
+    _drainOutgoingAudioQueue();
+  }
+
+  void _drainOutgoingAudioQueue() {
+    if (_inFlightAudioChunks >= 1 || _pendingOutgoingAudioChunks.isEmpty || hub == null) return;
+    final payload = _pendingOutgoingAudioChunks.removeAt(0);
     _inFlightAudioChunks++;
+
     try {
       unawaited(
         Future<void>.sync(
-          () => hub!.invoke(
-            'SendAudioChunk',
-            args: [
-              {
-                'callSessionId': id!,
-                'senderUserId': userId,
-                'sourceLanguage': sourceLanguage,
-                'targetLanguage': targetLanguage,
-                'audioBase64': audioBase64,
-                'sequence': seq,
-                'timestamp': DateTime.now().millisecondsSinceEpoch,
-                'audioFormat': 'pcm16',
-                'voicePreset': _voicePreset.id,
-              },
-            ],
-          ),
+          () => hub!.invoke('SendAudioChunk', args: [payload]),
         ).catchError((Object e) {
           debugPrint('[CallScreen] SendAudioChunk failed: $e');
         }).whenComplete(() {
-          if (_inFlightAudioChunks > 0) _inFlightAudioChunks--;
+          _inFlightAudioChunks--;
+          if (_inFlightAudioChunks < 0) _inFlightAudioChunks = 0;
+          _drainOutgoingAudioQueue();
         }),
       );
     } catch (e) {
-      if (_inFlightAudioChunks > 0) _inFlightAudioChunks--;
+      _inFlightAudioChunks--;
+      if (_inFlightAudioChunks < 0) _inFlightAudioChunks = 0;
       debugPrint('[CallScreen] SendAudioChunk dispatch error: $e');
+      _drainOutgoingAudioQueue();
     }
   }
 
@@ -2523,19 +2567,22 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     String tgtLang = '',
     String audioFormat = '',
   }) {
-    final dedupKey = '$seq|$transText|$srcText';
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-    if (dedupKey == _lastHandledTranslationKey && (nowMs - _lastHandledTranslationMs) < 2500) {
+    final dedupKey = '$seq|$transText';
+    if (_handledTranslationKeys.contains(dedupKey)) {
       return;
     }
-    _lastHandledTranslationKey = dedupKey;
-    _lastHandledTranslationMs = nowMs;
-
-    if (transText.isNotEmpty && mounted) {
-      setState(() => translatedSubtitle = transText);
+    _handledTranslationKeys.add(dedupKey);
+    if (_handledTranslationKeys.length > 200) {
+      _handledTranslationKeys.clear();
     }
-    if (srcText.isNotEmpty && mounted) {
-      setState(() => originalSubtitle = srcText);
+
+    if (mounted) {
+      setState(() {
+        if (transText.isNotEmpty) translatedSubtitle = transText;
+        if (srcText.isNotEmpty) originalSubtitle = srcText;
+        if (srcLang.isNotEmpty) _activeSubtitleSrcLang = srcLang;
+        if (tgtLang.isNotEmpty) _activeSubtitleTgtLang = tgtLang;
+      });
     }
 
     final isSyntheticTone = audioFormat.toLowerCase() == 'synthetic-wav' ||
@@ -2744,6 +2791,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     audioSubscription = null;
     audioBuffer.clear();
     playbackQueue.clear();
+    _pendingOutgoingAudioChunks.clear();
 
     try {
       if (await recorder.isRecording()) {

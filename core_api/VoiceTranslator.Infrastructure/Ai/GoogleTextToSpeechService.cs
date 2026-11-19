@@ -38,6 +38,16 @@ public sealed class GoogleTextToSpeechService(
 
         if (string.IsNullOrWhiteSpace(apiKey) && string.IsNullOrWhiteSpace(accessToken))
         {
+            if (authHelper.HasLiveAiConfiguration())
+            {
+                var liveTts = await TrySynthesizeGoogleTranslateTtsAsync(text, langInfo.TranslationCode, ttsLangCode, speakingRate, cancellationToken);
+                if (liveTts != null)
+                {
+                    logger.LogInformation("Synthesized natural speech via translation TTS for {Lang} ({Bytes} bytes).", ttsLangCode, liveTts.AudioBytes.Length);
+                    return liveTts;
+                }
+            }
+
             logger.LogInformation("Google Cloud credentials not configured. Generating fallback tone for {Lang} ({Voice}).", ttsLangCode, voiceName);
             var simWav = GenerateNaturalSpeechWav(text, ssmlGender, speakingRate);
             return new AudioResult(simWav, "audio/wav", (int)(text.Length * 70), text.Length, true, IsFallbackTone: true);
@@ -137,10 +147,101 @@ public sealed class GoogleTextToSpeechService(
             }
         }
 
+        if (authHelper.HasLiveAiConfiguration())
+        {
+            var liveTts = await TrySynthesizeGoogleTranslateTtsAsync(text, langInfo.TranslationCode, ttsLangCode, speakingRate, cancellationToken);
+            if (liveTts != null)
+            {
+                logger.LogInformation("Synthesized natural speech via translation TTS fallback for {Lang} ({Bytes} bytes).", ttsLangCode, liveTts.AudioBytes.Length);
+                return liveTts;
+            }
+        }
+
         // Graceful fallback harmonic audio
         logger.LogWarning("Google TTS temporarily unavailable. Generating resilient natural voice audio.");
         var fallbackWav = GenerateNaturalSpeechWav(text, ssmlGender, speakingRate);
         return new AudioResult(fallbackWav, "audio/wav", (int)(text.Length * 70), text.Length, false, IsFallbackTone: true);
+    }
+
+    private async Task<AudioResult?> TrySynthesizeGoogleTranslateTtsAsync(
+        string text,
+        string? translationCode,
+        string ttsLangCode,
+        double speakingRate,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var tl = !string.IsNullOrWhiteSpace(translationCode)
+                ? translationCode.Trim().ToLowerInvariant()
+                : ttsLangCode.Split('-', '_')[0].ToLowerInvariant();
+
+            var chunks = SplitTextForTts(text, 180);
+            if (chunks.Count == 0) return null;
+
+            using var mp3Stream = new MemoryStream();
+            foreach (var chunk in chunks)
+            {
+                if (string.IsNullOrWhiteSpace(chunk)) continue;
+                var url = $"https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl={Uri.EscapeDataString(tl)}&q={Uri.EscapeDataString(chunk)}";
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                req.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                cts.CancelAfter(TimeSpan.FromSeconds(6));
+
+                var res = await httpClient.SendAsync(req, cts.Token);
+                if (!res.IsSuccessStatusCode)
+                {
+                    logger.LogWarning("Translate TTS returned status {StatusCode} for lang {Lang}", res.StatusCode, tl);
+                    return null;
+                }
+
+                var bytes = await res.Content.ReadAsByteArrayAsync(cancellationToken);
+                if (bytes.Length > 0)
+                {
+                    mp3Stream.Write(bytes, 0, bytes.Length);
+                }
+            }
+
+            var totalBytes = mp3Stream.ToArray();
+            if (totalBytes.Length < 128) return null;
+
+            var durationMs = Math.Max(800, (int)(text.Length * 70.0 / Math.Max(0.5, speakingRate)));
+            return new AudioResult(totalBytes, "audio/mpeg", durationMs, text.Length, true, IsFallbackTone: false);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Translate TTS attempt failed for lang {Lang}", ttsLangCode);
+            return null;
+        }
+    }
+
+    private static List<string> SplitTextForTts(string text, int maxChars)
+    {
+        var result = new List<string>();
+        if (string.IsNullOrWhiteSpace(text)) return result;
+
+        var words = text.Split(' ');
+        var current = new StringBuilder();
+
+        foreach (var word in words)
+        {
+            if (current.Length + word.Length + 1 > maxChars && current.Length > 0)
+            {
+                result.Add(current.ToString());
+                current.Clear();
+            }
+            if (current.Length > 0) current.Append(' ');
+            current.Append(word);
+        }
+
+        if (current.Length > 0)
+        {
+            result.Add(current.ToString());
+        }
+
+        return result;
     }
 
     private static byte[] GenerateNaturalSpeechWav(string text, string? gender, double speed)

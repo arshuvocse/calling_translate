@@ -100,7 +100,7 @@ class AudioPlaybackQueue {
     if (chunk.audioBase64.isEmpty) return;
 
     // Duplicate protection
-    final chunkKey = '${chunk.utteranceId}_${chunk.longSequence}_${chunk.text}';
+    final chunkKey = '${chunk.longSequence}_${chunk.text}';
     if (_processedChunkKeys.contains(chunkKey)) {
       debugPrint('[AudioQueue] Discarding duplicate chunk: $chunkKey');
       return;
@@ -119,7 +119,7 @@ class AudioPlaybackQueue {
     }
 
     // Out-of-order & stale chunk protection within same utterance
-    if (chunk.longSequence > 0 && chunk.longSequence <= _lastPlayedSequence && _lastPlayedSequence - chunk.longSequence > 5) {
+    if (chunk.longSequence > 0 && chunk.longSequence <= _lastPlayedSequence) {
       debugPrint('[AudioQueue] Discarding stale audio chunk seq: ${chunk.longSequence}');
       return;
     }
@@ -155,13 +155,19 @@ class AudioPlaybackQueue {
       }
 
       final rawBytes = base64Decode(next.audioBase64);
-      final bytes = RealtimeVoiceChangerService.transformWavIfApplicable(
-        rawBytes,
-        _voicePreset,
-      );
+      final isMp3 = rawBytes.length >= 3 &&
+          ((rawBytes[0] == 0x49 && rawBytes[1] == 0x44 && rawBytes[2] == 0x33) ||
+           (rawBytes[0] == 0xFF && (rawBytes[1] & 0xE0) == 0xE0));
+
+      final bytes = isMp3
+          ? rawBytes
+          : RealtimeVoiceChangerService.transformWavIfApplicable(
+              rawBytes,
+              _voicePreset,
+            );
       if (bytes.isNotEmpty) {
         await _player.setPlaybackRate(_voicePreset.playbackRate.clamp(0.5, 2.0));
-        await _player.play(BytesSource(bytes));
+        await _player.play(BytesSource(bytes, mimeType: isMp3 ? 'audio/mpeg' : 'audio/wav'));
       } else {
         _onChunkCompleted();
       }

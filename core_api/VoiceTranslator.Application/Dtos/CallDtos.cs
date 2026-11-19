@@ -64,7 +64,9 @@ public sealed record SpeechRecognitionEventDto(
     string RecognizedText,
     bool IsFinal,
     long Timestamp,
-    Guid? UtteranceId = null);
+    Guid? UtteranceId = null,
+    string? TranslatedText = null,
+    string? TargetLanguage = null);
 
 public sealed record TranslationStatusDto(
     Guid CallSessionId,

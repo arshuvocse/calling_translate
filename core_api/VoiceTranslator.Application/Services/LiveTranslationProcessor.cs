@@ -106,7 +106,12 @@ public sealed class LiveTranslationProcessor(
                     cancellationToken);
 
                 translatedAudio = audioResult.AudioBytes;
-                audioFormat = audioResult.IsFallbackTone ? "synthetic-wav" : "wav";
+                audioFormat = audioResult.IsFallbackTone
+                    ? "synthetic-wav"
+                    : (audioResult.ContentType.Contains("mpeg", StringComparison.OrdinalIgnoreCase) ||
+                       audioResult.ContentType.Contains("mp3", StringComparison.OrdinalIgnoreCase)
+                        ? "mp3"
+                        : "wav");
             }
         }
 

@@ -394,10 +394,18 @@
         return ringBuf[i0] * (1.0 - frac) + ringBuf[i1] * frac;
       }
 
-      // Clean 16kHz PCM accumulator for STT/Gemini translation (500ms = 16KB raw / ~21KB b64)
+      // Clean 16kHz PCM speech-aware VAD phrase accumulator for STT & Gemini Live
       var sttRatio = c.sampleRate / 16000.0;
-      var pcmAccum = [];
-      var sttTargetSamples = 8000; // 500ms at 16kHz for low-latency phrase recognition & safe WS sizing
+      var preRoll = []; // ~120ms (1920 samples) pre-roll buffer to preserve word onsets
+      var utteranceAccum = [];
+      var inSpeech = false;
+      var silentSamples = 0;
+      var speechSamples = 0;
+      var speechOnsetRms = 0.0022;
+      var speechContinueRms = 0.0016;
+      var minSpeechSamples = 5600; // 350ms min phrase
+      var silenceFlushSamples = 5600; // 350ms trailing silence
+      var maxPhraseSamples = 24000; // 1.5s max phrase window (~48KB PCM16)
 
       proc.onaudioprocess = function (ev) {
         var inp = ev.inputBuffer.getChannelData(0);
@@ -406,28 +414,65 @@
 
         // 1) Resample clean mic input to 16kHz PCM16 for accurate AI translation
         if (pcmListener) {
+          var block = [];
+          var blockSumSq = 0;
           for (var p = 0; p < len; p += sttRatio) {
             var idx0 = Math.floor(p);
             var s = inp[idx0] || 0;
             var int16 = Math.max(-32768, Math.min(32767, Math.round(s * 32767)));
-            pcmAccum.push(int16);
+            block.push(int16);
+            var nrm = int16 / 32768.0;
+            blockSumSq += nrm * nrm;
           }
-          if (pcmAccum.length >= sttTargetSamples) {
-            var slice = pcmAccum.splice(0, sttTargetSamples);
-            var u8 = new Uint8Array(slice.length * 2);
+          var blockRms = block.length > 0 ? Math.sqrt(blockSumSq / block.length) : 0;
+
+          if (blockRms >= (inSpeech ? speechContinueRms : speechOnsetRms)) {
+            if (!inSpeech) {
+              inSpeech = true;
+              silentSamples = 0;
+              speechSamples = 0;
+              utteranceAccum = preRoll.slice();
+              preRoll = [];
+            }
+            for (var bi = 0; bi < block.length; bi++) utteranceAccum.push(block[bi]);
+            speechSamples += block.length;
+            silentSamples = 0;
+          } else {
+            if (inSpeech) {
+              for (var bi = 0; bi < block.length; bi++) utteranceAccum.push(block[bi]);
+              silentSamples += block.length;
+            } else {
+              for (var bi = 0; bi < block.length; bi++) preRoll.push(block[bi]);
+              if (preRoll.length > 1920) preRoll.splice(0, preRoll.length - 1920);
+            }
+          }
+
+          var shouldFlush = inSpeech && (
+            (silentSamples >= silenceFlushSamples && speechSamples >= minSpeechSamples) ||
+            (utteranceAccum.length >= maxPhraseSamples)
+          );
+
+          if (shouldFlush) {
+            var u8 = new Uint8Array(utteranceAccum.length * 2);
             var dv = new DataView(u8.buffer);
-            var sumSq = 0;
-            for (var k = 0; k < slice.length; k++) {
-              dv.setInt16(k * 2, slice[k], true);
-              var nrm = slice[k] / 32768.0;
-              sumSq += nrm * nrm;
+            for (var k = 0; k < utteranceAccum.length; k++) {
+              dv.setInt16(k * 2, utteranceAccum[k], true);
             }
-            var rms = Math.sqrt(sumSq / slice.length);
-            if (rms >= 0.0018) {
-              var bin = '';
-              for (var b = 0; b < u8.length; b++) bin += String.fromCharCode(u8[b]);
-              try { pcmListener(btoa(bin)); } catch (_) {}
-            }
+            var bin = '';
+            for (var b = 0; b < u8.length; b++) bin += String.fromCharCode(u8[b]);
+            try { pcmListener(btoa(bin)); } catch (_) {}
+
+            inSpeech = false;
+            utteranceAccum = [];
+            silentSamples = 0;
+            speechSamples = 0;
+            preRoll = [];
+          } else if (inSpeech && silentSamples >= silenceFlushSamples && speechSamples < minSpeechSamples) {
+            // Discard short click/noise
+            inSpeech = false;
+            utteranceAccum = [];
+            silentSamples = 0;
+            speechSamples = 0;
           }
         }
 
@@ -574,6 +619,9 @@
       return false;
     }
     try {
+      if (c.state === 'suspended') {
+        try { c.resume(); } catch (_) {}
+      }
       var binStr = atob(base64);
       var bytes = new Uint8Array(binStr.length);
       for (var i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);

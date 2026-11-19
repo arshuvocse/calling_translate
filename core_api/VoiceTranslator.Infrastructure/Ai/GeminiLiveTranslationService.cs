@@ -132,7 +132,7 @@ public sealed class GeminiLiveTranslationService(
                     generationConfig = new
                     {
                         temperature = 0.2,
-                        maxOutputTokens = 1024,
+                        maxOutputTokens = 160,
                         responseMimeType = "application/json"
                     }
                 };

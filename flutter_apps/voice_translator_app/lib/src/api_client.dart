@@ -337,7 +337,7 @@ class ApiClient {
     return fallbackTarget == 'en' ? 'bn' : 'en';
   }
 
-  /// Translates free-form text via MyMemory translation API (matching backend MyMemoryTranslationService).
+  /// Translates free-form text via backend Google/Gemini translation API, with fallback to MyMemory.
   /// Returns `null` if translation fails rather than fabricating placeholder text.
   Future<String?> translateText(
     String text, {
@@ -354,12 +354,34 @@ class ApiClient {
     }
     if (src == tgt) return trimmed;
 
+    // 1. High-speed backend translation API (Google Cloud Translation / Gemini)
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/calls/translate-text'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'text': trimmed,
+          'sourceLanguage': sourceLanguage,
+          'targetLanguage': targetLanguage,
+        }),
+      ).timeout(const Duration(seconds: 4));
+
+      if (response.statusCode < 400) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+        final translated = data['translatedText']?.toString().trim();
+        if (translated != null && translated.isNotEmpty) {
+          return translated;
+        }
+      }
+    } catch (_) {}
+
+    // 2. Fallback to MyMemory translation API
     try {
       final uri = Uri.https('api.mymemory.translated.net', '/get', {
         'q': trimmed,
         'langpair': '$src|$tgt',
       });
-      final response = await http.get(uri).timeout(const Duration(seconds: 10));
+      final response = await http.get(uri).timeout(const Duration(seconds: 6));
       if (response.statusCode < 400) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         final statusNum = int.tryParse(data['responseStatus']?.toString() ?? '200');

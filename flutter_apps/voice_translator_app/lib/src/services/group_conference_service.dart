@@ -280,6 +280,34 @@ class GroupConferenceService extends ChangeNotifier {
         unawaited(handleIncomingAction(callerId, action));
       });
 
+      connection.on('MeetingLanguageUpdated', (args) {
+        final payload = _extractMap(args);
+        if (payload == null) return;
+        final userId = (payload['userId'] ?? payload['UserId'])?.toString() ?? '';
+        final lang = (payload['language'] ?? payload['Language'])?.toString() ?? '';
+        if (userId.isNotEmpty && lang.isNotEmpty && userId != myUserId) {
+          final existing = _participants[userId];
+          if (existing != null) {
+            _participants[userId] = existing.copyWith(languageCode: lang);
+            notifyListeners();
+          }
+        }
+      });
+
+      connection.on('RemoteLanguageUpdated', (args) {
+        final payload = _extractMap(args);
+        if (payload == null) return;
+        final userId = (payload['userId'] ?? payload['UserId'])?.toString() ?? '';
+        final lang = (payload['sourceLanguage'] ?? payload['SourceLanguage'] ?? payload['language'])?.toString() ?? '';
+        if (userId.isNotEmpty && lang.isNotEmpty && userId != myUserId) {
+          final existing = _participants[userId];
+          if (existing != null) {
+            _participants[userId] = existing.copyWith(languageCode: lang);
+            notifyListeners();
+          }
+        }
+      });
+
       connection.onreconnected(({connectionId}) async {
         await _joinHubRoom(connection);
       });
@@ -368,6 +396,12 @@ class GroupConferenceService extends ChangeNotifier {
     _statusLabel = 'Listening & Speaking in ${lang.flagEmoji} ${lang.displayName}';
     notifyListeners();
     await _broadcastPresence();
+
+    if (_connection != null && _connection!.state == signalr.HubConnectionState.Connected) {
+      try {
+        await _connection!.invoke('UpdateMeetingLanguage', args: <Object>[roomGuid, lang.code]);
+      } catch (_) {}
+    }
 
     if (_isCapturingLiveSpeech && kIsWeb) {
       PlatformAudioBridge.stopWebSpeechRecognition();

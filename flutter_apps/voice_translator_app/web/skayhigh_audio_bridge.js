@@ -403,9 +403,9 @@
       var speechSamples = 0;
       var speechOnsetRms = 0.0022;
       var speechContinueRms = 0.0016;
-      var minSpeechSamples = 5600; // 350ms min phrase
-      var silenceFlushSamples = 5600; // 350ms trailing silence
-      var maxPhraseSamples = 24000; // 1.5s max phrase window (~48KB PCM16)
+      var minSpeechSamples = 4000; // 250ms min phrase
+      var silenceFlushSamples = 3500; // ~220ms trailing silence (low-latency)
+      var maxPhraseSamples = 16000; // 1.0s max phrase window (~32KB PCM16)
 
       proc.onaudioprocess = function (ev) {
         var inp = ev.inputBuffer.getChannelData(0);

@@ -61,7 +61,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   static const _sampleRate = 16000;
   static const _channels = 1;
   static const _bytesPerSample = 2;
-  static const _chunkMilliseconds = 1400; // 1.4s phrase window for speech-aware recognition
+  static const _chunkMilliseconds = 850; // 850ms low-latency phrase window for real-time speech translation
 
   final recorder = AudioRecorder();
   final audioBuffer = BytesBuilder(copy: false);
@@ -2507,7 +2507,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       'voicePreset': _voicePreset.id,
     };
 
-    if (_pendingOutgoingAudioChunks.length >= 6) {
+    if (_pendingOutgoingAudioChunks.length >= 2) {
       _pendingOutgoingAudioChunks.removeAt(0);
     }
     _pendingOutgoingAudioChunks.add(chunkPayload);
@@ -2515,7 +2515,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   }
 
   void _drainOutgoingAudioQueue() {
-    if (_inFlightAudioChunks >= 1 || _pendingOutgoingAudioChunks.isEmpty || hub == null) return;
+    if (_inFlightAudioChunks >= 2 || _pendingOutgoingAudioChunks.isEmpty || hub == null) return;
     final payload = _pendingOutgoingAudioChunks.removeAt(0);
     _inFlightAudioChunks++;
 

@@ -13,8 +13,30 @@ namespace VoiceTranslator.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/[controller]")]
-public sealed class CallsController(IApplicationDbContext dbContext, LiveTranslationProcessor translationProcessor) : ControllerBase
+public sealed class CallsController(
+    IApplicationDbContext dbContext,
+    LiveTranslationProcessor translationProcessor,
+    ITranslationService translationService) : ControllerBase
 {
+    [AllowAnonymous]
+    [HttpPost("translate-text")]
+    public async Task<ActionResult<TranslateTextResponse>> TranslateText(
+        [FromBody] TranslateTextRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Text))
+            return Ok(new TranslateTextResponse("", request.SourceLanguage ?? "auto", request.TargetLanguage ?? "en-US"));
+
+        var result = await translationService.TranslateAsync(
+            request.Text,
+            request.SourceLanguage ?? "auto",
+            request.TargetLanguage ?? "en-US",
+            new TranslationContext(),
+            cancellationToken);
+
+        return Ok(new TranslateTextResponse(result.TranslatedText, result.SourceLanguage, result.TargetLanguage));
+    }
+
     [AllowAnonymous]
     [HttpPost("test-pipeline")]
     public async Task<ActionResult<LiveAudioResponse>> TestTranslationPipeline([FromBody] LiveAudioRequest request, CancellationToken cancellationToken)
@@ -120,3 +142,6 @@ public sealed record IncomingCallResponse(
     string SourceLanguage,
     string TargetLanguage,
     bool IsVideo = false);
+
+public sealed record TranslateTextRequest(string? Text, string? SourceLanguage, string? TargetLanguage);
+public sealed record TranslateTextResponse(string TranslatedText, string SourceLanguage, string TargetLanguage);

@@ -110,18 +110,23 @@ class AudioPlaybackQueue {
       _processedChunkKeys.clear();
     }
 
-    // Utterance isolation and cancellation: if a new utterance is started with sequence 1
-    if (chunk.utteranceId.isNotEmpty && chunk.utteranceId != _currentUtteranceId && chunk.longSequence == 1) {
+    // Utterance isolation and stream switching
+    if (chunk.utteranceId.isNotEmpty && chunk.utteranceId != _currentUtteranceId) {
       debugPrint('[AudioQueue] Switching utterance stream to: ${chunk.utteranceId}');
       _queue.clear();
       _currentUtteranceId = chunk.utteranceId;
-      _lastPlayedSequence = -1;
+      _lastPlayedSequence = chunk.longSequence > 0 ? (chunk.longSequence - 1) : -1;
     }
 
     // Out-of-order & stale chunk protection within same utterance
     if (chunk.longSequence > 0 && chunk.longSequence <= _lastPlayedSequence) {
       debugPrint('[AudioQueue] Discarding stale audio chunk seq: ${chunk.longSequence}');
       return;
+    }
+
+    // Keep queue short (max 2 items) so playback never drifts behind real-time speech
+    while (_queue.length >= 2) {
+      _queue.removeFirst();
     }
 
     _queue.add(chunk);

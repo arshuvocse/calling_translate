@@ -144,12 +144,18 @@ public sealed class CallHub(
 
         var session = await LoadSession(request.CallSessionId);
         var senderParticipant = EnsureParticipant(session, senderUserId);
-        var recipient = OtherParticipant(session, senderUserId);
+        var remoteParticipants = session.Participants
+            .Where(x => x.UserId != senderUserId && x.LeftAt is null)
+            .ToList();
+        var recipient = remoteParticipants.FirstOrDefault() ?? OtherParticipant(session, senderUserId);
         var utteranceId = request.UtteranceId ?? Guid.NewGuid();
 
-        // Broadcast "translating" state to recipient
-        await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslationStatusChanged",
-            new TranslationStatusDto(request.CallSessionId, senderUserId, "translating", UtteranceId: utteranceId), Context.ConnectionAborted);
+        // Broadcast "translating" state to all remote participants
+        foreach (var remote in remoteParticipants)
+        {
+            await Clients.Group(UserGroup(remote.UserId)).SendAsync("TranslationStatusChanged",
+                new TranslationStatusDto(request.CallSessionId, senderUserId, "translating", UtteranceId: utteranceId), Context.ConnectionAborted);
+        }
 
         var effectiveSource = !string.IsNullOrWhiteSpace(request.SourceLanguage)
             ? request.SourceLanguage.Trim()
@@ -214,7 +220,7 @@ public sealed class CallHub(
 
                 if (hasTranslated)
                 {
-                    // 2. Broadcast translated voice and subtitles to recipient
+                    // 2. Broadcast translated voice and subtitles to all remote participants (1-on-1 and Group Calls)
                     var chunkDto = new TranslatedAudioChunkDto(
                         CallId: request.CallSessionId,
                         SpeakerId: senderUserId,
@@ -245,28 +251,39 @@ public sealed class CallHub(
                         effectiveSource,
                         effectiveTarget);
 
-                    await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslatedAudioChunk", chunkDto, Context.ConnectionAborted);
-                    await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslationReceived", legacyMessage, Context.ConnectionAborted);
-
-                    await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslationStatusChanged",
-                        new TranslationStatusDto(request.CallSessionId, senderUserId, "speaking", UtteranceId: utteranceId), Context.ConnectionAborted);
+                    foreach (var remote in remoteParticipants)
+                    {
+                        await Clients.Group(UserGroup(remote.UserId)).SendAsync("TranslatedAudioChunk", chunkDto, Context.ConnectionAborted);
+                        await Clients.Group(UserGroup(remote.UserId)).SendAsync("TranslationReceived", legacyMessage, Context.ConnectionAborted);
+                        await Clients.Group(UserGroup(remote.UserId)).SendAsync("TranslationStatusChanged",
+                            new TranslationStatusDto(request.CallSessionId, senderUserId, "speaking", UtteranceId: utteranceId), Context.ConnectionAborted);
+                    }
                 }
                 else
                 {
-                    await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslationStatusChanged",
-                        new TranslationStatusDto(request.CallSessionId, senderUserId, "idle", UtteranceId: utteranceId), Context.ConnectionAborted);
+                    foreach (var remote in remoteParticipants)
+                    {
+                        await Clients.Group(UserGroup(remote.UserId)).SendAsync("TranslationStatusChanged",
+                            new TranslationStatusDto(request.CallSessionId, senderUserId, "idle", UtteranceId: utteranceId), Context.ConnectionAborted);
+                    }
                 }
             }
             else
             {
-                await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslationStatusChanged",
-                    new TranslationStatusDto(request.CallSessionId, senderUserId, "idle", UtteranceId: utteranceId), Context.ConnectionAborted);
+                foreach (var remote in remoteParticipants)
+                {
+                    await Clients.Group(UserGroup(remote.UserId)).SendAsync("TranslationStatusChanged",
+                        new TranslationStatusDto(request.CallSessionId, senderUserId, "idle", UtteranceId: utteranceId), Context.ConnectionAborted);
+                }
             }
         }
         catch (Exception ex)
         {
-            await Clients.Group(UserGroup(recipient.UserId)).SendAsync("TranslationStatusChanged",
-                new TranslationStatusDto(request.CallSessionId, senderUserId, "error", ex.Message, utteranceId), Context.ConnectionAborted);
+            foreach (var remote in remoteParticipants)
+            {
+                await Clients.Group(UserGroup(remote.UserId)).SendAsync("TranslationStatusChanged",
+                    new TranslationStatusDto(request.CallSessionId, senderUserId, "error", ex.Message, utteranceId), Context.ConnectionAborted);
+            }
         }
     }
 
@@ -274,29 +291,38 @@ public sealed class CallHub(
     {
         var senderUserId = CurrentUserId();
         var session = await LoadSession(callSessionId);
-        var recipient = OtherParticipant(session, senderUserId);
+        var remoteParticipants = session.Participants.Where(x => x.UserId != senderUserId && x.LeftAt is null).ToList();
 
-        // Notify recipient about speech start and clear any previous playing audio if interrupted
-        await Clients.Group(UserGroup(recipient.UserId)).SendAsync("SpeechStarted", new { callSessionId, senderUserId }, Context.ConnectionAborted);
-        await Clients.Group(UserGroup(recipient.UserId)).SendAsync("ClearAudioPlayback", new { callSessionId, senderUserId }, Context.ConnectionAborted);
+        // Notify remote participants about speech start and clear any previous playing audio if interrupted
+        foreach (var remote in remoteParticipants)
+        {
+            await Clients.Group(UserGroup(remote.UserId)).SendAsync("SpeechStarted", new { callSessionId, senderUserId }, Context.ConnectionAborted);
+            await Clients.Group(UserGroup(remote.UserId)).SendAsync("ClearAudioPlayback", new { callSessionId, senderUserId }, Context.ConnectionAborted);
+        }
     }
 
     public async Task SpeechEnded(Guid callSessionId)
     {
         var senderUserId = CurrentUserId();
         var session = await LoadSession(callSessionId);
-        var recipient = OtherParticipant(session, senderUserId);
+        var remoteParticipants = session.Participants.Where(x => x.UserId != senderUserId && x.LeftAt is null).ToList();
 
-        await Clients.Group(UserGroup(recipient.UserId)).SendAsync("SpeechEnded", new { callSessionId, senderUserId }, Context.ConnectionAborted);
+        foreach (var remote in remoteParticipants)
+        {
+            await Clients.Group(UserGroup(remote.UserId)).SendAsync("SpeechEnded", new { callSessionId, senderUserId }, Context.ConnectionAborted);
+        }
     }
 
     public async Task MuteMicrophone(Guid callSessionId, bool isMuted)
     {
         var senderUserId = CurrentUserId();
         var session = await LoadSession(callSessionId);
-        var recipient = OtherParticipant(session, senderUserId);
+        var remoteParticipants = session.Participants.Where(x => x.UserId != senderUserId && x.LeftAt is null).ToList();
 
-        await Clients.Group(UserGroup(recipient.UserId)).SendAsync("RemoteMuteChanged", new { callSessionId, senderUserId, isMuted }, Context.ConnectionAborted);
+        foreach (var remote in remoteParticipants)
+        {
+            await Clients.Group(UserGroup(remote.UserId)).SendAsync("RemoteMuteChanged", new { callSessionId, senderUserId, isMuted }, Context.ConnectionAborted);
+        }
     }
 
     public async Task UpdateCallLanguages(Guid callSessionId, string sourceLanguage, string targetLanguage)
@@ -320,27 +346,35 @@ public sealed class CallHub(
         // Update Gemini Live session configuration
         await geminiLiveService.UpdateSessionLanguagesAsync(callSessionId, userId, safeSrc, safeTgt, Context.ConnectionAborted);
 
-        var recipient = OtherParticipant(session, userId);
-        await Clients.Group(UserGroup(recipient.UserId)).SendAsync("RemoteLanguageUpdated", new
+        var remoteParticipants = session.Participants.Where(x => x.UserId != userId && x.LeftAt is null).ToList();
+        foreach (var remote in remoteParticipants)
         {
-            callSessionId,
-            userId,
-            sourceLanguage = safeSrc,
-            targetLanguage = safeTgt
-        }, Context.ConnectionAborted);
+            await Clients.Group(UserGroup(remote.UserId)).SendAsync("RemoteLanguageUpdated", new
+            {
+                callSessionId,
+                userId,
+                sourceLanguage = safeSrc,
+                targetLanguage = safeTgt
+            }, Context.ConnectionAborted);
+        }
     }
 
     public async Task UpdateVoicePreset(Guid callSessionId, string voicePreset)
     {
         var userId = CurrentUserId();
         var session = await LoadSession(callSessionId);
-        var recipient = OtherParticipant(session, userId);
-        await Clients.Group(UserGroup(recipient.UserId)).SendAsync("VoicePresetUpdated", new
+        var remoteParticipants = session.Participants.Where(x => x.UserId != userId && x.LeftAt is null).ToList();
+        var safePreset = string.IsNullOrWhiteSpace(voicePreset) ? "normal" : voicePreset;
+
+        foreach (var remote in remoteParticipants)
         {
-            callSessionId,
-            userId,
-            voicePreset = string.IsNullOrWhiteSpace(voicePreset) ? "normal" : voicePreset
-        }, Context.ConnectionAborted);
+            await Clients.Group(UserGroup(remote.UserId)).SendAsync("VoicePresetUpdated", new
+            {
+                callSessionId,
+                userId,
+                voicePreset = safePreset
+            }, Context.ConnectionAborted);
+        }
     }
 
     public async Task<IReadOnlyList<ChatMessageDto>> GetChatHistory(Guid otherUserId)
@@ -531,6 +565,19 @@ public sealed class CallHub(
         {
             await Clients.Group($"room:{roomId:N}").SendAsync("MeetingActionReceived", payload, Context.ConnectionAborted);
         }
+    }
+
+    public async Task UpdateMeetingLanguage(Guid roomId, string language)
+    {
+        var userId = CurrentUserId();
+        static string ClampCode(string? raw, string fallback)
+        {
+            var v = string.IsNullOrWhiteSpace(raw) ? fallback : raw.Trim();
+            return v.Length > 12 ? v[..12] : v;
+        }
+        var safeLang = ClampCode(language, "en-US");
+        var payload = new { roomId, userId, language = safeLang };
+        await Clients.Group($"room:{roomId:N}").SendAsync("MeetingLanguageUpdated", payload, Context.ConnectionAborted);
     }
 
     public async Task EndCall(Guid callSessionId)

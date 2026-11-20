@@ -1,10 +1,15 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'marketplace_models.dart';
 
 class MarketPlaceService extends ChangeNotifier {
+  static const String _customListingsKey = 'skayhigh_marketplace_custom_listings_v1';
+  static const String _favoritesKey = 'skayhigh_marketplace_favorites_v1';
   static final MarketPlaceService instance = MarketPlaceService._internal();
   MarketPlaceService._internal() {
     _initializeData();
+    _loadPersistedData();
   }
 
   final List<MarketListingModel> _listings = [];
@@ -220,6 +225,7 @@ class MarketPlaceService extends ChangeNotifier {
   void addListing(MarketListingModel listing) {
     _listings.insert(0, listing);
     notifyListeners();
+    _saveCustomListings();
   }
 
   void toggleFavorite(String id) {
@@ -227,14 +233,65 @@ class MarketPlaceService extends ChangeNotifier {
     if (idx != -1) {
       _listings[idx].isFavorite = !_listings[idx].isFavorite;
       notifyListeners();
+      _saveFavorites();
     }
   }
 
   List<MarketListingModel> getMyListings(String sellerId) {
-    return _listings.where((l) => l.sellerId == sellerId).toList();
+    return _listings.where((l) => l.sellerId == sellerId || l.sellerId == 'me').toList();
   }
 
   List<MarketListingModel> filterByCategory(String categoryName) {
     return _listings.where((l) => l.category.toLowerCase().contains(categoryName.toLowerCase())).toList();
+  }
+
+  Future<void> _loadPersistedData() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final customRaw = prefs.getString(_customListingsKey);
+      if (customRaw != null && customRaw.isNotEmpty) {
+        final decoded = jsonDecode(customRaw);
+        if (decoded is List) {
+          final existingIds = _listings.map((e) => e.id).toSet();
+          for (final item in decoded.reversed) {
+            if (item is Map) {
+              final model = MarketListingModel.fromJson(Map<String, dynamic>.from(item));
+              if (!existingIds.contains(model.id)) {
+                _listings.insert(0, model);
+                existingIds.add(model.id);
+              }
+            }
+          }
+        }
+      }
+      final favIds = prefs.getStringList(_favoritesKey)?.toSet() ?? <String>{};
+      if (favIds.isNotEmpty) {
+        for (final item in _listings) {
+          if (favIds.contains(item.id)) {
+            item.isFavorite = true;
+          }
+        }
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> _saveCustomListings() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final customOnly = _listings
+          .where((l) => l.id.startsWith('market-item-'))
+          .map((l) => l.toJson())
+          .toList();
+      await prefs.setString(_customListingsKey, jsonEncode(customOnly));
+    } catch (_) {}
+  }
+
+  Future<void> _saveFavorites() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final favIds = _listings.where((l) => l.isFavorite).map((l) => l.id).toList();
+      await prefs.setStringList(_favoritesKey, favIds);
+    } catch (_) {}
   }
 }

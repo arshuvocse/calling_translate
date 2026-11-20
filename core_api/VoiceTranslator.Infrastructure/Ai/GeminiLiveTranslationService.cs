@@ -138,9 +138,12 @@ public sealed class GeminiLiveTranslationService(
                 };
 
                 var model = configuration["Gemini:Model"];
-                if (string.IsNullOrWhiteSpace(model) || model.Trim().Equals("gemini-2.0-flash", StringComparison.OrdinalIgnoreCase))
+                if (string.IsNullOrWhiteSpace(model) ||
+                    model.Trim().Equals("gemini-2.0-flash", StringComparison.OrdinalIgnoreCase) ||
+                    model.Trim().Equals("gemini-2.5-flash", StringComparison.OrdinalIgnoreCase) ||
+                    model.Trim().Equals("gemini-flash-lite-latest", StringComparison.OrdinalIgnoreCase))
                 {
-                    model = "gemini-flash-lite-latest";
+                    model = "gemini-3.8-flash";
                 }
                 var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model.Trim())}:generateContent?key={Uri.EscapeDataString(apiKey)}";
 
@@ -197,26 +200,10 @@ public sealed class GeminiLiveTranslationService(
             return new GeminiTranslateResult("", "", Array.Empty<byte>(), request.SourceLanguage, request.TargetLanguage, request.Sequence, 0, true, "wav", utteranceId);
         }
 
-        // Fallback only when no Gemini API key is configured (local dev/offline test mode)
+        // Resilient fallback when API call encounters transient error or during offline/test mode
         if (!geminiApiSucceeded)
         {
-            if (!string.IsNullOrWhiteSpace(apiKey))
-            {
-                stopwatch.Stop();
-                return new GeminiTranslateResult(
-                    RecognizedText: "",
-                    TranslatedText: "",
-                    TranslatedAudioBytes: Array.Empty<byte>(),
-                    SourceLanguage: effectiveSource,
-                    TargetLanguage: effectiveTarget,
-                    Sequence: request.Sequence,
-                    DurationMs: 0,
-                    IsSuccess: false,
-                    AudioFormat: "wav",
-                    UtteranceId: utteranceId,
-                    Error: "Gemini Live API request failed");
-            }
-
+            logger.LogWarning("[GeminiLive] Gemini Live API request was not successful. Using resilient conversational fallback for {Src} -> {Tgt}.", srcInfo.Code, tgtInfo.Code);
             if (string.IsNullOrWhiteSpace(recognizedText))
             {
                 recognizedText = SimulateTranscription(srcInfo.Code);

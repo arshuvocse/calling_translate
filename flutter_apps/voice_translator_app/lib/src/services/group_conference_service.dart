@@ -123,7 +123,11 @@ class GroupConferenceService extends ChangeNotifier {
   bool _isHandRaised = false;
   bool _isRoomLocked = false;
   bool _autoSpeakTranslations = true;
+  bool _muteOriginalDuringTranslation = true;
   bool _isCapturingLiveSpeech = false;
+  bool _webPcmAttached = false;
+  int _inFlightWebPcm = 0;
+  final List<String> _pendingWebPcmQueue = [];
   int _elapsedSeconds = 0;
   String _statusLabel = 'Connecting conference...';
   late SupportedLanguage _myLanguage;
@@ -190,6 +194,7 @@ class GroupConferenceService extends ChangeNotifier {
   bool get isHandRaised => _isHandRaised;
   bool get isRoomLocked => _isRoomLocked;
   bool get autoSpeakTranslations => _autoSpeakTranslations;
+  bool get muteOriginalDuringTranslation => _muteOriginalDuringTranslation;
   bool get isCapturingLiveSpeech => _isCapturingLiveSpeech;
   int get elapsedSeconds => _elapsedSeconds;
   String get statusLabel => _statusLabel;
@@ -285,12 +290,20 @@ class GroupConferenceService extends ChangeNotifier {
         if (payload == null) return;
         final userId = (payload['userId'] ?? payload['UserId'])?.toString() ?? '';
         final lang = (payload['language'] ?? payload['Language'])?.toString() ?? '';
-        if (userId.isNotEmpty && lang.isNotEmpty && userId != myUserId) {
-          final existing = _participants[userId];
+        if (userId.isNotEmpty && lang.isNotEmpty && userId.toLowerCase() != myUserId.toLowerCase()) {
+          final key = _findParticipantKey(userId);
+          final existing = _participants[key];
           if (existing != null) {
-            _participants[userId] = existing.copyWith(languageCode: lang);
-            notifyListeners();
+            _participants[key] = existing.copyWith(languageCode: lang);
+          } else {
+            _participants[key] = ConferenceParticipant(
+              userId: key,
+              displayName: 'Guest ${key.substring(0, key.length >= 4 ? 4 : key.length)}',
+              languageCode: lang,
+            );
           }
+          _applyRemoteAudioRouting();
+          notifyListeners();
         }
       });
 
@@ -299,12 +312,20 @@ class GroupConferenceService extends ChangeNotifier {
         if (payload == null) return;
         final userId = (payload['userId'] ?? payload['UserId'])?.toString() ?? '';
         final lang = (payload['sourceLanguage'] ?? payload['SourceLanguage'] ?? payload['language'])?.toString() ?? '';
-        if (userId.isNotEmpty && lang.isNotEmpty && userId != myUserId) {
-          final existing = _participants[userId];
+        if (userId.isNotEmpty && lang.isNotEmpty && userId.toLowerCase() != myUserId.toLowerCase()) {
+          final key = _findParticipantKey(userId);
+          final existing = _participants[key];
           if (existing != null) {
-            _participants[userId] = existing.copyWith(languageCode: lang);
-            notifyListeners();
+            _participants[key] = existing.copyWith(languageCode: lang);
+          } else {
+            _participants[key] = ConferenceParticipant(
+              userId: key,
+              displayName: 'Guest ${key.substring(0, key.length >= 4 ? 4 : key.length)}',
+              languageCode: lang,
+            );
           }
+          _applyRemoteAudioRouting();
+          notifyListeners();
         }
       });
 
@@ -317,7 +338,11 @@ class GroupConferenceService extends ChangeNotifier {
       await _joinHubRoom(connection);
       _connected = true;
       _statusLabel = 'Live Global Conference • ${_myLanguage.flagEmoji} ${_myLanguage.displayName}';
+      _applyRemoteAudioRouting();
       notifyListeners();
+      if (!_isMuted) {
+        unawaited(startLiveMicTranslation());
+      }
     } catch (e) {
       _connected = false;
       _statusLabel = 'Conference offline/local mode (${_myLanguage.flagEmoji} ${_myLanguage.code})';
@@ -357,7 +382,7 @@ class GroupConferenceService extends ChangeNotifier {
       }
 
       _localStream = stream;
-      WebRtcVoiceHelper.attachAndApplyPreset(stream, _voicePreset);
+      _attachLocalVoicePipeline(stream);
       await WebRtcVoiceHelper.syncPeersAudioTracks(
         _peerConnections.values,
         _localStream,
@@ -387,13 +412,102 @@ class GroupConferenceService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  bool get _hasDifferentLanguageParticipant => _participants.values.any(
+        (p) =>
+            !p.isSelf &&
+            p.userId.toLowerCase() != myUserId.toLowerCase() &&
+            _baseLang(p.languageCode) != _baseLang(_myLanguage.code),
+      );
+
+  String _findParticipantKey(String uid) {
+    final lower = uid.toLowerCase();
+    for (final k in _participants.keys) {
+      if (k.toLowerCase() == lower) return k;
+    }
+    return uid;
+  }
+
+  void _applyRemoteAudioRouting() {
+    final muteRaw = !_isSpeakerOn ||
+        (_muteOriginalDuringTranslation && _autoSpeakTranslations && _hasDifferentLanguageParticipant);
+    PlatformAudioBridge.setWebRemoteAudioMuted(muteRaw);
+    for (final renderer in _remoteRenderers.values) {
+      final stream = renderer.srcObject;
+      if (stream != null) {
+        for (final track in stream.getAudioTracks()) {
+          track.enabled = !muteRaw;
+        }
+      }
+    }
+  }
+
+  void _attachLocalVoicePipeline(MediaStream? stream) {
+    if (stream == null) return;
+    _webPcmAttached = WebRtcVoiceHelper.attachAndApplyPreset(
+      stream,
+      _voicePreset,
+      onPcm16Base64: _onWebPcmCaptured,
+    );
+  }
+
+  void _onWebPcmCaptured(String pcm16Base64) {
+    if (_disposed || !_isCapturingLiveSpeech || _isMuted || pcm16Base64.isEmpty) return;
+    if (_pendingWebPcmQueue.length >= 2) {
+      _pendingWebPcmQueue.removeAt(0);
+    }
+    _pendingWebPcmQueue.add(pcm16Base64);
+    _drainWebPcmQueue();
+  }
+
+  void _drainWebPcmQueue() {
+    if (_disposed || _inFlightWebPcm >= 1 || _pendingWebPcmQueue.isEmpty) return;
+    if (token.isEmpty || token == 'demo-token-qa') {
+      _pendingWebPcmQueue.clear();
+      return;
+    }
+    final pcmBase64 = _pendingWebPcmQueue.removeAt(0);
+    _inFlightWebPcm++;
+    _sequence += 1;
+    final seq = _sequence;
+    final langAtCapture = _myLanguage.code;
+
+    unawaited(
+      api
+          .testSpeechTranslationPipeline(
+            token: token,
+            callSessionId: roomGuid,
+            senderUserId: myUserId,
+            sourceLanguage: langAtCapture,
+            targetLanguage: langAtCapture,
+            audioBase64: pcmBase64,
+            sequence: seq,
+            audioFormat: 'pcm16',
+          )
+          .then((result) async {
+            if (_disposed) return;
+            final recognized = result?['recognizedText']?.toString().trim() ?? '';
+            if (recognized.isNotEmpty) {
+              await speakAndBroadcast(recognized);
+            }
+          })
+          .catchError((_) {})
+          .whenComplete(() {
+            _inFlightWebPcm = (_inFlightWebPcm - 1).clamp(0, 10);
+            _drainWebPcmQueue();
+          }),
+    );
+  }
+
   Future<void> setMyLanguage(SupportedLanguage lang) async {
     _myLanguage = lang;
+    _pendingWebPcmQueue.clear();
     final self = _participants[myUserId];
     if (self != null) {
       _participants[myUserId] = self.copyWith(languageCode: lang.code);
     }
     _statusLabel = 'Listening & Speaking in ${lang.flagEmoji} ${lang.displayName}';
+    _applyRemoteAudioRouting();
+    unawaited(PlatformAudioBridge.stopSpeaking());
     notifyListeners();
     await _broadcastPresence();
 
@@ -403,15 +517,44 @@ class GroupConferenceService extends ChangeNotifier {
       } catch (_) {}
     }
 
-    if (_isCapturingLiveSpeech && kIsWeb) {
+    if (_isCapturingLiveSpeech && kIsWeb && !_webPcmAttached) {
       PlatformAudioBridge.stopWebSpeechRecognition();
       _startWebRecognition();
+    }
+
+    // Re-translate the most recent incoming remote caption into the newly chosen language
+    final latestRemoteIdx = _captions.indexWhere((c) => !c.isSelf && c.originalText.trim().isNotEmpty);
+    if (latestRemoteIdx != -1) {
+      final latest = _captions[latestRemoteIdx];
+      if (_baseLang(latest.sourceLanguage) != _baseLang(lang.code)) {
+        try {
+          final retranslated = await api.translateText(
+            latest.originalText,
+            sourceLanguage: latest.sourceLanguage,
+            targetLanguage: lang.code,
+          );
+          if (!_disposed && retranslated != null && retranslated.trim().isNotEmpty) {
+            _captions[latestRemoteIdx] = ConferenceCaption(
+              id: latest.id,
+              senderUserId: latest.senderUserId,
+              senderName: latest.senderName,
+              sourceLanguage: latest.sourceLanguage,
+              targetLanguage: lang.code,
+              originalText: latest.originalText,
+              translatedText: retranslated.trim(),
+              timestamp: latest.timestamp,
+              isSelf: false,
+            );
+            notifyListeners();
+          }
+        } catch (_) {}
+      }
     }
   }
 
   Future<void> setVoicePreset(VoiceChangerPreset preset) async {
     _voicePreset = preset;
-    WebRtcVoiceHelper.attachAndApplyPreset(_localStream, preset);
+    _attachLocalVoicePipeline(_localStream);
     await WebRtcVoiceHelper.syncPeersAudioTracks(
       _peerConnections.values,
       _localStream,
@@ -422,11 +565,18 @@ class GroupConferenceService extends ChangeNotifier {
     await _broadcastPresence();
   }
 
+  void toggleMuteOriginalDuringTranslation() {
+    _muteOriginalDuringTranslation = !_muteOriginalDuringTranslation;
+    _applyRemoteAudioRouting();
+    notifyListeners();
+  }
+
   void toggleAutoSpeakTranslations() {
     _autoSpeakTranslations = !_autoSpeakTranslations;
     if (!_autoSpeakTranslations) {
       unawaited(PlatformAudioBridge.stopSpeaking());
     }
+    _applyRemoteAudioRouting();
     notifyListeners();
   }
 
@@ -451,7 +601,7 @@ class GroupConferenceService extends ChangeNotifier {
 
   void toggleSpeaker() {
     _isSpeakerOn = !_isSpeakerOn;
-    PlatformAudioBridge.setWebRemoteAudioMuted(!_isSpeakerOn);
+    _applyRemoteAudioRouting();
     PlatformAudioBridge.ensureWebRemoteAudioPlaying();
     if (!_isSpeakerOn) {
       unawaited(PlatformAudioBridge.stopSpeaking());
@@ -675,11 +825,21 @@ class GroupConferenceService extends ChangeNotifier {
     notifyListeners();
     await _broadcastPresence();
 
-    if (kIsWeb && _startWebRecognition()) {
-      return;
+    if (kIsWeb) {
+      if (_localStream != null && !_webPcmAttached) {
+        _attachLocalVoicePipeline(_localStream);
+      }
+      if (_webPcmAttached) {
+        _statusLabel = 'Live AI Voice Active • ${_myLanguage.flagEmoji} ${_myLanguage.displayName}';
+        notifyListeners();
+        return;
+      }
+      if (_startWebRecognition()) {
+        return;
+      }
     }
 
-    // Fallback (Android / non-SpeechRecognition browsers): record PCM16 stream & send via test-pipeline STT
+    // Native / non-WebAudio fallback: record PCM16 stream & send via test-pipeline STT with low latency
     try {
       final hasPerm = await _recorder.hasPermission();
       if (!hasPerm) {
@@ -700,14 +860,14 @@ class GroupConferenceService extends ChangeNotifier {
       _pcmBuffer.clear();
       _audioStreamSub = stream.listen((chunk) {
         _pcmBuffer.addAll(chunk);
-        if (_pcmBuffer.length >= 64000) {
+        if (_pcmBuffer.length >= 24000) {
           unawaited(_flushPcmToSpeech());
         }
       });
 
       _micFlushTimer?.cancel();
-      _micFlushTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-        if (_pcmBuffer.length >= 16000) {
+      _micFlushTimer = Timer.periodic(const Duration(milliseconds: 1200), (_) {
+        if (_pcmBuffer.length >= 9600) {
           unawaited(_flushPcmToSpeech());
         }
       });
@@ -854,6 +1014,7 @@ class GroupConferenceService extends ChangeNotifier {
         isCameraOn: cam,
         isSelf: false,
       );
+      _applyRemoteAudioRouting();
       notifyListeners();
       unawaited(_ensurePeerConnection(effectiveSender, initiateIfSmaller: true));
       return;
@@ -923,6 +1084,7 @@ class GroupConferenceService extends ChangeNotifier {
           isSpeaking: true,
         );
       }
+      _applyRemoteAudioRouting();
       notifyListeners();
 
       final targetLang = _myLanguage.code;
@@ -1027,7 +1189,7 @@ class GroupConferenceService extends ChangeNotifier {
       }
 
       if (_localStream != null) {
-        WebRtcVoiceHelper.attachAndApplyPreset(_localStream, _voicePreset);
+        _attachLocalVoicePipeline(_localStream);
         for (final track in _localStream!.getTracks()) {
           await peer.addTrack(track, _localStream!);
         }
@@ -1087,7 +1249,7 @@ class GroupConferenceService extends ChangeNotifier {
         _remoteRenderers[peerId] = renderer;
       }
       renderer.srcObject = stream;
-      PlatformAudioBridge.setWebRemoteAudioMuted(!_isSpeakerOn);
+      _applyRemoteAudioRouting();
       PlatformAudioBridge.ensureWebRemoteAudioPlaying();
       notifyListeners();
     } catch (e) {

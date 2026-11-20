@@ -855,6 +855,21 @@ class ApiClient {
     return [];
   }
 
+  Future<List<Map<String, dynamic>>> fetchNearbyFriends(String token, {double? lat, double? lng}) async {
+    try {
+      final uri = AppConfig.api('/api/socialrelations/friends/nearby');
+      final response = await http.get(
+        uri,
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      if (response.statusCode < 400) {
+        final list = jsonDecode(response.body) as List<dynamic>;
+        return list.map((x) => Map<String, dynamic>.from(x as Map)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
   Future<List<Map<String, dynamic>>> fetchActiveFriends(String token) async {
     try {
       final response = await http.get(

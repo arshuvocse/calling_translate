@@ -1270,6 +1270,8 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
   // ---------------------------------------------------------------------------
   void _showCommentsSheet(BuildContext context, String postId, String authorName) {
     final commentController = TextEditingController();
+    int selectedStars = 0;
+    bool showStarPicker = false;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -1357,9 +1359,40 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                                           Row(
                                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                             children: [
-                                              Text(
-                                                item['author'] ?? 'User',
-                                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                                              Row(
+                                                children: [
+                                                  Text(
+                                                    item['author'] ?? 'User',
+                                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                                                  ),
+                                                  if ((int.tryParse(item['stars']?.toString() ?? '0') ?? 0) > 0) ...[
+                                                    const SizedBox(width: 6),
+                                                    Container(
+                                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                                      decoration: BoxDecoration(
+                                                        gradient: const LinearGradient(
+                                                          colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
+                                                        ),
+                                                        borderRadius: BorderRadius.circular(10),
+                                                      ),
+                                                      child: Row(
+                                                        mainAxisSize: MainAxisSize.min,
+                                                        children: [
+                                                          const Icon(Icons.star_rounded, color: Colors.white, size: 11),
+                                                          const SizedBox(width: 2),
+                                                          Text(
+                                                            '★ ${item['stars']}',
+                                                            style: const TextStyle(
+                                                              color: Colors.white,
+                                                              fontSize: 9.5,
+                                                              fontWeight: FontWeight.bold,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ],
                                               ),
                                               Text(
                                                 item['time'] ?? 'Just now',
@@ -1424,16 +1457,83 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                           ),
                   ),
 
+                  // Star Gift Selection Row
+                  if (showStarPicker)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      color: const Color(0xFFFEF3C7).withValues(alpha: 0.5),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.stars_rounded, color: Color(0xFFF59E0B), size: 20),
+                          const SizedBox(width: 8),
+                          const Text(
+                            'Gift Stars:',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF92400E)),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [5, 10, 25, 50, 100].map((starAmt) {
+                                  final isSel = selectedStars == starAmt;
+                                  return Padding(
+                                    padding: const EdgeInsets.only(right: 6),
+                                    child: ChoiceChip(
+                                      label: Text('★ $starAmt', style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: isSel ? Colors.white : const Color(0xFFB45309),
+                                      )),
+                                      selected: isSel,
+                                      selectedColor: const Color(0xFFF59E0B),
+                                      backgroundColor: Colors.white,
+                                      visualDensity: VisualDensity.compact,
+                                      onSelected: (val) {
+                                        setModalState(() {
+                                          selectedStars = val ? starAmt : 0;
+                                        });
+                                      },
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
                   // Add comment input row
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                     child: Row(
                       children: [
+                        // Star gift trigger button
+                        IconButton(
+                          style: IconButton.styleFrom(
+                            backgroundColor: selectedStars > 0 ? const Color(0xFFF59E0B) : const Color(0xFFF1F5F9),
+                            foregroundColor: selectedStars > 0 ? Colors.white : const Color(0xFFF59E0B),
+                          ),
+                          icon: const Icon(Icons.star_rounded, size: 20),
+                          tooltip: 'Gift Stars',
+                          onPressed: () {
+                            setModalState(() {
+                              showStarPicker = !showStarPicker;
+                              if (showStarPicker && selectedStars == 0) {
+                                selectedStars = 5;
+                              }
+                            });
+                          },
+                        ),
+                        const SizedBox(width: 6),
                         Expanded(
                           child: TextField(
                             controller: commentController,
                             decoration: InputDecoration(
-                              hintText: 'Write a comment on SkayHigh...',
+                              hintText: selectedStars > 0
+                                  ? 'Write comment with ★ $selectedStars Stars...'
+                                  : 'Write a comment on SkayHigh...',
                               hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
                               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                               filled: true,
@@ -1465,9 +1565,13 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                                   'avatar': avatar,
                                   'time': 'Just now',
                                   'text': text,
+                                  'stars': selectedStars.toString(),
                                 });
                               });
-                              setModalState(() {});
+                              setModalState(() {
+                                selectedStars = 0;
+                                showStarPicker = false;
+                              });
                               commentController.clear();
                             }
                           },

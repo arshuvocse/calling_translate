@@ -60,6 +60,65 @@ class MarketListingModel {
     }
     return '$currency ${buffer.toString().split('').reversed.join('')}';
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'price': price,
+        'currency': currency,
+        'category': category,
+        'type': type,
+        'condition': condition,
+        'location': location,
+        'description': description,
+        'images': images,
+        'sellerId': sellerId,
+        'sellerName': sellerName,
+        'sellerAvatar': sellerAvatar,
+        'specs': specs,
+        'viewsCount': viewsCount,
+        'likesCount': likesCount,
+        'isFeatured': isFeatured,
+        'isDealProtected': isDealProtected,
+        'escrowTerms': escrowTerms,
+        'createdAt': createdAt.toIso8601String(),
+        'isFavorite': isFavorite,
+      };
+
+  factory MarketListingModel.fromJson(Map<String, dynamic> json) {
+    final rawSpecs = json['specs'];
+    final specsMap = <String, String>{};
+    if (rawSpecs is Map) {
+      rawSpecs.forEach((k, v) {
+        specsMap[k.toString()] = v?.toString() ?? '';
+      });
+    }
+    return MarketListingModel(
+      id: json['id']?.toString() ?? 'item-${DateTime.now().millisecondsSinceEpoch}',
+      title: json['title']?.toString() ?? 'Untitled Listing',
+      price: (json['price'] is num) ? (json['price'] as num).toDouble() : double.tryParse(json['price']?.toString() ?? '0') ?? 0,
+      currency: json['currency']?.toString() ?? '৳',
+      category: json['category']?.toString() ?? 'Electronics & Computers',
+      type: json['type']?.toString() ?? 'Sell',
+      condition: json['condition']?.toString() ?? 'New',
+      location: json['location']?.toString() ?? 'Dhaka',
+      description: json['description']?.toString() ?? '',
+      images: (json['images'] is List)
+          ? (json['images'] as List).map((e) => e.toString()).toList()
+          : const [],
+      sellerId: json['sellerId']?.toString() ?? 'me',
+      sellerName: json['sellerName']?.toString() ?? 'Seller',
+      sellerAvatar: json['sellerAvatar']?.toString() ?? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
+      specs: specsMap,
+      viewsCount: (json['viewsCount'] as num?)?.toInt() ?? 0,
+      likesCount: (json['likesCount'] as num?)?.toInt() ?? 0,
+      isFeatured: json['isFeatured'] == true,
+      isDealProtected: json['isDealProtected'] != false,
+      escrowTerms: json['escrowTerms']?.toString(),
+      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ?? DateTime.now(),
+      isFavorite: json['isFavorite'] == true,
+    );
+  }
 }
 
 class MarketCategoryModel {

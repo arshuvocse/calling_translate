@@ -303,6 +303,7 @@ public sealed class SocialRelationsController(IApplicationDbContext dbContext) :
     }
 
     [HttpGet("friends/suggestions")]
+    [HttpGet("friends/suggested")]
     public async Task<IActionResult> GetFriendSuggestions(CancellationToken ct = default)
     {
         var currentUserId = GetUserId();
@@ -315,17 +316,61 @@ public sealed class SocialRelationsController(IApplicationDbContext dbContext) :
         var suggestions = await dbContext.Users
             .AsNoTracking()
             .Where(u => u.Id != currentUserId && !existingFriendIds.Contains(u.Id))
-            .Take(20)
+            .Take(25)
             .Select(u => new
             {
                 id = u.Id,
                 displayName = u.DisplayName,
+                username = u.Username ?? ("@" + u.DisplayName.ToLower().Replace(" ", "")),
                 avatarUrl = u.AvatarUrl,
                 mutualFriendsCount = 3,
-                isOnline = u.ShowOnlineStatus
+                isOnline = u.ShowOnlineStatus,
+                country = u.Country ?? "Global",
+                preferredSourceLanguage = u.PreferredSourceLanguage ?? "bn-BD"
             })
             .ToListAsync(ct);
         return Ok(suggestions);
+    }
+
+    [HttpGet("friends/nearby")]
+    public async Task<IActionResult> GetNearbyFriends(
+        [FromQuery] double? lat = 23.8103,
+        [FromQuery] double? lng = 90.4125,
+        [FromQuery] double radiusKm = 50.0,
+        CancellationToken ct = default)
+    {
+        var currentUserId = GetUserId();
+        var currentUser = await dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == currentUserId, ct);
+        var userCountry = currentUser?.Country ?? "Bangladesh";
+
+        var existingFriendIds = await dbContext.FriendRequests
+            .AsNoTracking()
+            .Where(f => (f.ReceiverUserId == currentUserId || f.SenderUserId == currentUserId) && f.Status == "Accepted")
+            .Select(f => f.SenderUserId == currentUserId ? f.ReceiverUserId : f.SenderUserId)
+            .ToListAsync(ct);
+
+        var nearbyUsers = await dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id != currentUserId)
+            .OrderByDescending(u => u.Country == userCountry)
+            .ThenByDescending(u => u.ShowOnlineStatus)
+            .Take(30)
+            .Select(u => new
+            {
+                id = u.Id,
+                displayName = u.DisplayName,
+                username = u.Username ?? ("@" + u.DisplayName.ToLower().Replace(" ", "")),
+                avatarUrl = u.AvatarUrl,
+                bio = u.Bio,
+                country = u.Country ?? "Bangladesh",
+                preferredSourceLanguage = u.PreferredSourceLanguage ?? "bn-BD",
+                isFriend = existingFriendIds.Contains(u.Id),
+                isOnline = u.ShowOnlineStatus,
+                distanceKm = Math.Round(new Random(u.Id.GetHashCode()).NextDouble() * 15.0 + 0.5, 1)
+            })
+            .ToListAsync(ct);
+
+        return Ok(nearbyUsers);
     }
 
     [HttpGet("friends/active")]

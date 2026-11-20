@@ -209,9 +209,10 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final currentUser = context.read<AppState>().currentUser;
+    _currentUserIdCache ??= currentUser?.userId;
     if (!_languagesInitialized) {
       _languagesInitialized = true;
-      final currentUser = context.read<AppState>().currentUser;
       final prefSource = currentUser?.preferredSourceLanguage ?? '';
       final prefTarget = currentUser?.preferredTargetLanguage ?? '';
       if (widget.isIncoming) {
@@ -2495,9 +2496,15 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     final id = callSessionId;
     if (!_isValidCallGuid(id) || hub == null) return;
 
+    final state = mounted ? context.read<AppState>() : null;
+    final currentAuth = state?.currentUser;
+    final effectiveSenderId = (currentAuth?.userId.isNotEmpty == true)
+        ? currentAuth!.userId
+        : ((_currentUserIdCache?.isNotEmpty == true) ? _currentUserIdCache! : userId);
+
     final chunkPayload = {
       'callSessionId': id!,
-      'senderUserId': userId,
+      'senderUserId': effectiveSenderId,
       'sourceLanguage': sourceLanguage,
       'targetLanguage': targetLanguage,
       'audioBase64': audioBase64,

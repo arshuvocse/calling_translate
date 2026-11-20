@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using VoiceTranslator.Application.Abstractions;
 using VoiceTranslator.Application.Languages;
@@ -10,6 +11,7 @@ namespace VoiceTranslator.Infrastructure.Ai;
 public sealed class GoogleTranslationService(
     HttpClient httpClient,
     GoogleCloudAuthHelper authHelper,
+    IConfiguration configuration,
     ILogger<GoogleTranslationService> logger) : ITranslationService
 {
     public async Task<TranslationResult> TranslateAsync(
@@ -40,6 +42,12 @@ public sealed class GoogleTranslationService(
 
         if (string.IsNullOrWhiteSpace(apiKey) && string.IsNullOrWhiteSpace(accessToken))
         {
+            var geminiResult = await TryGeminiTranslateAsync(text, srcCode, tgtCode, cancellationToken);
+            if (!string.IsNullOrWhiteSpace(geminiResult))
+            {
+                return new TranslationResult(geminiResult, sourceLanguage, targetLanguage, text.Length, true);
+            }
+
             var myMemoryResult = await TryMyMemoryTranslateAsync(text, srcCode, tgtCode, cancellationToken);
             if (!string.IsNullOrWhiteSpace(myMemoryResult))
             {
@@ -133,6 +141,13 @@ public sealed class GoogleTranslationService(
             }
         }
 
+        // Try high-performance Gemini translation before external fallbacks
+        var geminiFallback = await TryGeminiTranslateAsync(text, srcCode, tgtCode, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(geminiFallback))
+        {
+            return new TranslationResult(geminiFallback, sourceLanguage, targetLanguage, text.Length, true);
+        }
+
         // Try free MyMemory fallback before hardcoded phrase table
         var backupResult = await TryMyMemoryTranslateAsync(text, srcCode, tgtCode, cancellationToken);
         if (!string.IsNullOrWhiteSpace(backupResult))
@@ -144,6 +159,75 @@ public sealed class GoogleTranslationService(
         logger.LogWarning("Google Translation temporarily unavailable. Using resilient conversational translation.");
         var fallback = FallbackTranslate(text, srcCode, tgtCode);
         return new TranslationResult(fallback, sourceLanguage, targetLanguage, text.Length, false);
+    }
+
+    private async Task<string?> TryGeminiTranslateAsync(string text, string srcCode, string tgtCode, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var apiKey = configuration["Gemini:ApiKey"]
+                ?? configuration["AiServices:GeminiApiKey"]
+                ?? configuration["GEMINI_API_KEY"];
+            if (string.IsNullOrWhiteSpace(apiKey)) return null;
+
+            var model = configuration["Gemini:Model"];
+            if (string.IsNullOrWhiteSpace(model) ||
+                model.Trim().Equals("gemini-2.0-flash", StringComparison.OrdinalIgnoreCase) ||
+                model.Trim().Equals("gemini-2.5-flash", StringComparison.OrdinalIgnoreCase) ||
+                model.Trim().Equals("gemini-flash-lite-latest", StringComparison.OrdinalIgnoreCase))
+            {
+                model = "gemini-3.8-flash";
+            }
+
+            var prompt = $"Translate the following text accurately and naturally from language '{srcCode}' to '{tgtCode}'. Return ONLY the direct translation, with no extra commentary or quotes:\n\n{text}";
+            var payload = new
+            {
+                contents = new[]
+                {
+                    new
+                    {
+                        parts = new[] { new { text = prompt } }
+                    }
+                },
+                generationConfig = new
+                {
+                    temperature = 0.2,
+                    maxOutputTokens = 250
+                }
+            };
+
+            var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model.Trim())}:generateContent?key={Uri.EscapeDataString(apiKey.Trim())}";
+            using var req = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+            };
+
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(5));
+
+            var resp = await httpClient.SendAsync(req, cts.Token);
+            if (!resp.IsSuccessStatusCode) return null;
+
+            var json = await resp.Content.ReadAsStringAsync(cts.Token);
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("candidates", out var candidates) &&
+                candidates.GetArrayLength() > 0 &&
+                candidates[0].TryGetProperty("content", out var content) &&
+                content.TryGetProperty("parts", out var parts) &&
+                parts.GetArrayLength() > 0)
+            {
+                var translated = parts[0].GetProperty("text").GetString()?.Trim();
+                if (!string.IsNullOrWhiteSpace(translated))
+                {
+                    return translated;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "Gemini translation error.");
+        }
+        return null;
     }
 
     private async Task<string?> TryMyMemoryTranslateAsync(string text, string srcCode, string tgtCode, CancellationToken cancellationToken)

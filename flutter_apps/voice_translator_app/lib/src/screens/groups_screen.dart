@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../app_state.dart';
 import '../widgets/floating_mini_player_overlay.dart';
-import 'deals/secure_deal_shell_screen.dart';
+import 'marketplace/marketplace_shell_screen.dart';
 import 'friends_screen.dart';
 import 'shorts_feed_screen.dart';
 import 'app_settings_screen.dart';
@@ -941,7 +941,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
               isActive: false,
               onTap: () {
                 Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const SecureDealShellScreen()),
+                  MaterialPageRoute(builder: (_) => const MarketPlaceShellScreen()),
                 );
               },
             ),

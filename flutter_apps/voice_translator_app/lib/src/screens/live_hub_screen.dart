@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import '../api_client.dart';
 import '../models.dart';
+import 'facebook_style_menu_screen.dart';
+import 'friends_screen.dart';
 import 'live_stream_broadcast_screen.dart';
 import 'live_stream_viewer_screen.dart';
+import 'marketplace/marketplace_shell_screen.dart';
+import 'notifications_screen.dart';
 
 /// Implements the 4-category Live Hub Screen (Friends, Following, Nearby, Worldwide)
 /// exactly as designed in the Moodko mockups, strictly complying with the requirement:
@@ -829,7 +833,9 @@ class _LiveHubScreenState extends State<LiveHubScreen> {
               label: 'Friends',
               isSelected: false,
               onTap: () {
-                setState(() => _selectedCategoryIndex = 0);
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const FriendsScreen()),
+                );
               },
             ),
             _buildBottomNavItem(
@@ -843,20 +849,32 @@ class _LiveHubScreenState extends State<LiveHubScreen> {
               icon: Icons.storefront_outlined,
               label: 'Marketplace',
               isSelected: false,
-              onTap: () {},
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const MarketPlaceShellScreen()),
+                );
+              },
             ),
             _buildBottomNavItem(
               icon: Icons.notifications_none_rounded,
               label: 'Notifications',
               isSelected: false,
               badgeCount: '3',
-              onTap: () {},
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+                );
+              },
             ),
             _buildBottomNavItem(
               icon: Icons.menu_rounded,
               label: 'Menu',
               isSelected: false,
-              onTap: () {},
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const FacebookStyleMenuScreen()),
+                );
+              },
             ),
           ],
         ),

@@ -75,6 +75,126 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
   Map<String, dynamic>? _activeGiftBanner;
   final List<LiveChatMessageModel> _chatMessages = [];
   final List<String> _recentReactions = [];
+  final List<Map<String, dynamic>> _activeGuests = [];
+  final List<Map<String, dynamic>> _pendingGuestRequests = [];
+
+  void _acceptGuest(String guestUserId) {
+    if (_liveStream == null || _hub == null) return;
+    try {
+      _hub!.invoke('AcceptLiveGuest', args: <Object>[_liveStream!.id, guestUserId]);
+      setState(() {
+        _pendingGuestRequests.removeWhere((r) => r['viewerId'] == guestUserId);
+      });
+    } catch (_) {}
+  }
+
+  void _removeGuest(String guestUserId) {
+    if (_liveStream == null || _hub == null) return;
+    try {
+      _hub!.invoke('RemoveLiveGuest', args: <Object>[_liveStream!.id, guestUserId]);
+      setState(() {
+        _activeGuests.removeWhere((g) => g['guestUserId'] == guestUserId);
+      });
+    } catch (_) {}
+  }
+
+  void _showAddGuestSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF0F172A),
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (modalCtx, setModalState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.group_add_rounded, color: Color(0xFF38BDF8), size: 24),
+                        SizedBox(width: 8),
+                        Text(
+                          'Live Co-Host & Guests',
+                          style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white60),
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (_pendingGuestRequests.isNotEmpty) ...[
+                  const Text('Incoming Requests to Join Live', style: TextStyle(color: Color(0xFFFBBF24), fontSize: 13, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  ..._pendingGuestRequests.map((req) {
+                    final uid = req['viewerId']?.toString() ?? '';
+                    final name = req['viewerName']?.toString() ?? 'Viewer';
+                    final avatar = req['viewerAvatar']?.toString() ?? '';
+                    return Card(
+                      color: const Color(0xFF1E293B),
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: ListTile(
+                        leading: CircleAvatar(backgroundImage: avatar.isNotEmpty ? NetworkImage(avatar) : null, child: avatar.isEmpty ? const Icon(Icons.person) : null),
+                        title: Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                        subtitle: const Text('Requested to co-host live stream', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                        trailing: FilledButton(
+                          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF10B981)),
+                          onPressed: () {
+                            _acceptGuest(uid);
+                            setModalState(() {});
+                            Navigator.pop(ctx);
+                          },
+                          child: const Text('Accept'),
+                        ),
+                      ),
+                    );
+                  }),
+                  const Divider(color: Colors.white12, height: 24),
+                ],
+                const Text('Active Co-Hosts', style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                if (_activeGuests.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Center(
+                      child: Text('No other co-hosts currently in this live stream.', style: TextStyle(color: Colors.white38, fontSize: 12)),
+                    ),
+                  )
+                else
+                  ..._activeGuests.map((g) {
+                    final gid = g['guestUserId']?.toString() ?? '';
+                    final name = g['guestName']?.toString() ?? 'Co-Host';
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const CircleAvatar(backgroundColor: Color(0xFF38BDF8), child: Icon(Icons.person, color: Colors.white)),
+                      title: Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.remove_circle_outline, color: Color(0xFFEF4444)),
+                        onPressed: () {
+                          _removeGuest(gid);
+                          setModalState(() {});
+                        },
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -473,6 +593,52 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
         }
       });
 
+      conn.on('LiveJoinRequested', (args) {
+        if (args == null || args.isEmpty || !mounted) return;
+        final raw = args.first;
+        if (raw is Map) {
+          final req = Map<String, dynamic>.from(raw);
+          setState(() {
+            _pendingGuestRequests.removeWhere((r) => r['viewerId'] == req['viewerId']);
+            _pendingGuestRequests.add(req);
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: const Color(0xFF6366F1),
+              content: Text('${req['viewerName'] ?? 'Viewer'} requested to join live!'),
+              action: SnackBarAction(
+                label: 'Accept',
+                textColor: Colors.white,
+                onPressed: () => _acceptGuest(req['viewerId'].toString()),
+              ),
+            ),
+          );
+        }
+      });
+
+      conn.on('LiveGuestJoined', (args) {
+        if (args == null || args.isEmpty || !mounted) return;
+        final raw = args.first;
+        if (raw is Map) {
+          final guest = Map<String, dynamic>.from(raw);
+          setState(() {
+            _activeGuests.removeWhere((g) => g['guestUserId'] == guest['guestUserId']);
+            _activeGuests.add(guest);
+          });
+        }
+      });
+
+      conn.on('LiveGuestLeft', (args) {
+        if (args == null || args.isEmpty || !mounted) return;
+        final raw = args.first;
+        if (raw is Map) {
+          final gid = raw['guestUserId']?.toString();
+          setState(() {
+            _activeGuests.removeWhere((g) => g['guestUserId'] == gid);
+          });
+        }
+      });
+
       await conn.start();
       await conn.invoke('JoinLiveStream', args: <Object>[streamId]);
       _hub = conn;
@@ -722,6 +888,61 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
               ),
             ),
           ),
+
+          // Co-Host Pip Box (Multi-guest live stream)
+          if (_activeGuests.isNotEmpty)
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 90,
+              right: 14,
+              width: 120,
+              height: 160,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1E293B),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFF38BDF8), width: 1.5),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black45, blurRadius: 10),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(15),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      CircleAvatar(
+                        radius: 30,
+                        backgroundColor: const Color(0xFF334155),
+                        backgroundImage: (_activeGuests.first['guestAvatar']?.toString().isNotEmpty == true)
+                            ? NetworkImage(_activeGuests.first['guestAvatar'].toString())
+                            : null,
+                        child: (_activeGuests.first['guestAvatar']?.toString().isEmpty ?? true)
+                            ? const Icon(Icons.person, color: Colors.white, size: 30)
+                            : null,
+                      ),
+                      Positioned(
+                        bottom: 6,
+                        left: 4,
+                        right: 4,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.6),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            'Co-Host: ${_activeGuests.first['guestName'] ?? 'Guest'}',
+                            style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                            textAlign: TextAlign.center,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
 
           // 2. Top Studio Header
           Positioned(
@@ -1002,6 +1223,13 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
                   label: _isCameraOff ? 'Cam Off' : 'Cam On',
                   isAlert: _isCameraOff,
                   onTap: _toggleCameraOff,
+                ),
+                const SizedBox(height: 12),
+                _studioControlButton(
+                  icon: Icons.person_add_alt_1_rounded,
+                  label: _activeGuests.isEmpty ? 'Add Guest' : '${_activeGuests.length} Guests',
+                  isAlert: _pendingGuestRequests.isNotEmpty,
+                  onTap: _showAddGuestSheet,
                 ),
                 if (_recentReactions.isNotEmpty) ...[
                   const SizedBox(height: 16),

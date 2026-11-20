@@ -216,9 +216,13 @@ class _MarketPlaceHomeScreenState extends State<MarketPlaceHomeScreen> {
                         color: const Color(0xFF8B5CF6),
                         label: 'My Ads',
                         onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => const MarketPlaceBuyScreen()),
-                          );
+                          if (widget.onSwitchTab != null) {
+                            widget.onSwitchTab!(4);
+                          } else {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => const MarketPlaceBuyScreen(onlyMyAds: true)),
+                            );
+                          }
                         },
                       ),
                     ],

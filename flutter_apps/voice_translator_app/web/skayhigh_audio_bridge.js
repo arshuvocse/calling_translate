@@ -401,11 +401,11 @@
       var inSpeech = false;
       var silentSamples = 0;
       var speechSamples = 0;
-      var speechOnsetRms = 0.0022;
-      var speechContinueRms = 0.0016;
-      var minSpeechSamples = 4000; // 250ms min phrase
-      var silenceFlushSamples = 3500; // ~220ms trailing silence (low-latency)
-      var maxPhraseSamples = 16000; // 1.0s max phrase window (~32KB PCM16)
+      var speechOnsetRms = 0.0010;
+      var speechContinueRms = 0.0006;
+      var minSpeechSamples = 2400; // 150ms min phrase for crisp mobile speech detection
+      var silenceFlushSamples = 2400; // ~150ms trailing silence (instant streaming)
+      var maxPhraseSamples = 12000; // 750ms max phrase window (~24KB PCM16)
 
       proc.onaudioprocess = function (ev) {
         var inp = ev.inputBuffer.getChannelData(0);
@@ -459,7 +459,10 @@
               dv.setInt16(k * 2, utteranceAccum[k], true);
             }
             var bin = '';
-            for (var b = 0; b < u8.length; b++) bin += String.fromCharCode(u8[b]);
+            var chunkSize = 8192;
+            for (var ci = 0; ci < u8.length; ci += chunkSize) {
+              bin += String.fromCharCode.apply(null, u8.subarray(ci, Math.min(ci + chunkSize, u8.length)));
+            }
             try { pcmListener(btoa(bin)); } catch (_) {}
 
             inSpeech = false;

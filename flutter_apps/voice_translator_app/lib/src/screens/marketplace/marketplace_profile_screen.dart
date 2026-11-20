@@ -7,6 +7,7 @@ import '../notifications_screen.dart';
 import '../signal_chat_list_screen.dart';
 import '../user_profile_screen.dart';
 import 'marketplace_buy_screen.dart';
+import 'marketplace_service.dart';
 
 class MarketPlaceProfileScreen extends StatelessWidget {
   const MarketPlaceProfileScreen({super.key});
@@ -16,7 +17,13 @@ class MarketPlaceProfileScreen extends StatelessWidget {
     final appState = Provider.of<AppState>(context);
     final user = appState.currentUser;
     final userName = user?.displayName.isNotEmpty == true ? user!.displayName : 'Kisma Begum';
-    const userAvatar = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80';
+    final userAvatar = (user?.avatarUrl?.isNotEmpty == true)
+        ? user!.avatarUrl!
+        : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80';
+    final mySellerId = user?.userId ?? 'me';
+    final myListingsCount = MarketPlaceService.instance.getMyListings(mySellerId).length;
+    final totalListingsCount = MarketPlaceService.instance.listings.length;
+    final favCount = MarketPlaceService.instance.listings.where((l) => l.isFavorite).length;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -87,14 +94,14 @@ class MarketPlaceProfileScreen extends StatelessWidget {
             ),
             const SizedBox(height: 14),
 
-            // 2. Stats Metrics Row (3 Listings, 2 Sold, 1 Reviews)
+            // 2. Stats Metrics Row (Dynamic Listings, Favorites, Total Market)
             Row(
               children: [
-                _buildStatBox(label: 'Listings', count: '3', color: const Color(0xFF2563EB)),
+                _buildStatBox(label: 'My Ads', count: '$myListingsCount', color: const Color(0xFF2563EB)),
                 const SizedBox(width: 10),
-                _buildStatBox(label: 'Sold', count: '2', color: const Color(0xFF10B981)),
+                _buildStatBox(label: 'Saved', count: '$favCount', color: const Color(0xFF10B981)),
                 const SizedBox(width: 10),
-                _buildStatBox(label: 'Reviews', count: '1', color: const Color(0xFFF59E0B)),
+                _buildStatBox(label: 'Market Items', count: '$totalListingsCount', color: const Color(0xFFF59E0B)),
               ],
             ),
             const SizedBox(height: 18),
@@ -114,7 +121,12 @@ class MarketPlaceProfileScreen extends StatelessWidget {
                     title: 'My Listings',
                     onTap: () {
                       Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const MarketPlaceBuyScreen()),
+                        MaterialPageRoute(
+                          builder: (_) => MarketPlaceBuyScreen(
+                            onlyMyAds: myListingsCount > 0,
+                            mySellerId: mySellerId,
+                          ),
+                        ),
                       );
                     },
                   ),
@@ -123,7 +135,11 @@ class MarketPlaceProfileScreen extends StatelessWidget {
                     icon: Icons.shopping_bag_outlined,
                     iconColor: const Color(0xFF059669),
                     title: 'My Orders',
-                    onTap: () {},
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => const SecureDealShellScreen(initialTab: 1)),
+                      );
+                    },
                   ),
                   const Divider(height: 1, indent: 56),
                   _buildMenuItem(
@@ -155,9 +171,10 @@ class MarketPlaceProfileScreen extends StatelessWidget {
                     icon: Icons.favorite_border_rounded,
                     iconColor: const Color(0xFFEF4444),
                     title: 'Wishlist',
+                    badge: favCount > 0 ? '$favCount' : null,
                     onTap: () {
                       Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const MarketPlaceBuyScreen()),
+                        MaterialPageRoute(builder: (_) => const MarketPlaceBuyScreen(onlyFavorites: true)),
                       );
                     },
                   ),
@@ -189,7 +206,24 @@ class MarketPlaceProfileScreen extends StatelessWidget {
                     icon: Icons.help_outline_rounded,
                     iconColor: const Color(0xFF64748B),
                     title: 'Help & Support',
-                    onTap: () {},
+                    onTap: () {
+                      showDialog(
+                        context: context,
+                        builder: (dCtx) => AlertDialog(
+                          title: const Text('Marketplace Help & Escrow Safety'),
+                          content: const Text(
+                            'Always use SkayHigh Secure Deal Escrow when buying or selling items. '
+                            'Your money is protected until you inspect and approve the item.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(dCtx),
+                              child: const Text('OK'),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                   const Divider(height: 1, indent: 56),
                   _buildMenuItem(

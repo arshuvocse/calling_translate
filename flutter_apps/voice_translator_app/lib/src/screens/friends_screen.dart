@@ -6,14 +6,14 @@ import '../models.dart';
 import '../widgets/floating_mini_player_overlay.dart';
 import 'chat_screen.dart';
 import 'call_screen.dart';
-import 'deals/secure_deal_shell_screen.dart';
+import 'marketplace/marketplace_shell_screen.dart';
 import 'mesh/mesh_nearby_radar_screen.dart';
 import 'notifications_screen.dart';
 import 'signal_chat_list_screen.dart';
 import 'user_profile_screen.dart';
 import 'video_feed_screen.dart';
 
-enum FriendsTabFilter { requests, active, yourFriends, suggestions }
+enum FriendsTabFilter { requests, active, yourFriends, suggestions, nearby }
 
 class FriendsScreen extends StatefulWidget {
   final List<Map<String, dynamic>>? initialSuggestions;
@@ -42,6 +42,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
   // Live friends & active users fetched from API
   List<AppUser> _apiFriends = <AppUser>[];
   List<AppUser> _apiActiveFriends = <AppUser>[];
+  List<Map<String, dynamic>> _apiNearbyFriends = <Map<String, dynamic>>[];
   bool _loadedFromApi = false;
 
   // Friend requests loaded strictly from API
@@ -72,11 +73,13 @@ class _FriendsScreenState extends State<FriendsScreen> {
         appState.api.fetchFriendSuggestions(token),
         appState.api.fetchFriendsList(token),
         appState.api.fetchActiveFriends(token),
+        appState.api.fetchNearbyFriends(token),
       ]);
       final liveRequests = results[0];
       final liveSuggestions = results[1];
       final liveFriendsRaw = results[2];
       final liveActiveRaw = results[3];
+      final liveNearbyRaw = results[4];
 
       AppUser mapUser(Map<String, dynamic> raw) => AppUser(
             id: (raw['id'] ?? raw['userId'] ?? '').toString(),
@@ -97,6 +100,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
             _suggestions
               ..clear()
               ..addAll(liveSuggestions);
+          }
+          if (liveNearbyRaw.isNotEmpty) {
+            _apiNearbyFriends = liveNearbyRaw;
           }
           _apiFriends = liveFriendsRaw.map(mapUser).where((u) => u.id.isNotEmpty).toList();
           _apiActiveFriends = liveActiveRaw.map(mapUser).where((u) => u.id.isNotEmpty).toList();
@@ -304,7 +310,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
             isSelected: false,
             onTap: () {
               Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const SecureDealShellScreen()),
+                MaterialPageRoute(builder: (_) => const MarketPlaceShellScreen()),
               );
             },
           ),
@@ -531,12 +537,17 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
   // 📍 Friend Near By Special Pill with NEW tag
   Widget _buildNearbySpecialPill() {
+    final isSelected = _currentTab == FriendsTabFilter.nearby;
+
     return GestureDetector(
       onTap: () {
-        // Open the Mesh / GPS Nearby Radar screen
-        Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const MeshNearbyRadarScreen()),
-        );
+        setState(() {
+          if (_currentTab == FriendsTabFilter.nearby) {
+            _currentTab = FriendsTabFilter.requests;
+          } else {
+            _currentTab = FriendsTabFilter.nearby;
+          }
+        });
       },
       child: Stack(
         clipBehavior: Clip.none,
@@ -544,16 +555,19 @@ class _FriendsScreenState extends State<FriendsScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF0072FF), Color(0xFF7A22FF)],
+              gradient: LinearGradient(
+                colors: isSelected
+                    ? [const Color(0xFF00C6FF), const Color(0xFF0072FF)]
+                    : [const Color(0xFF0072FF), const Color(0xFF7A22FF)],
                 begin: Alignment.centerLeft,
                 end: Alignment.centerRight,
               ),
               borderRadius: BorderRadius.circular(20),
+              border: isSelected ? Border.all(color: Colors.white, width: 2) : null,
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFF0072FF).withValues(alpha: 0.3),
-                  blurRadius: 8,
+                  color: const Color(0xFF0072FF).withValues(alpha: isSelected ? 0.6 : 0.3),
+                  blurRadius: isSelected ? 12 : 8,
                   offset: const Offset(0, 3),
                 ),
               ],
@@ -611,9 +625,247 @@ class _FriendsScreenState extends State<FriendsScreen> {
         return _buildYourFriendsView();
       case FriendsTabFilter.suggestions:
         return _buildSuggestionsView();
+      case FriendsTabFilter.nearby:
+        return _buildNearbyFriendsView();
       case FriendsTabFilter.requests:
         return _buildRequestsListView(activeRequests);
     }
+  }
+
+  // View 5: Nearby Friends View
+  Widget _buildNearbyFriendsView() {
+    final query = _searchController.text.trim().toLowerCase();
+    final items = _apiNearbyFriends.isNotEmpty
+        ? _apiNearbyFriends
+        : _suggestions.map((s) => {
+              ...s,
+              'distanceKm': 2.4,
+              'country': 'Bangladesh',
+              'isOnline': true,
+            }).toList();
+
+    final filtered = items.where((u) {
+      if (query.isEmpty) return true;
+      final name = ((u['displayName'] ?? u['name'])?.toString() ?? '').toLowerCase();
+      final country = (u['country']?.toString() ?? '').toLowerCase();
+      return name.contains(query) || country.contains(query);
+    }).toList();
+
+    return ListView(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      children: [
+        // Radar Banner
+        Container(
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF0F172A), Color(0xFF1E293B)],
+            ),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFF38BDF8).withValues(alpha: 0.3)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: const BoxDecoration(
+                  color: Color(0xFF0284C7),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.radar_rounded, color: Colors.white, size: 24),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Nearby Discovery Radar',
+                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Find and connect with people near your location in real-time',
+                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  backgroundColor: const Color(0xFF38BDF8),
+                  foregroundColor: const Color(0xFF0F172A),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                ),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const MeshNearbyRadarScreen()),
+                  );
+                },
+                child: const Text('Live Map', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+              ),
+            ],
+          ),
+        ),
+
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 4),
+          child: Text(
+            'People Near You',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF050505)),
+          ),
+        ),
+
+        if (filtered.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 36),
+            child: Center(
+              child: Text(
+                'No nearby people found within 50 km',
+                style: TextStyle(color: Colors.black45, fontSize: 15),
+              ),
+            ),
+          )
+        else
+          ...filtered.map((u) {
+            final id = (u['id'] ?? u['userId'])?.toString() ?? '';
+            final name = (u['displayName'] ?? u['name'])?.toString() ?? 'Nearby User';
+            final avatar = (u['avatarUrl'] ?? u['avatar'])?.toString() ?? '';
+            final distance = u['distanceKm'] != null ? '${u['distanceKm']} km away' : 'Nearby';
+            final country = (u['country'] ?? 'Bangladesh').toString();
+            final isOnline = u['isOnline'] == true;
+            final isSent = _sentSuggestionIds.contains(id);
+
+            return Card(
+              margin: const EdgeInsets.symmetric(vertical: 6),
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              color: Colors.white,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    Stack(
+                      children: [
+                        GestureDetector(
+                          onTap: () {
+                            if (id.isNotEmpty) {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(builder: (_) => UserProfileScreen(userId: id)),
+                              );
+                            }
+                          },
+                          child: CircleAvatar(
+                            radius: 28,
+                            backgroundColor: const Color(0xFFE2E8F0),
+                            backgroundImage: avatar.isNotEmpty ? NetworkImage(avatar) : null,
+                            child: avatar.isEmpty ? const Icon(Icons.person, color: Color(0xFF64748B)) : null,
+                          ),
+                        ),
+                        if (isOnline)
+                          Positioned(
+                            bottom: 0,
+                            right: 0,
+                            child: Container(
+                              width: 12,
+                              height: 12,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF22C55E),
+                                shape: BoxShape.circle,
+                                border: Border.all(color: Colors.white, width: 2),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  name,
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              const Icon(Icons.verified, color: Color(0xFF1877F2), size: 14),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFECFDF5),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.location_on, color: Color(0xFF059669), size: 11),
+                                    const SizedBox(width: 2),
+                                    Text(
+                                      distance,
+                                      style: const TextStyle(
+                                        color: Color(0xFF059669),
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                country,
+                                style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    if (isSent)
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF1877F2),
+                          side: const BorderSide(color: Color(0xFF1877F2)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        ),
+                        onPressed: () => _toggleSuggestionRequest(id, name),
+                        child: const Text('Requested', style: TextStyle(fontSize: 12)),
+                      )
+                    else
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF1877F2),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        ),
+                        onPressed: () => _toggleSuggestionRequest(id, name),
+                        icon: const Icon(Icons.person_add, size: 15),
+                        label: const Text('Add', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          }),
+      ],
+    );
   }
 
   // View 1: Default Friend Requests

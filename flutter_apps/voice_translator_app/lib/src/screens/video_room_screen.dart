@@ -184,66 +184,89 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
               children: [
                 // My Country Language Selector & Active Voice Effect Pill
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: InkWell(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        InkWell(
                           onTap: () => _openLanguagePicker(conf),
                           borderRadius: BorderRadius.circular(18),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            constraints: const BoxConstraints(maxWidth: 185),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                             decoration: BoxDecoration(
                               color: const Color(0xFF7F32FF).withValues(alpha: 0.25),
                               borderRadius: BorderRadius.circular(18),
                               border: Border.all(color: const Color(0xFFA855F7)),
                             ),
                             child: Row(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(conf.myLanguage.flagEmoji, style: const TextStyle(fontSize: 16)),
-                                const SizedBox(width: 8),
-                                Expanded(
+                                Text(conf.myLanguage.flagEmoji, style: const TextStyle(fontSize: 14)),
+                                const SizedBox(width: 5),
+                                Flexible(
                                   child: Text(
-                                    'Hearing & Speaking: ${conf.myLanguage.displayName}',
+                                    conf.myLanguage.displayName,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                                    style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w600),
                                   ),
                                 ),
-                                const Icon(Icons.swap_horiz_rounded, color: Colors.white70, size: 16),
+                                const SizedBox(width: 3),
+                                const Icon(Icons.swap_horiz_rounded, color: Colors.white70, size: 14),
                               ],
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      VoiceChangerBadgePill(
-                        preset: conf.voicePreset,
-                        compact: true,
-                        onTap: () async {
-                          final chosen = await showVoiceChangerModal(
-                            context,
-                            currentPreset: conf.voicePreset,
-                          );
-                          if (chosen != null) {
-                            unawaited(conf.setVoicePreset(chosen));
-                          }
-                        },
-                      ),
-                      const SizedBox(width: 4),
-                      IconButton(
-                        tooltip: conf.autoSpeakTranslations ? 'Auto-Voice ON' : 'Auto-Voice OFF',
-                        style: IconButton.styleFrom(
-                          backgroundColor: conf.autoSpeakTranslations ? AppTheme.onlineGreen.withValues(alpha: 0.28) : Colors.white12,
+                        const SizedBox(width: 6),
+                        VoiceChangerBadgePill(
+                          preset: conf.voicePreset,
+                          compact: true,
+                          onTap: () async {
+                            final chosen = await showVoiceChangerModal(
+                              context,
+                              currentPreset: conf.voicePreset,
+                            );
+                            if (chosen != null) {
+                              unawaited(conf.setVoicePreset(chosen));
+                            }
+                          },
                         ),
-                        onPressed: conf.toggleAutoSpeakTranslations,
-                        icon: Icon(
-                          conf.autoSpeakTranslations ? Icons.record_voice_over : Icons.voice_over_off,
-                          color: Colors.white,
-                          size: 18,
+                        const SizedBox(width: 4),
+                        IconButton(
+                          tooltip: conf.autoSpeakTranslations ? 'Auto-Voice ON' : 'Auto-Voice OFF',
+                          padding: const EdgeInsets.all(6),
+                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                          style: IconButton.styleFrom(
+                            backgroundColor: conf.autoSpeakTranslations ? AppTheme.onlineGreen.withValues(alpha: 0.28) : Colors.white12,
+                          ),
+                          onPressed: conf.toggleAutoSpeakTranslations,
+                          icon: Icon(
+                            conf.autoSpeakTranslations ? Icons.record_voice_over : Icons.voice_over_off,
+                            color: Colors.white,
+                            size: 16,
+                          ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 4),
+                        IconButton(
+                          tooltip: conf.muteOriginalDuringTranslation ? 'AI Voice Only' : 'Original + AI',
+                          padding: const EdgeInsets.all(6),
+                          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                          style: IconButton.styleFrom(
+                            backgroundColor: conf.muteOriginalDuringTranslation
+                                ? const Color(0xFF0284C7).withValues(alpha: 0.45)
+                                : Colors.white12,
+                          ),
+                          onPressed: conf.toggleMuteOriginalDuringTranslation,
+                          icon: Icon(
+                            conf.muteOriginalDuringTranslation ? Icons.translate : Icons.hearing,
+                            color: Colors.white,
+                            size: 16,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
 

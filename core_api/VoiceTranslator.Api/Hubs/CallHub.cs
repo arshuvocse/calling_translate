@@ -627,7 +627,7 @@ public sealed class CallHub(
         }
     }
 
-    public async Task SendLiveComment(Guid liveStreamId, string message)
+    public async Task SendLiveComment(Guid liveStreamId, string message, int starsCount = 0)
     {
         var userId = CurrentUserId();
         var user = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == userId, Context.ConnectionAborted);
@@ -639,11 +639,77 @@ public sealed class CallHub(
             senderName = user?.DisplayName ?? "Viewer",
             senderAvatar = user?.AvatarUrl ?? "https://i.pravatar.cc/150?img=8",
             message = message.Trim(),
+            starsCount = Math.Max(0, starsCount),
+            isStarTip = starsCount > 0,
             sentAt = DateTime.UtcNow
         };
 
         var groupName = $"livestream:{liveStreamId:N}";
         await Clients.Group(groupName).SendAsync("LiveCommentReceived", dto, Context.ConnectionAborted);
+    }
+
+    public async Task RequestJoinLiveStream(Guid liveStreamId)
+    {
+        var userId = CurrentUserId();
+        var user = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == userId, Context.ConnectionAborted);
+        var stream = await dbContext.LiveStreams.FirstOrDefaultAsync(l => l.Id == liveStreamId, Context.ConnectionAborted);
+        if (stream == null) return;
+
+        var requestDto = new
+        {
+            liveStreamId,
+            viewerId = userId,
+            viewerName = user?.DisplayName ?? "Viewer",
+            viewerAvatar = user?.AvatarUrl ?? "https://i.pravatar.cc/150?img=12",
+            requestedAt = DateTime.UtcNow
+        };
+
+        // Notify host of incoming join request
+        await Clients.Group(UserGroup(stream.HostUserId)).SendAsync("LiveJoinRequested", requestDto, Context.ConnectionAborted);
+    }
+
+    public async Task InviteLiveGuest(Guid liveStreamId, Guid guestUserId)
+    {
+        var hostUserId = CurrentUserId();
+        var host = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == hostUserId, Context.ConnectionAborted);
+        var stream = await dbContext.LiveStreams.FirstOrDefaultAsync(l => l.Id == liveStreamId, Context.ConnectionAborted);
+        if (stream == null) return;
+
+        var inviteDto = new
+        {
+            liveStreamId,
+            hostUserId,
+            hostName = host?.DisplayName ?? "Host",
+            hostAvatar = host?.AvatarUrl ?? "https://i.pravatar.cc/150?img=5",
+            title = stream.Title,
+            invitedAt = DateTime.UtcNow
+        };
+
+        await Clients.Group(UserGroup(guestUserId)).SendAsync("LiveGuestInvited", inviteDto, Context.ConnectionAborted);
+    }
+
+    public async Task AcceptLiveGuest(Guid liveStreamId, Guid guestUserId)
+    {
+        var guestUser = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == guestUserId, Context.ConnectionAborted);
+        var groupName = $"livestream:{liveStreamId:N}";
+
+        var joinedDto = new
+        {
+            liveStreamId,
+            guestUserId,
+            guestName = guestUser?.DisplayName ?? "Co-Host Guest",
+            guestAvatar = guestUser?.AvatarUrl ?? "https://i.pravatar.cc/150?img=12",
+            joinedAt = DateTime.UtcNow
+        };
+
+        // Broadcast to all viewers that co-host has joined the live stream
+        await Clients.Group(groupName).SendAsync("LiveGuestJoined", joinedDto, Context.ConnectionAborted);
+    }
+
+    public async Task RemoveLiveGuest(Guid liveStreamId, Guid guestUserId)
+    {
+        var groupName = $"livestream:{liveStreamId:N}";
+        await Clients.Group(groupName).SendAsync("LiveGuestLeft", new { liveStreamId, guestUserId }, Context.ConnectionAborted);
     }
 
     public async Task SendLiveReaction(Guid liveStreamId, string reactionType)

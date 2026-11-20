@@ -46,6 +46,7 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
   Timer? _giftBannerTimer;
   final List<_ReactionItem> _activeReactionParticles = [];
   int _reactionParticleId = 0;
+  final List<Map<String, dynamic>> _activeGuests = [];
 
   final List<Map<String, dynamic>> _liveGiftsList = [
     {'name': 'Rose', 'icon': '🌹', 'stars': 10, 'subtitle': 'Cheer'},
@@ -502,6 +503,29 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
         }
       });
 
+      conn.on('LiveGuestJoined', (args) {
+        if (args == null || args.isEmpty || !mounted) return;
+        final raw = args.first;
+        if (raw is Map) {
+          final guest = Map<String, dynamic>.from(raw);
+          setState(() {
+            _activeGuests.removeWhere((g) => g['guestUserId'] == guest['guestUserId']);
+            _activeGuests.add(guest);
+          });
+        }
+      });
+
+      conn.on('LiveGuestLeft', (args) {
+        if (args == null || args.isEmpty || !mounted) return;
+        final raw = args.first;
+        if (raw is Map) {
+          final gid = raw['guestUserId']?.toString();
+          setState(() {
+            _activeGuests.removeWhere((g) => g['guestUserId'] == gid);
+          });
+        }
+      });
+
       await conn.start();
       await conn.invoke('JoinLiveStream', args: <Object>[_stream.id]);
       _viewerHub = conn;
@@ -655,6 +679,61 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
               ],
             ),
           ),
+
+          // Co-Host Pip Box (Multi-guest live stream)
+          if (_activeGuests.isNotEmpty)
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 115,
+              right: 16,
+              width: 110,
+              height: 150,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1E293B),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFF38BDF8), width: 1.5),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black45, blurRadius: 10),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(15),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      CircleAvatar(
+                        radius: 28,
+                        backgroundColor: const Color(0xFF334155),
+                        backgroundImage: (_activeGuests.first['guestAvatar']?.toString().isNotEmpty == true)
+                            ? NetworkImage(_activeGuests.first['guestAvatar'].toString())
+                            : null,
+                        child: (_activeGuests.first['guestAvatar']?.toString().isEmpty ?? true)
+                            ? const Icon(Icons.person, color: Colors.white, size: 28)
+                            : null,
+                      ),
+                      Positioned(
+                        bottom: 6,
+                        left: 4,
+                        right: 4,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.6),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            'Co-Host: ${_activeGuests.first['guestName'] ?? 'Guest'}',
+                            style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                            textAlign: TextAlign.center,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
 
           // 3. Broadcaster Profile Card (Avatar, Name, Verified, Location, Follow Button)
           Positioned(
@@ -983,13 +1062,19 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
                 // Co-Host Talk Show Request Button (Item 5)
                 InkWell(
                   onTap: () {
-                    setState(() => _hasRequestedCoHost = !_hasRequestedCoHost);
+                    final nextState = !_hasRequestedCoHost;
+                    setState(() => _hasRequestedCoHost = nextState);
+                    if (nextState && _viewerHub != null) {
+                      try {
+                        _viewerHub!.invoke('RequestJoinLiveStream', args: <Object>[_stream.id]);
+                      } catch (_) {}
+                    }
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        backgroundColor: _hasRequestedCoHost ? const Color(0xFF7C3AED) : const Color(0xFF475569),
+                        backgroundColor: nextState ? const Color(0xFF7C3AED) : const Color(0xFF475569),
                         content: Text(
-                          _hasRequestedCoHost
-                              ? 'Co-Host request sent to ${_stream.hostName}! Talk show will start when approved.'
+                          nextState
+                              ? 'Co-Host request sent to ${_stream.hostName}! Live co-host will connect when approved.'
                               : 'Co-Host request cancelled.',
                         ),
                       ),

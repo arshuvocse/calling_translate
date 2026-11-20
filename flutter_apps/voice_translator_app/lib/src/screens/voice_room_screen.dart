@@ -217,6 +217,22 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                         side: BorderSide.none,
                         onPressed: conf.toggleAutoSpeakTranslations,
                       ),
+                      ActionChip(
+                        avatar: Icon(
+                          conf.muteOriginalDuringTranslation ? Icons.translate : Icons.hearing,
+                          size: 14,
+                          color: Colors.white,
+                        ),
+                        label: Text(
+                          conf.muteOriginalDuringTranslation ? 'AI Voice Only' : 'Original + AI',
+                          style: const TextStyle(color: Colors.white, fontSize: 11),
+                        ),
+                        backgroundColor: conf.muteOriginalDuringTranslation
+                            ? const Color(0xFF0284C7).withValues(alpha: 0.4)
+                            : Colors.white12,
+                        side: BorderSide.none,
+                        onPressed: conf.toggleMuteOriginalDuringTranslation,
+                      ),
                       VoiceChangerBadgePill(
                         preset: conf.voicePreset,
                         compact: true,

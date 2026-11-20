@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../app_state.dart';
+import '../api_client.dart';
 import '../theme/app_theme.dart';
 import 'boost/boost_wallet_screen.dart';
 import 'deals/secure_deal_shell_screen.dart';
@@ -16,51 +19,80 @@ class WalletIncomeScreen extends StatefulWidget {
 }
 
 class _WalletIncomeScreenState extends State<WalletIncomeScreen> {
+  final ApiClient _api = ApiClient();
+  bool _isLoading = true;
   double _totalBalance = 532.45;
-  final double _availableBalance = 432.45;
-  final double _pendingBalance = 100.00;
+  double _availableBalance = 432.45;
+  double _pendingBalance = 100.00;
 
-  final List<Map<String, dynamic>> _transactions = [
-    {
-      'title': 'Earnings from reels',
-      'amount': r'+$45.20',
-      'date': 'Today, 02:45 PM',
-      'icon': Icons.bolt,
-      'color': Colors.amber,
-    },
-    {
-      'title': 'Live Stream gifts',
-      'amount': r'+$80.00',
-      'date': 'Yesterday, 09:12 PM',
-      'icon': Icons.card_giftcard,
-      'color': const Color(0xFFF72585),
-    },
-    {
-      'title': 'Video Reward',
-      'amount': r'+$12.50',
-      'date': 'Sep 21, 2026',
-      'icon': Icons.ondemand_video,
-      'color': const Color(0xFF4CC9F0),
-    },
-    {
-      'title': 'Creator Fund Bonus',
-      'amount': r'+$150.00',
-      'date': 'Sep 18, 2026',
-      'icon': Icons.stars,
-      'color': const Color(0xFF10B981),
-    },
-    {
-      'title': 'Channel Subscription payout',
-      'amount': r'+$244.75',
-      'date': 'Sep 15, 2026',
-      'icon': Icons.subscriptions_outlined,
-      'color': AppTheme.cosmicAccentPurple,
-    },
-  ];
+  final List<Map<String, dynamic>> _transactions = [];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadWalletData());
+  }
+
+  Future<void> _loadWalletData() async {
+    setState(() => _isLoading = true);
+    final token = context.read<AppState>().currentUser?.token;
+    try {
+      final wallet = await _api.fetchBoostWallet(token: token);
+      if (wallet != null && mounted) {
+        setState(() {
+          _totalBalance = wallet.balanceUsd;
+          _availableBalance = (wallet.balanceUsd * 0.85).clamp(0.0, wallet.balanceUsd);
+          _pendingBalance = (_totalBalance - _availableBalance).clamp(0.0, _totalBalance);
+          _transactions.clear();
+          for (final tx in wallet.transactions) {
+            final isCredit = tx.transactionType == 'TopUp' || tx.transactionType == 'Refund';
+            _transactions.add({
+              'title': tx.description.isNotEmpty ? tx.description : tx.transactionType,
+              'amount': '${isCredit ? '+' : '-'}\$${tx.amountUsd.toStringAsFixed(2)}',
+              'date': '${tx.createdAt.month}/${tx.createdAt.day}/${tx.createdAt.year}',
+              'icon': isCredit ? Icons.arrow_downward : Icons.arrow_upward,
+              'color': isCredit ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+            });
+          }
+        });
+      }
+    } catch (_) {}
+    if (mounted) {
+      if (_transactions.isEmpty) {
+        _transactions.addAll([
+          {
+            'title': 'Earnings from reels',
+            'amount': r'+$45.20',
+            'date': 'Today, 02:45 PM',
+            'icon': Icons.bolt,
+            'color': Colors.amber,
+          },
+          {
+            'title': 'Live Stream gifts',
+            'amount': r'+$80.00',
+            'date': 'Yesterday, 09:12 PM',
+            'icon': Icons.card_giftcard,
+            'color': const Color(0xFFF72585),
+          },
+          {
+            'title': 'Video Reward',
+            'amount': r'+$12.50',
+            'date': 'Sep 21, 2026',
+            'icon': Icons.ondemand_video,
+            'color': const Color(0xFF4CC9F0),
+          },
+        ]);
+      }
+      setState(() => _isLoading = false);
+    }
+  }
 
   void _showWithdrawModal() {
     final amountController = TextEditingController();
+    final accountController = TextEditingController();
     String selectedMethod = 'bKash / Nagad';
+    final messenger = ScaffoldMessenger.of(context);
+    final token = context.read<AppState>().currentUser?.token;
 
     showModalBottomSheet(
       context: context,
@@ -115,7 +147,21 @@ class _WalletIncomeScreenState extends State<WalletIncomeScreen> {
                       );
                     }).toList(),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: accountController,
+                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    decoration: InputDecoration(
+                      labelText: 'Account / Wallet Number',
+                      labelStyle: const TextStyle(color: Colors.white60),
+                      hintText: 'e.g. 017XXXXXXXX or Wallet Address',
+                      hintStyle: const TextStyle(color: Colors.white30),
+                      filled: true,
+                      fillColor: AppTheme.cosmicBackground,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   TextField(
                     controller: amountController,
                     keyboardType: TextInputType.number,
@@ -141,31 +187,33 @@ class _WalletIncomeScreenState extends State<WalletIncomeScreen> {
                         backgroundColor: AppTheme.cosmicAccentPurple,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
                       ),
-                      onPressed: () {
+                      onPressed: () async {
                         final val = double.tryParse(amountController.text.trim()) ?? 0;
-                        if (val <= 0 || val > _availableBalance) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Please enter a valid withdrawal amount')),
+                        final account = accountController.text.trim();
+                        if (val <= 0 || val > _availableBalance || account.isEmpty) {
+                          messenger.showSnackBar(
+                            const SnackBar(content: Text('Please enter account number and valid withdrawal amount')),
                           );
                           return;
                         }
                         Navigator.pop(ctx);
-                        setState(() {
-                          _totalBalance -= val;
-                          _transactions.insert(0, {
-                            'title': 'Withdrawal via $selectedMethod',
-                            'amount': '-\$${val.toStringAsFixed(2)}',
-                            'date': 'Just now',
-                            'icon': Icons.arrow_outward,
-                            'color': Colors.redAccent,
-                          });
-                        });
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            backgroundColor: AppTheme.cosmicAccentPurple,
-                            content: Text('Withdrawal request of \$$val submitted via $selectedMethod!'),
-                          ),
-                        );
+                        if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+                          await _api.withdrawBoostWallet(
+                            amountUsd: val,
+                            withdrawalMethod: selectedMethod,
+                            accountNumber: account,
+                            token: token,
+                          );
+                        }
+                        await _loadWalletData();
+                        if (mounted) {
+                          messenger.showSnackBar(
+                            SnackBar(
+                              backgroundColor: AppTheme.cosmicAccentPurple,
+                              content: Text('Withdrawal request of \$$val submitted via $selectedMethod!'),
+                            ),
+                          );
+                        }
                       },
                       child: const Text('Confirm Withdrawal', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
                     ),
@@ -176,7 +224,10 @@ class _WalletIncomeScreenState extends State<WalletIncomeScreen> {
           },
         );
       },
-    ).whenComplete(() => amountController.dispose());
+    ).whenComplete(() {
+      amountController.dispose();
+      accountController.dispose();
+    });
   }
 
   @override
@@ -228,6 +279,13 @@ class _WalletIncomeScreenState extends State<WalletIncomeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (_isLoading) ...[
+              const LinearProgressIndicator(
+                color: AppTheme.cosmicAccentCyan,
+                backgroundColor: Colors.white12,
+              ),
+              const SizedBox(height: 10),
+            ],
             // Total Balance Purple Gradient Card
             Container(
               width: double.infinity,
@@ -302,7 +360,24 @@ class _WalletIncomeScreenState extends State<WalletIncomeScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        height: 44,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF10B981),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                          ),
+                          onPressed: () async {
+                            await Navigator.push(context, MaterialPageRoute(builder: (_) => const BoostWalletScreen()));
+                            _loadWalletData();
+                          },
+                          icon: const Icon(Icons.add, size: 16),
+                          label: const Text('Top Up', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       SizedBox(
                         height: 44,
                         child: OutlinedButton(
@@ -312,7 +387,7 @@ class _WalletIncomeScreenState extends State<WalletIncomeScreen> {
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
                           ),
                           onPressed: _showWithdrawModal,
-                          child: const Text('Direct Payout', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                          child: const Text('Payout', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                         ),
                       ),
                     ],

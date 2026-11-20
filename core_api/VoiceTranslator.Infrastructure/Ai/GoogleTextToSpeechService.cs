@@ -188,7 +188,7 @@ public sealed class GoogleTextToSpeechService(
                 req.Headers.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
 
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                cts.CancelAfter(TimeSpan.FromSeconds(6));
+                cts.CancelAfter(TimeSpan.FromSeconds(2.5));
 
                 var res = await httpClient.SendAsync(req, cts.Token);
                 if (!res.IsSuccessStatusCode)

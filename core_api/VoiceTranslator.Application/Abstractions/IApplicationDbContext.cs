@@ -56,5 +56,9 @@ public interface IApplicationDbContext
     DbSet<UserStory> UserStories { get; }
     DbSet<UserNote> UserNotes { get; }
 
+    // Creator Dashboard Usage, Stars & Gifts
+    DbSet<CreatorUsageSession> CreatorUsageSessions { get; }
+    DbSet<CreatorStarGiftTransaction> CreatorStarGiftTransactions { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

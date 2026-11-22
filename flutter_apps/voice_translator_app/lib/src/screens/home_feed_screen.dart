@@ -10,6 +10,7 @@ import 'app_settings_screen.dart';
 import 'create_composer_modal.dart';
 import 'deals/secure_deal_shell_screen.dart';
 import 'marketplace/marketplace_shell_screen.dart';
+import 'creator_dashboard_screen.dart';
 import 'creator_hub_screen.dart';
 import 'friends_screen.dart';
 import 'global_search_screen.dart';
@@ -1793,6 +1794,22 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                   onTap: () {
                     Navigator.pop(context);
                     widget.onNavigate?.call('translate');
+                  },
+                ),
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(colors: [Color(0xFF2575FC), Color(0xFF0E4CE4)]),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.bar_chart_rounded, color: Colors.white, size: 20),
+                  ),
+                  title: const Text('SkayHigh Creator Dashboard 📊', style: TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text('Time Spent, Stars, Live Summary & Gifts Earnings'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CreatorDashboardScreen()));
                   },
                 ),
                 ListTile(

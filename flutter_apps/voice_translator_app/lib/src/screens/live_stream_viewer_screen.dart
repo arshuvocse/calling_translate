@@ -197,6 +197,18 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
                           final token = appState.currentUser?.token;
                           if (token != null && token.isNotEmpty) {
                             _api.sendLiveStreamChat(token, _stream.id, giftMsg);
+                            if (!token.startsWith('demo-')) {
+                              _api.recordStarGift(
+                                token,
+                                creatorUserId: _stream.hostUserId,
+                                sourceType: 'Gift',
+                                starsCount: cost,
+                                giftName: gift['name'] as String?,
+                                giftIcon: gift['icon'] as String?,
+                                giftCount: 1,
+                                liveStreamId: _stream.id,
+                              );
+                            }
                           }
 
                           _giftBannerTimer?.cancel();

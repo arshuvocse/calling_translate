@@ -7,6 +7,7 @@ import '../widgets/region_language_selector_dialog.dart';
 import 'app_settings_screen.dart';
 import 'boost/boost_analytics_screen.dart';
 import 'community/community_announcements_screen.dart';
+import 'creator_dashboard_screen.dart';
 import 'creator_hub_screen.dart';
 import 'deals/secure_deal_shell_screen.dart';
 import 'groups_screen.dart';
@@ -73,7 +74,7 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
         'title': 'Creator Dashboa...',
         'fullTitle': 'Creator Dashboard',
         'iconWidget': _buildCreatorDashboardIcon(),
-        'onTap': () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CreatorHubScreen())),
+        'onTap': () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CreatorDashboardScreen())),
       },
       {
         'id': 'messages',
@@ -515,7 +516,10 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
                 isExpanded: _isAlsoFromExpanded,
                 onTap: () => setState(() => _isAlsoFromExpanded = !_isAlsoFromExpanded),
                 children: [
-                  _buildSubMenuItem(Icons.business_center_rounded, 'SkayHigh Creator Business Suite', () {
+                  _buildSubMenuItem(Icons.business_center_rounded, 'SkayHigh Creator Dashboard', () {
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const CreatorDashboardScreen()));
+                  }),
+                  _buildSubMenuItem(Icons.emoji_events_rounded, 'SkayHigh CreatorHub & Rankings', () {
                     Navigator.push(context, MaterialPageRoute(builder: (_) => const CreatorHubScreen()));
                   }),
                   _buildSubMenuItem(Icons.handshake_rounded, 'Escrow Buyer Protection Service', () {

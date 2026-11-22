@@ -58,6 +58,10 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     public DbSet<UserStory> UserStories => Set<UserStory>();
     public DbSet<UserNote> UserNotes => Set<UserNote>();
 
+    // Creator Dashboard Usage, Stars & Gifts
+    public DbSet<CreatorUsageSession> CreatorUsageSessions => Set<CreatorUsageSession>();
+    public DbSet<CreatorStarGiftTransaction> CreatorStarGiftTransactions => Set<CreatorStarGiftTransaction>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<AppUser>(entity =>
@@ -530,6 +534,27 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
             entity.Property(x => x.EmojiTag).HasMaxLength(30);
             entity.HasIndex(x => new { x.UserId, x.ExpiresAt });
             entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CreatorUsageSession>(entity =>
+        {
+            entity.ToTable("tbltrans_CreatorUsageSessions");
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => new { x.UserId, x.Date }).IsUnique();
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CreatorStarGiftTransaction>(entity =>
+        {
+            entity.ToTable("tbltrans_CreatorStarGiftTransactions");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.SenderName).HasMaxLength(150).IsRequired();
+            entity.Property(x => x.SourceType).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.GiftName).HasMaxLength(100);
+            entity.Property(x => x.GiftIcon).HasMaxLength(32);
+            entity.Property(x => x.EstimatedUsd).HasPrecision(18, 2);
+            entity.HasIndex(x => new { x.CreatorUserId, x.CreatedAt });
+            entity.HasOne(x => x.CreatorUser).WithMany().HasForeignKey(x => x.CreatorUserId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

@@ -2026,6 +2026,40 @@ IF NOT EXISTS (SELECT * FROM sys.columns WHERE object_id = OBJECT_ID('dbo.tbltra
 BEGIN
     ALTER TABLE dbo.tbltrans_ChannelSubscribers ADD BellPreference NVARCHAR(20) NOT NULL DEFAULT 'All';
 END
+
+IF OBJECT_ID('dbo.tbltrans_CreatorUsageSessions', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbltrans_CreatorUsageSessions (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_CreatorUsageSessions PRIMARY KEY DEFAULT NEWID(),
+        UserId UNIQUEIDENTIFIER NOT NULL,
+        Date DATETIME2 NOT NULL,
+        DurationSeconds INT NOT NULL DEFAULT 0,
+        UpdatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT UX_tbltrans_CreatorUsageSessions_UserDate UNIQUE (UserId, Date),
+        CONSTRAINT FK_tbltrans_CreatorUsageSessions_Users FOREIGN KEY (UserId) REFERENCES dbo.tbltrans_Users(Id) ON DELETE CASCADE
+    );
+END
+
+IF OBJECT_ID('dbo.tbltrans_CreatorStarGiftTransactions', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbltrans_CreatorStarGiftTransactions (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_CreatorStarGiftTransactions PRIMARY KEY DEFAULT NEWID(),
+        CreatorUserId UNIQUEIDENTIFIER NOT NULL,
+        SenderUserId UNIQUEIDENTIFIER NULL,
+        SenderName NVARCHAR(150) NOT NULL DEFAULT 'Supporter',
+        SourceType NVARCHAR(32) NOT NULL DEFAULT 'Live',
+        StarsCount INT NOT NULL DEFAULT 0,
+        GiftName NVARCHAR(100) NULL,
+        GiftIcon NVARCHAR(32) NULL,
+        GiftCount INT NOT NULL DEFAULT 0,
+        EstimatedUsd DECIMAL(18, 2) NOT NULL DEFAULT 0,
+        LiveStreamId UNIQUEIDENTIFIER NULL,
+        CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_tbltrans_CreatorStarGiftTransactions_Users FOREIGN KEY (CreatorUserId) REFERENCES dbo.tbltrans_Users(Id) ON DELETE CASCADE
+    );
+    CREATE NONCLUSTERED INDEX IX_tbltrans_CreatorStarGiftTransactions_CreatorDate
+        ON dbo.tbltrans_CreatorStarGiftTransactions (CreatorUserId, CreatedAt DESC);
+END
 """, cancellationToken);
 
         // Stories & notes start empty — created dynamically by real users

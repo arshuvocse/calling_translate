@@ -456,3 +456,151 @@ public record SetUserNoteRequest(
 public record SetBellPreferenceRequest(
     string BellPreference
 );
+
+public record DailyUsageBarDto(
+    string DateLabel,
+    string IsoDate,
+    int Minutes,
+    string FormattedDuration,
+    bool IsPeak
+);
+
+public record TimeSpentSummaryDto(
+    int TotalMinutes,
+    string FormattedTotal,
+    int GrowthPercent,
+    int DailyAverageMinutes,
+    string FormattedDailyAverage,
+    int TodayMinutes,
+    int TodayGrowthPercent,
+    List<double> TodaySparkline,
+    int WeekMinutes,
+    int WeekGrowthPercent,
+    List<double> WeekSparkline,
+    int MonthMinutes,
+    int MonthGrowthPercent,
+    List<double> MonthSparkline,
+    int TotalUsageMinutes,
+    string FormattedTotalUsage,
+    List<double> TotalSparkline,
+    List<DailyUsageBarDto> DailyBars
+);
+
+public record StarGiftActivityDto(
+    Guid Id,
+    string SenderName,
+    string SourceType,
+    int StarsCount,
+    string? GiftName,
+    string? GiftIcon,
+    int GiftCount,
+    decimal EstimatedUsd,
+    DateTimeOffset CreatedAt
+);
+
+public record StarsDashboardDto(
+    int TotalStars,
+    int GrowthPercent,
+    decimal EstimatedUsd,
+    int LiveStars,
+    int CommentStars,
+    int GiftStars,
+    string LevelName,
+    int LevelCurrentProgress,
+    int LevelTarget,
+    List<StarGiftActivityDto> RecentTransactions
+);
+
+public record RecentLiveSummaryItemDto(
+    Guid Id,
+    string Title,
+    string Status,
+    int DurationMinutes,
+    string FormattedDuration,
+    int ViewersCount,
+    int LikesCount,
+    DateTime StartedAt
+);
+
+public record LiveSummaryDto(
+    int TotalLiveMinutes,
+    string FormattedTotalLiveTime,
+    int TotalLives,
+    int TodayLiveMinutes,
+    string FormattedTodayLiveTime,
+    int PeakViewers,
+    int TotalLiveLikes,
+    List<RecentLiveSummaryItemDto> RecentLives
+);
+
+public record GiftBreakdownItemDto(
+    string GiftName,
+    string GiftIcon,
+    int TotalCount,
+    int TotalStars,
+    decimal EstimatedUsd
+);
+
+public record GiftsReceivedDto(
+    int TotalGifts,
+    decimal EstimatedEarningsUsd,
+    List<GiftBreakdownItemDto> TopGiftTypes,
+    List<StarGiftActivityDto> RecentGifts
+);
+
+public record CreatorTopContentItemDto(
+    Guid Id,
+    string Title,
+    string VideoType,
+    string ThumbnailUrl,
+    long ViewsCount,
+    long LikesCount,
+    int CommentsCount,
+    DateTimeOffset CreatedAt
+);
+
+public record ContentPerformanceSummaryDto(
+    long TotalViews,
+    long TotalLikes,
+    int TotalComments,
+    long TotalShares,
+    int TotalVideos,
+    int TotalShorts,
+    int Subscribers,
+    int Followers,
+    double AverageWatchDurationSeconds,
+    List<CreatorTopContentItemDto> TopContent
+);
+
+public record MonetizationSummaryDto(
+    decimal TotalEstimatedEarningsUsd,
+    decimal AvailableWalletUsd,
+    decimal StarsEarningsUsd,
+    decimal GiftsEarningsUsd
+);
+
+public record SkayHighCreatorDashboardDto(
+    string Timeframe,
+    string StarsTimeframe,
+    int UnreadNotificationsCount,
+    string MotivationalTitle,
+    string MotivationalSubtitle,
+    TimeSpentSummaryDto TimeSpent,
+    StarsDashboardDto Stars,
+    LiveSummaryDto LiveSummary,
+    GiftsReceivedDto GiftsReceived,
+    ContentPerformanceSummaryDto Content,
+    MonetizationSummaryDto Monetization
+);
+
+public record RecordUsageHeartbeatRequest(int DurationSeconds);
+
+public record RecordStarGiftRequest(
+    Guid? CreatorUserId,
+    string SourceType,
+    int StarsCount,
+    string? GiftName = null,
+    string? GiftIcon = null,
+    int GiftCount = 1,
+    Guid? LiveStreamId = null
+);

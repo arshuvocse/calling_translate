@@ -9,6 +9,7 @@ import '../models/user_profile_details.dart';
 import '../services/platform_audio_bridge.dart';
 import 'app_settings_screen.dart';
 import 'chat_screen.dart';
+import 'creator_dashboard_screen.dart';
 import 'creator_hub_screen.dart';
 import 'create_unified_post_screen.dart';
 import 'full_video_player_screen.dart';
@@ -3192,6 +3193,22 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               const SizedBox(height: 10),
               Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
               const SizedBox(height: 10),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(colors: [Color(0xFF2575FC), Color(0xFF0E4CE4)]),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.bar_chart_rounded, color: Colors.white, size: 20),
+                ),
+                title: const Text('SkayHigh Creator Dashboard 📊', style: TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: const Text('Time Spent, Stars, Live Summary & Gifts'),
+                onTap: () {
+                  Navigator.pop(context);
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const CreatorDashboardScreen()));
+                },
+              ),
               ListTile(
                 leading: Container(
                   padding: const EdgeInsets.all(6),

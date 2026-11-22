@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import 'config.dart';
 import 'models.dart';
+import 'models/creator_dashboard_models.dart';
 import 'models/boost_models.dart';
 import 'models/community_models.dart';
 
@@ -1031,6 +1032,76 @@ class ApiClient {
       final response = await http.get(uri, headers: headers);
       if (response.statusCode < 400) {
         return CreatorHubDashboardModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<SkayHighCreatorDashboardModel?> fetchSkayHighCreatorDashboard(
+    String token, {
+    String timeframe = '28d',
+    String? starsTimeframe,
+  }) async {
+    try {
+      final uri = AppConfig.api('/api/analytics/skayhigh-dashboard').replace(
+        queryParameters: {
+          'timeframe': timeframe,
+          if (starsTimeframe != null) 'starsTimeframe': starsTimeframe,
+        },
+      );
+      final response = await http
+          .get(uri, headers: {'Authorization': 'Bearer $token'})
+          .timeout(const Duration(seconds: 12));
+      if (response.statusCode < 400) {
+        return SkayHighCreatorDashboardModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<bool> recordUsageHeartbeat(String token, {required int durationSeconds}) async {
+    try {
+      final response = await http
+          .post(
+            AppConfig.api('/api/analytics/usage-heartbeat'),
+            headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+            body: jsonEncode({'durationSeconds': durationSeconds}),
+          )
+          .timeout(const Duration(seconds: 8));
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<StarGiftActivityModel?> recordStarGift(
+    String token, {
+    String? creatorUserId,
+    required String sourceType,
+    required int starsCount,
+    String? giftName,
+    String? giftIcon,
+    int giftCount = 1,
+    String? liveStreamId,
+  }) async {
+    try {
+      final response = await http
+          .post(
+            AppConfig.api('/api/analytics/star-gift'),
+            headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+            body: jsonEncode({
+              if (creatorUserId != null && creatorUserId.isNotEmpty) 'creatorUserId': creatorUserId,
+              'sourceType': sourceType,
+              'starsCount': starsCount,
+              if (giftName != null) 'giftName': giftName,
+              if (giftIcon != null) 'giftIcon': giftIcon,
+              'giftCount': giftCount,
+              if (liveStreamId != null && liveStreamId.isNotEmpty) 'liveStreamId': liveStreamId,
+            }),
+          )
+          .timeout(const Duration(seconds: 8));
+      if (response.statusCode < 400) {
+        return StarGiftActivityModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
       }
     } catch (_) {}
     return null;

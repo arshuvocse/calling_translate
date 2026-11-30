@@ -7,6 +7,7 @@ import 'marketplace_product_detail_screen.dart';
 import 'marketplace_service.dart';
 import '../notifications_screen.dart';
 import '../hd_camera_screen.dart';
+import '../../theme/app_theme.dart';
 
 class MarketPlaceHomeScreen extends StatefulWidget {
   final Function(int tabIndex)? onSwitchTab;
@@ -28,6 +29,8 @@ class _MarketPlaceHomeScreenState extends State<MarketPlaceHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+
     return AnimatedBuilder(
       animation: MarketPlaceService.instance,
       builder: (context, _) {
@@ -35,18 +38,18 @@ class _MarketPlaceHomeScreenState extends State<MarketPlaceHomeScreen> {
         final categories = MarketPlaceService.instance.categories;
 
         return Scaffold(
-          backgroundColor: const Color(0xFFF8FAFC),
+          backgroundColor: isDark ? AppTheme.cosmicBackground : const Color(0xFFF8FAFC),
           appBar: AppBar(
-            backgroundColor: Colors.white,
+            backgroundColor: isDark ? AppTheme.cosmicBackground : Colors.white,
             elevation: 0.5,
             leading: IconButton(
-              icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF0F172A), size: 20),
+              icon: Icon(Icons.arrow_back_ios_new_rounded, color: isDark ? Colors.white : const Color(0xFF0F172A), size: 20),
               onPressed: () => Navigator.maybePop(context),
             ),
-            title: const Text(
+            title: Text(
               'Market Place',
               style: TextStyle(
-                color: Color(0xFF0F172A),
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
                 fontSize: 20,
                 fontWeight: FontWeight.w900,
                 letterSpacing: -0.3,
@@ -54,7 +57,7 @@ class _MarketPlaceHomeScreenState extends State<MarketPlaceHomeScreen> {
             ),
             actions: [
               IconButton(
-                icon: const Icon(Icons.qr_code_scanner_rounded, color: Color(0xFF0F172A), size: 22),
+                icon: Icon(Icons.qr_code_scanner_rounded, color: isDark ? Colors.white : const Color(0xFF0F172A), size: 22),
                 onPressed: () {
                   Navigator.push(
                     context,
@@ -63,7 +66,7 @@ class _MarketPlaceHomeScreenState extends State<MarketPlaceHomeScreen> {
                 },
               ),
               IconButton(
-                icon: const Icon(Icons.notifications_none_rounded, color: Color(0xFF0F172A), size: 22),
+                icon: Icon(Icons.notifications_none_rounded, color: isDark ? Colors.white : const Color(0xFF0F172A), size: 22),
                 onPressed: () {
                   Navigator.push(
                     context,
@@ -79,27 +82,29 @@ class _MarketPlaceHomeScreenState extends State<MarketPlaceHomeScreen> {
               children: [
                 // 1. Search Bar
                 Container(
-                  color: Colors.white,
+                  color: isDark ? AppTheme.cosmicBackground : Colors.white,
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
                   child: Container(
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
+                      color: isDark ? AppTheme.cosmicCardBg : const Color(0xFFF1F5F9),
                       borderRadius: BorderRadius.circular(12),
+                      border: isDark ? Border.all(color: AppTheme.cosmicCardBorder) : null,
                     ),
                     child: TextField(
                       controller: _searchController,
+                      style: TextStyle(color: isDark ? Colors.white : Colors.black87),
                       onSubmitted: (q) {
                         Navigator.of(context).push(
                           MaterialPageRoute(builder: (_) => MarketPlaceBuyScreen(initialCategory: q)),
                         );
                       },
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         hintText: 'Search for products, brands, or categories...',
-                        hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
-                        prefixIcon: Icon(Icons.search_rounded, color: Color(0xFF64748B), size: 20),
+                        hintStyle: TextStyle(color: isDark ? AppTheme.textMutedDark : const Color(0xFF94A3B8), fontSize: 13),
+                        prefixIcon: Icon(Icons.search_rounded, color: isDark ? AppTheme.textSecondaryDark : const Color(0xFF64748B), size: 20),
                         border: InputBorder.none,
                         isDense: true,
-                        contentPadding: EdgeInsets.symmetric(vertical: 12),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 12),
                       ),
                     ),
                   ),
@@ -280,9 +285,13 @@ class _MarketPlaceHomeScreenState extends State<MarketPlaceHomeScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
+                      Text(
                         'Popular Categories',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF0F172A)),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                          color: isDark ? Colors.white : const Color(0xFF0F172A),
+                        ),
                       ),
                       InkWell(
                         onTap: () {
@@ -328,7 +337,7 @@ class _MarketPlaceHomeScreenState extends State<MarketPlaceHomeScreen> {
                           Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: cat.bgColor,
+                              color: isDark ? cat.bgColor.withValues(alpha: 0.22) : cat.bgColor,
                               shape: BoxShape.circle,
                             ),
                             child: Icon(cat.icon, color: cat.color, size: 22),
@@ -339,7 +348,12 @@ class _MarketPlaceHomeScreenState extends State<MarketPlaceHomeScreen> {
                             textAlign: TextAlign.center,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Color(0xFF334155), height: 1.15),
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: isDark ? AppTheme.textSecondaryDark : const Color(0xFF334155),
+                              height: 1.15,
+                            ),
                           ),
                         ],
                       ),
@@ -354,9 +368,13 @@ class _MarketPlaceHomeScreenState extends State<MarketPlaceHomeScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
+                      Text(
                         'Featured Listings',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF0F172A)),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                          color: isDark ? Colors.white : const Color(0xFF0F172A),
+                        ),
                       ),
                       InkWell(
                         onTap: () {
@@ -398,11 +416,17 @@ class _MarketPlaceHomeScreenState extends State<MarketPlaceHomeScreen> {
                       borderRadius: BorderRadius.circular(14),
                       child: Container(
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: isDark ? AppTheme.cosmicCardBg : Colors.white,
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
-                          boxShadow: const [
-                            BoxShadow(color: Color(0x04000000), blurRadius: 6, offset: Offset(0, 2)),
+                          border: Border.all(
+                            color: isDark ? AppTheme.cosmicCardBorder : const Color(0xFFE2E8F0),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: isDark ? Colors.black26 : const Color(0x04000000),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            ),
                           ],
                         ),
                         child: Column(
@@ -418,7 +442,9 @@ class _MarketPlaceHomeScreenState extends State<MarketPlaceHomeScreen> {
                                     child: Image.network(
                                       item.images[0],
                                       fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => Container(color: Colors.grey.shade200),
+                                      errorBuilder: (_, __, ___) => Container(
+                                        color: isDark ? AppTheme.cosmicSurfaceElevated : Colors.grey.shade200,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -473,17 +499,28 @@ class _MarketPlaceHomeScreenState extends State<MarketPlaceHomeScreen> {
                                     item.title,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F172A)),
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                    ),
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
                                     item.formattedPrice,
-                                    style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5, color: Color(0xFF2563EB)),
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: 13.5,
+                                      color: isDark ? AppTheme.cosmicAccentCyan : const Color(0xFF2563EB),
+                                    ),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
                                     item.location,
-                                    style: const TextStyle(color: Color(0xFF64748B), fontSize: 11),
+                                    style: TextStyle(
+                                      color: isDark ? AppTheme.textMutedDark : const Color(0xFF64748B),
+                                      fontSize: 11,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -509,6 +546,7 @@ class _MarketPlaceHomeScreenState extends State<MarketPlaceHomeScreen> {
     required String label,
     required VoidCallback onTap,
   }) {
+    final isDark = AppTheme.isDark(context);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
@@ -517,7 +555,7 @@ class _MarketPlaceHomeScreenState extends State<MarketPlaceHomeScreen> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
+              color: isDark ? color.withValues(alpha: 0.18) : color.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(16),
             ),
             child: Icon(icon, color: color, size: 24),
@@ -525,7 +563,11 @@ class _MarketPlaceHomeScreenState extends State<MarketPlaceHomeScreen> {
           const SizedBox(height: 6),
           Text(
             label,
-            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF334155)),
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: isDark ? AppTheme.textSecondaryDark : const Color(0xFF334155),
+            ),
           ),
         ],
       ),

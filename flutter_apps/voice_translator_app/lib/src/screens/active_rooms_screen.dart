@@ -47,12 +47,13 @@ class _ActiveRoomsScreenState extends State<ActiveRoomsScreen> {
   }
 
   Future<void> _showJoinByCodeDialog() async {
+    final isDark = AppTheme.isDark(context);
     final codeCtrl = TextEditingController();
     bool isVideo = false;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: isDark ? AppTheme.cosmicCardBg : Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -63,22 +64,42 @@ class _ActiveRoomsScreenState extends State<ActiveRoomsScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: isDark ? AppTheme.cosmicCardBorder : Colors.grey[300],
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
                 'Join Conference by Code / Name',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: isDark ? Colors.white : const Color(0xFF0F172A),
+                ),
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Participants from different countries using the same room code hear each other live in their own language.',
-                style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: isDark ? AppTheme.textSecondaryDark : const Color(0xFF64748B),
+                ),
               ),
               const SizedBox(height: 14),
               TextField(
                 controller: codeCtrl,
+                style: TextStyle(color: isDark ? Colors.white : Colors.black87),
                 decoration: InputDecoration(
                   hintText: 'e.g. GLOBAL-MEET-01',
+                  hintStyle: TextStyle(color: isDark ? AppTheme.textMutedDark : const Color(0xFF94A3B8)),
                   filled: true,
-                  fillColor: const Color(0xFFF1F5F9),
+                  fillColor: isDark ? AppTheme.cosmicSurfaceElevated : const Color(0xFFF1F5F9),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
                 ),
               ),
@@ -134,6 +155,7 @@ class _ActiveRoomsScreenState extends State<ActiveRoomsScreen> {
   }
 
   void _showCreateRoomDialog(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
     final titleController = TextEditingController();
     bool isVideo = false;
     bool creating = false;
@@ -141,7 +163,7 @@ class _ActiveRoomsScreenState extends State<ActiveRoomsScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: isDark ? AppTheme.cosmicCardBg : Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -155,17 +177,33 @@ class _ActiveRoomsScreenState extends State<ActiveRoomsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Center(
-                    child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey[300], borderRadius: BorderRadius.circular(2))),
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: isDark ? AppTheme.cosmicCardBorder : Colors.grey[300],
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 16),
-                  const Text('Create Multi-Language Room', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
+                  Text(
+                    'Create Multi-Language Room',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                    ),
+                  ),
                   const SizedBox(height: 14),
                   TextField(
                     controller: titleController,
+                    style: TextStyle(color: isDark ? Colors.white : Colors.black87),
                     decoration: InputDecoration(
                       hintText: 'Room Name (e.g. Dhaka-Tokyo Sync)',
+                      hintStyle: TextStyle(color: isDark ? AppTheme.textMutedDark : const Color(0xFF94A3B8)),
                       filled: true,
-                      fillColor: const Color(0xFFF1F5F9),
+                      fillColor: isDark ? AppTheme.cosmicSurfaceElevated : const Color(0xFFF1F5F9),
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
                     ),
                   ),
@@ -237,25 +275,26 @@ class _ActiveRoomsScreenState extends State<ActiveRoomsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
     final appState = Provider.of<AppState>(context);
     final rooms = appState.rooms;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: isDark ? AppTheme.cosmicBackground : const Color(0xFFF8FAFC),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF0F172A), size: 18),
+          icon: Icon(Icons.arrow_back_ios_new_rounded, color: isDark ? Colors.white : const Color(0xFF0F172A), size: 18),
           onPressed: () => Navigator.of(context).maybePop(),
         ),
-        title: const Column(
+        title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'Rooms',
               style: TextStyle(
-                color: Color(0xFF0F172A),
+                color: isDark ? Colors.white : const Color(0xFF0F172A),
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
               ),
@@ -263,7 +302,7 @@ class _ActiveRoomsScreenState extends State<ActiveRoomsScreen> {
             Text(
               'Global multi-language conference',
               style: TextStyle(
-                color: Color(0xFF64748B),
+                color: isDark ? AppTheme.textSecondaryDark : const Color(0xFF64748B),
                 fontSize: 12,
               ),
             ),
@@ -277,7 +316,7 @@ class _ActiveRoomsScreenState extends State<ActiveRoomsScreen> {
           ),
           IconButton(
             onPressed: _loading ? null : _refreshRooms,
-            icon: const Icon(Icons.refresh_rounded, color: Color(0xFF0F172A)),
+            icon: Icon(Icons.refresh_rounded, color: isDark ? Colors.white : const Color(0xFF0F172A)),
           ),
         ],
       ),
@@ -292,17 +331,17 @@ class _ActiveRoomsScreenState extends State<ActiveRoomsScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.public_rounded, size: 56, color: Color(0xFF7F32FF)),
+                    Icon(Icons.public_rounded, size: 56, color: isDark ? AppTheme.cosmicAccentPurple : const Color(0xFF7F32FF)),
                     const SizedBox(height: 14),
-                    const Text(
+                    Text(
                       'No Active Conference Rooms Yet',
-                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: isDark ? Colors.white : const Color(0xFF0F172A)),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
+                    Text(
                       'Create a new multi-country Voice or Video conference room or join using a shared room code. Every country hears speakers live in their own language.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                      style: TextStyle(fontSize: 13, color: isDark ? AppTheme.textSecondaryDark : const Color(0xFF64748B)),
                     ),
                   ],
                 ),
@@ -379,22 +418,33 @@ class _ActiveRoomsScreenState extends State<ActiveRoomsScreen> {
     required String subtitle,
     required VoidCallback onTap,
   }) {
+    final isDark = AppTheme.isDark(context);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: isDark ? AppTheme.cosmicCardBg : Colors.white,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFE2E8F0)),
+          border: Border.all(color: isDark ? AppTheme.cosmicCardBorder : const Color(0xFFE2E8F0)),
+          boxShadow: [
+            BoxShadow(
+              color: isDark ? Colors.black26 : const Color(0x04000000),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
         child: Row(
           children: [
             Container(
               width: 48,
               height: 48,
-              decoration: BoxDecoration(color: bgColor, shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: isDark ? bgColor.withValues(alpha: 0.18) : bgColor,
+                shape: BoxShape.circle,
+              ),
               child: Icon(icon, color: iconColor, size: 24),
             ),
             const SizedBox(width: 14),
@@ -404,14 +454,14 @@ class _ActiveRoomsScreenState extends State<ActiveRoomsScreen> {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: isDark ? Colors.white : const Color(0xFF0F172A)),
                   ),
                   const SizedBox(height: 2),
-                  Text(subtitle, style: const TextStyle(fontSize: 13, color: Color(0xFF64748B))),
+                  Text(subtitle, style: TextStyle(fontSize: 13, color: isDark ? AppTheme.textSecondaryDark : const Color(0xFF64748B))),
                 ],
               ),
             ),
-            const Icon(Icons.arrow_forward_ios_rounded, size: 15, color: Color(0xFF94A3B8)),
+            Icon(Icons.arrow_forward_ios_rounded, size: 15, color: isDark ? AppTheme.textMutedDark : const Color(0xFF94A3B8)),
           ],
         ),
       ),

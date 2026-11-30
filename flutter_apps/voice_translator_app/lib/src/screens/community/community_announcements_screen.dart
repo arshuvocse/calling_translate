@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../api_client.dart';
 import '../../app_state.dart';
 import '../../models/community_models.dart';
+import '../../theme/app_theme.dart';
 
 class CommunityAnnouncementsScreen extends StatefulWidget {
   final String communityId;
@@ -43,17 +44,19 @@ class _CommunityAnnouncementsScreenState extends State<CommunityAnnouncementsScr
     final titleCtrl = TextEditingController();
     final contentCtrl = TextEditingController();
     String? imageUrl = 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80';
+    final isDark = AppTheme.isDark(context);
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      backgroundColor: isDark ? AppTheme.cosmicCardBg : Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
       builder: (ctx) {
         return Padding(
           padding: EdgeInsets.only(
             left: 20,
             right: 20,
-            top: 20,
+            top: 24,
             bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
           ),
           child: Column(
@@ -63,78 +66,139 @@ class _CommunityAnnouncementsScreenState extends State<CommunityAnnouncementsScr
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Post Announcement', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A))),
-                  IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          gradient: AppTheme.purpleGradient,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(Icons.campaign_rounded, color: Colors.white, size: 20),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        'Post Announcement',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? Colors.white : const Color(0xFF0F172A),
+                        ),
+                      ),
+                    ],
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.close_rounded, color: isDark ? Colors.white60 : Colors.black54),
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
                 ],
               ),
-              const SizedBox(height: 12),
-              const Text('Title (Optional)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF475569))),
-              const SizedBox(height: 6),
+              const SizedBox(height: 16),
+              Text(
+                'Title (Optional)',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? AppTheme.textSecondaryDark : const Color(0xFF475569),
+                ),
+              ),
+              const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFCBD5E1)),
+                  color: isDark ? AppTheme.cosmicSurfaceElevated : const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: isDark ? AppTheme.cosmicCardBorder : const Color(0xFFCBD5E1)),
                 ),
                 child: TextField(
                   controller: titleCtrl,
-                  decoration: const InputDecoration(hintText: 'e.g. Important Community Update', border: InputBorder.none),
+                  style: TextStyle(color: isDark ? Colors.white : Colors.black87),
+                  decoration: InputDecoration(
+                    hintText: 'e.g. Important Community Update',
+                    hintStyle: TextStyle(color: isDark ? AppTheme.textMutedDark : const Color(0xFF94A3B8), fontSize: 13.5),
+                    border: InputBorder.none,
+                  ),
                 ),
               ),
-              const SizedBox(height: 14),
-              const Text('Message Content', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF475569))),
-              const SizedBox(height: 6),
+              const SizedBox(height: 16),
+              Text(
+                'Message Content',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? AppTheme.textSecondaryDark : const Color(0xFF475569),
+                ),
+              ),
+              const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFCBD5E1)),
+                  color: isDark ? AppTheme.cosmicSurfaceElevated : const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: isDark ? AppTheme.cosmicCardBorder : const Color(0xFFCBD5E1)),
                 ),
                 child: TextField(
                   controller: contentCtrl,
                   maxLines: 4,
-                  decoration: const InputDecoration(hintText: 'Write announcement message for all members...', border: InputBorder.none),
+                  style: TextStyle(color: isDark ? Colors.white : Colors.black87),
+                  decoration: InputDecoration(
+                    hintText: 'Write announcement message for all members...',
+                    hintStyle: TextStyle(color: isDark ? AppTheme.textMutedDark : const Color(0xFF94A3B8), fontSize: 13.5),
+                    border: InputBorder.none,
+                  ),
                 ),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 24),
               SizedBox(
                 width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2563EB),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  ),
-                  onPressed: () async {
-                    if (contentCtrl.text.trim().isEmpty) return;
-                    final appState = Provider.of<AppState>(context, listen: false);
-                    final newAnn = await _api.postCommunityAnnouncement(
-                      communityId: widget.communityId,
-                      content: contentCtrl.text.trim(),
-                      title: titleCtrl.text.trim().isEmpty ? null : titleCtrl.text.trim(),
-                      imageUrl: imageUrl,
-                      authorName: appState.currentUser?.displayName ?? 'Rafiqul Hasan',
-                      authorRole: 'Community Creator',
-                      token: appState.currentUser?.token,
-                    );
-                    if (ctx.mounted) {
-                      Navigator.pop(ctx);
-                    }
-                    if (!mounted) return;
-                    if (newAnn != null) {
-                      setState(() => _announcements.insert(0, newAnn));
-                    }
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        backgroundColor: Color(0xFF16A34A),
-                        content: Text('Announcement broadcasted to all community groups!'),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: AppTheme.purpleGradient,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppTheme.cosmicAccentPurple.withValues(alpha: 0.35),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
                       ),
-                    );
-                  },
-                  child: const Text('Broadcast Announcement', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.transparent,
+                      shadowColor: Colors.transparent,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    ),
+                    onPressed: () async {
+                      if (contentCtrl.text.trim().isEmpty) return;
+                      final appState = Provider.of<AppState>(context, listen: false);
+                      final newAnn = await _api.postCommunityAnnouncement(
+                        communityId: widget.communityId,
+                        content: contentCtrl.text.trim(),
+                        title: titleCtrl.text.trim().isEmpty ? null : titleCtrl.text.trim(),
+                        imageUrl: imageUrl,
+                        authorName: appState.currentUser?.displayName ?? 'Rafiqul Hasan',
+                        authorRole: 'Community Creator',
+                        token: appState.currentUser?.token,
+                      );
+                      if (ctx.mounted) {
+                        Navigator.pop(ctx);
+                      }
+                      if (!mounted) return;
+                      if (newAnn != null) {
+                        setState(() => _announcements.insert(0, newAnn));
+                      }
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          backgroundColor: AppTheme.onlineGreen,
+                          content: Text('Announcement broadcasted to all community groups!'),
+                        ),
+                      );
+                    },
+                    child: const Text('Broadcast Announcement', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                  ),
                 ),
               ),
             ],
@@ -146,31 +210,66 @@ class _CommunityAnnouncementsScreenState extends State<CommunityAnnouncementsScr
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: isDark ? AppTheme.cosmicBackground : AppTheme.signalBackground,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: isDark ? AppTheme.cosmicBackground : Colors.white,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18, color: Color(0xFF0F172A)),
+          icon: Icon(
+            Icons.arrow_back_ios_new_rounded,
+            size: 18,
+            color: isDark ? Colors.white : const Color(0xFF0F172A),
+          ),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
+        title: Text(
           'Community Announcement',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: isDark ? Colors.white : const Color(0xFF0F172A),
+          ),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.add_comment_rounded, color: Color(0xFF2563EB)),
-            tooltip: 'Post Announcement',
-            onPressed: _showPostAnnouncementDialog,
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: IconButton(
+              icon: Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  gradient: AppTheme.purpleGradient,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.add_comment_rounded, color: Colors.white, size: 18),
+              ),
+              tooltip: 'Post Announcement',
+              onPressed: _showPostAnnouncementDialog,
+            ),
           ),
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: Color(0xFF2563EB)))
+          ? const Center(child: CircularProgressIndicator(color: AppTheme.cosmicAccentPurple))
           : _announcements.isEmpty
-              ? const Center(child: Text('No announcements posted yet.'))
+              ? Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.campaign_outlined, size: 54, color: isDark ? AppTheme.textMutedDark : Colors.grey),
+                      const SizedBox(height: 12),
+                      Text(
+                        'No announcements posted yet.',
+                        style: TextStyle(
+                          color: isDark ? AppTheme.textSecondaryDark : Colors.grey.shade600,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
               : ListView.separated(
                   padding: const EdgeInsets.all(16),
                   itemCount: _announcements.length,
@@ -186,16 +285,19 @@ class _CommunityAnnouncementsScreenState extends State<CommunityAnnouncementsScr
   Widget _buildAnnouncementFullCard(CommunityAnnouncementModel a) {
     final isHearted = _hearted[a.id] ?? false;
     final isLiked = _liked[a.id] ?? false;
+    final isDark = AppTheme.isDark(context);
 
     return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0, 3)),
-        ],
-      ),
+      decoration: isDark
+          ? AppTheme.cosmicCardDecoration(elevated: true)
+          : BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+              boxShadow: [
+                BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 10, offset: const Offset(0, 3)),
+              ],
+            ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -204,14 +306,20 @@ class _CommunityAnnouncementsScreenState extends State<CommunityAnnouncementsScr
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(22),
-                  child: Image.network(
-                    a.authorAvatar ?? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200',
-                    width: 44,
-                    height: 44,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const Icon(Icons.account_circle, size: 44),
+                Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppTheme.cosmicAccentPurple.withValues(alpha: 0.6), width: 1.5),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(22),
+                    child: Image.network(
+                      a.authorAvatar ?? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200',
+                      width: 44,
+                      height: 44,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const Icon(Icons.account_circle, size: 44),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -223,24 +331,36 @@ class _CommunityAnnouncementsScreenState extends State<CommunityAnnouncementsScr
                         children: [
                           Text(
                             a.authorName,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5, color: Color(0xFF0F172A)),
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14.5,
+                              color: isDark ? Colors.white : const Color(0xFF0F172A),
+                            ),
                           ),
-                          const SizedBox(width: 6),
+                          const SizedBox(width: 8),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFEFF6FF),
-                              borderRadius: BorderRadius.circular(4),
+                              gradient: isDark ? AppTheme.cyanGlowGradient : null,
+                              color: isDark ? null : const Color(0xFFEFF6FF),
+                              borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
                               a.authorRole,
-                              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.bold,
+                                color: isDark ? Colors.white : const Color(0xFF2563EB),
+                              ),
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 2),
-                      const Text('Community Creator • 2h ago', style: TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8))),
+                      const SizedBox(height: 3),
+                      Text(
+                        'Community Creator • 2h ago',
+                        style: TextStyle(fontSize: 11.5, color: isDark ? AppTheme.textSecondaryDark : const Color(0xFF94A3B8)),
+                      ),
                     ],
                   ),
                 ),
@@ -253,14 +373,19 @@ class _CommunityAnnouncementsScreenState extends State<CommunityAnnouncementsScr
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(
               a.content,
-              style: const TextStyle(fontSize: 14, color: Color(0xFF334155), height: 1.45),
+              style: TextStyle(
+                fontSize: 14,
+                color: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155),
+                height: 1.5,
+              ),
             ),
           ),
 
-          // Attached Image (Screen 14)
+          // Attached Image
           if (a.imageUrl != null) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             ClipRRect(
+              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(0)),
               child: Image.network(
                 a.imageUrl!,
                 height: 200,
@@ -277,44 +402,77 @@ class _CommunityAnnouncementsScreenState extends State<CommunityAnnouncementsScr
             child: Row(
               children: [
                 InkWell(
+                  borderRadius: BorderRadius.circular(8),
                   onTap: () {
                     setState(() => _hearted[a.id] = !isHearted);
                   },
-                  child: Row(
-                    children: [
-                      Icon(
-                        isHearted ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                        color: const Color(0xFFEF4444),
-                        size: 20,
-                      ),
-                      const SizedBox(width: 5),
-                      Text('${a.heartsCount + (isHearted ? 1 : 0)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF475569))),
-                    ],
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                    child: Row(
+                      children: [
+                        Icon(
+                          isHearted ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                          color: const Color(0xFFEF4444),
+                          size: 20,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${a.heartsCount + (isHearted ? 1 : 0)}',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? AppTheme.textSecondaryDark : const Color(0xFF475569),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(width: 20),
                 InkWell(
+                  borderRadius: BorderRadius.circular(8),
                   onTap: () {
                     setState(() => _liked[a.id] = !isLiked);
                   },
-                  child: Row(
-                    children: [
-                      Icon(
-                        isLiked ? Icons.thumb_up_rounded : Icons.thumb_up_outlined,
-                        color: const Color(0xFF2563EB),
-                        size: 19,
-                      ),
-                      const SizedBox(width: 5),
-                      Text('${a.likesCount + (isLiked ? 1 : 0)}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF475569))),
-                    ],
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                    child: Row(
+                      children: [
+                        Icon(
+                          isLiked ? Icons.thumb_up_rounded : Icons.thumb_up_outlined,
+                          color: isDark ? AppTheme.cosmicGlowCyan : const Color(0xFF2563EB),
+                          size: 19,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${a.likesCount + (isLiked ? 1 : 0)}',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? AppTheme.textSecondaryDark : const Color(0xFF475569),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(width: 20),
                 Row(
                   children: [
-                    const Icon(Icons.mode_comment_outlined, color: Color(0xFF64748B), size: 19),
-                    const SizedBox(width: 5),
-                    Text('${a.commentsCount}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF475569))),
+                    Icon(
+                      Icons.mode_comment_outlined,
+                      color: isDark ? AppTheme.textMutedDark : const Color(0xFF64748B),
+                      size: 19,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${a.commentsCount}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: isDark ? AppTheme.textSecondaryDark : const Color(0xFF475569),
+                      ),
+                    ),
                   ],
                 ),
               ],
@@ -325,4 +483,3 @@ class _CommunityAnnouncementsScreenState extends State<CommunityAnnouncementsScr
     );
   }
 }
-

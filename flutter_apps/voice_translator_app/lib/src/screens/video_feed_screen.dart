@@ -251,7 +251,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     return Scaffold(
       backgroundColor: AppTheme.cosmicBackground,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0F172A),
+        backgroundColor: AppTheme.cosmicBackground,
         foregroundColor: Colors.white,
         iconTheme: const IconThemeData(color: Colors.white),
         elevation: 0,

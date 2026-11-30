@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
+import '../theme/app_theme.dart';
 import '../widgets/region_language_selector_dialog.dart';
 import 'friends_screen.dart';
 import 'kyc/kyc_intro_landing_screen.dart';
@@ -227,13 +228,15 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 cat.subtitle.toLowerCase().contains(query);
           }).toList();
 
+    final isDark = AppTheme.isDark(context);
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: isDark ? AppTheme.cosmicBackground : const Color(0xFFF8FAFC),
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: isDark ? AppTheme.cosmicBackground : Colors.white,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF0F172A)),
+          icon: Icon(Icons.arrow_back, color: isDark ? Colors.white : const Color(0xFF0F172A)),
           onPressed: () {
             if (_isSearching) {
               setState(() {
@@ -251,17 +254,17 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 controller: _searchController,
                 autofocus: true,
                 onChanged: (val) => setState(() => _searchQuery = val),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   hintText: 'Search settings...',
-                  hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 16),
+                  hintStyle: TextStyle(color: isDark ? AppTheme.textMutedDark : const Color(0xFF94A3B8), fontSize: 16),
                   border: InputBorder.none,
                 ),
-                style: const TextStyle(color: Color(0xFF0F172A), fontSize: 16),
+                style: TextStyle(color: isDark ? Colors.white : const Color(0xFF0F172A), fontSize: 16),
               )
-            : const Text(
+            : Text(
                 'Settings',
                 style: TextStyle(
-                  color: Color(0xFF0F172A),
+                  color: isDark ? Colors.white : const Color(0xFF0F172A),
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
                   letterSpacing: -0.3,
@@ -271,7 +274,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           IconButton(
             icon: Icon(
               _isSearching ? Icons.close : Icons.search,
-              color: const Color(0xFF0F172A),
+              color: isDark ? Colors.white : const Color(0xFF0F172A),
               size: 22,
             ),
             onPressed: () {
@@ -288,7 +291,10 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(color: const Color(0xFFE2E8F0), height: 1),
+          child: Container(
+            color: isDark ? AppTheme.cosmicCardBorder : const Color(0xFFE2E8F0),
+            height: 1,
+          ),
         ),
       ),
       body: ListView(
@@ -306,12 +312,14 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 margin: const EdgeInsets.only(bottom: 12),
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: isDark ? AppTheme.cosmicCardBg : Colors.white,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(
+                    color: isDark ? AppTheme.cosmicCardBorder : const Color(0xFFE2E8F0),
+                  ),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.02),
+                      color: isDark ? Colors.black26 : Colors.black.withValues(alpha: 0.02),
                       blurRadius: 8,
                       offset: const Offset(0, 2),
                     ),
@@ -324,8 +332,11 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                       height: 50,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0xFFE2E8F0), width: 1.5),
-                        image: DecorationImage(
+                        border: Border.all(
+                          color: isDark ? AppTheme.cosmicAccentCyan.withValues(alpha: 0.5) : const Color(0xFFE2E8F0),
+                          width: 1.5,
+                        ),
+                        image: const DecorationImage(
                           image: NetworkImage(userAvatar),
                           fit: BoxFit.cover,
                         ),
@@ -338,26 +349,26 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                         children: [
                           Text(
                             userName,
-                            style: const TextStyle(
-                              color: Color(0xFF0F172A),
+                            style: TextStyle(
+                              color: isDark ? Colors.white : const Color(0xFF0F172A),
                               fontWeight: FontWeight.bold,
                               fontSize: 16,
                             ),
                           ),
                           const SizedBox(height: 2),
-                          const Text(
+                          Text(
                             'View your profile',
                             style: TextStyle(
-                              color: Color(0xFF64748B),
+                              color: isDark ? AppTheme.textSecondaryDark : const Color(0xFF64748B),
                               fontSize: 13,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const Icon(
+                    Icon(
                       Icons.chevron_right,
-                      color: Color(0xFF94A3B8),
+                      color: isDark ? AppTheme.textMutedDark : const Color(0xFF94A3B8),
                       size: 22,
                     ),
                   ],
@@ -473,12 +484,12 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           else
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: isDark ? AppTheme.cosmicCardBg : Colors.white,
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: isDark ? AppTheme.cosmicCardBorder : const Color(0xFFE2E8F0)),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.02),
+                    color: isDark ? Colors.black26 : Colors.black.withValues(alpha: 0.02),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -488,11 +499,11 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: filteredCategories.length,
-                separatorBuilder: (_, __) => const Divider(
+                separatorBuilder: (_, __) => Divider(
                   height: 1,
                   indent: 68,
                   endIndent: 16,
-                  color: Color(0xFFF1F5F9),
+                  color: isDark ? AppTheme.cosmicCardBorder.withValues(alpha: 0.5) : const Color(0xFFF1F5F9),
                 ),
                 itemBuilder: (context, index) {
                   final cat = filteredCategories[index];
@@ -541,10 +552,10 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                               width: 40,
                               height: 40,
                               decoration: BoxDecoration(
-                                color: cat.iconBg,
+                                color: isDark ? cat.iconBg.withValues(alpha: 0.22) : cat.iconBg,
                                 borderRadius: BorderRadius.circular(11),
                               ),
-                              child: Icon(cat.icon, color: Colors.white, size: 21),
+                              child: Icon(cat.icon, color: isDark ? cat.iconBg : Colors.white, size: 21),
                             ),
                             const SizedBox(width: 14),
                             Expanded(
@@ -553,8 +564,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                                 children: [
                                   Text(
                                     cat.title,
-                                    style: const TextStyle(
-                                      color: Color(0xFF0F172A),
+                                    style: TextStyle(
+                                      color: isDark ? Colors.white : const Color(0xFF0F172A),
                                       fontWeight: FontWeight.bold,
                                       fontSize: 14.5,
                                     ),
@@ -562,17 +573,17 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                                   const SizedBox(height: 2),
                                   Text(
                                     cat.subtitle,
-                                    style: const TextStyle(
-                                      color: Color(0xFF64748B),
+                                    style: TextStyle(
+                                      color: isDark ? AppTheme.textSecondaryDark : const Color(0xFF64748B),
                                       fontSize: 12.5,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                            const Icon(
+                            Icon(
                               Icons.chevron_right,
-                              color: Color(0xFF94A3B8),
+                              color: isDark ? AppTheme.textMutedDark : const Color(0xFF94A3B8),
                               size: 20,
                             ),
                           ],
@@ -587,22 +598,22 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 20),
             child: Column(
-              children: const [
-                SkayHighAppLogo(size: 46, borderRadius: 12),
-                SizedBox(height: 8),
+              children: [
+                const SkayHighAppLogo(size: 46, borderRadius: 12),
+                const SizedBox(height: 8),
                 Text(
                   'SkayHigh',
                   style: TextStyle(
-                    color: Color(0xFF1E3A8A),
+                    color: isDark ? AppTheme.cosmicAccentCyan : const Color(0xFF1E3A8A),
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
                   'Connect • Share • Grow Globally',
                   style: TextStyle(
-                    color: Color(0xFF64748B),
+                    color: isDark ? AppTheme.textMutedDark : const Color(0xFF64748B),
                     fontSize: 11,
                   ),
                 ),
@@ -613,17 +624,17 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         ],
       ),
       bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+        decoration: BoxDecoration(
+          color: isDark ? AppTheme.cosmicBackground : Colors.white,
+          border: Border(top: BorderSide(color: isDark ? AppTheme.cosmicCardBorder : const Color(0xFFE2E8F0))),
         ),
         child: BottomNavigationBar(
           currentIndex: _selectedBottomNavIndex,
           onTap: _onBottomNavTapped,
           type: BottomNavigationBarType.fixed,
-          backgroundColor: Colors.white,
-          selectedItemColor: const Color(0xFF2563EB),
-          unselectedItemColor: const Color(0xFF64748B),
+          backgroundColor: isDark ? AppTheme.cosmicBackground : Colors.white,
+          selectedItemColor: isDark ? AppTheme.cosmicAccentCyan : const Color(0xFF2563EB),
+          unselectedItemColor: isDark ? AppTheme.textMutedDark : const Color(0xFF64748B),
           selectedLabelStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
           unselectedLabelStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.normal),
           elevation: 0,

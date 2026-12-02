@@ -37,11 +37,12 @@ public sealed class CallsController(
         return Ok(new TranslateTextResponse(result.TranslatedText, result.SourceLanguage, result.TargetLanguage));
     }
 
-    [AllowAnonymous]
     [HttpPost("test-pipeline")]
     public async Task<ActionResult<LiveAudioResponse>> TestTranslationPipeline([FromBody] LiveAudioRequest request, CancellationToken cancellationToken)
     {
-        var response = await translationProcessor.ProcessAsync(request, cancellationToken);
+        var userId = CurrentUserId();
+        var normalized = request with { SenderUserId = userId };
+        var response = await translationProcessor.ProcessAsync(normalized, cancellationToken);
         return Ok(response);
     }
 
@@ -86,18 +87,19 @@ public sealed class CallsController(
     [HttpPost("sessions")]
     public async Task<ActionResult<CallSessionResponse>> CreateSession(CreateCallSessionRequest request, CancellationToken cancellationToken)
     {
-        if (request.StartedByUserId == Guid.Empty || request.ParticipantUserId == Guid.Empty)
-            return BadRequest("Both users are required.");
+        var callerUserId = CurrentUserId();
+        if (request.ParticipantUserId == Guid.Empty || request.ParticipantUserId == callerUserId)
+            return BadRequest("A valid callee user id is required.");
 
         var session = new CallSession
         {
-            StartedByUserId = request.StartedByUserId,
+            StartedByUserId = callerUserId,
             Status = "live",
             Participants =
             [
                 new CallParticipant
                 {
-                    UserId = request.StartedByUserId,
+                    UserId = callerUserId,
                     SourceLanguage = request.SourceLanguage,
                     TargetLanguage = request.TargetLanguage
                 },
@@ -118,8 +120,14 @@ public sealed class CallsController(
     [HttpPost("sessions/end")]
     public async Task<IActionResult> EndSession(EndCallRequest request, CancellationToken cancellationToken)
     {
-        var session = await dbContext.CallSessions.FirstOrDefaultAsync(x => x.Id == request.CallSessionId, cancellationToken);
+        var userId = CurrentUserId();
+        var session = await dbContext.CallSessions
+            .Include(x => x.Participants)
+            .FirstOrDefaultAsync(x => x.Id == request.CallSessionId, cancellationToken);
         if (session is null) return NotFound();
+
+        if (session.StartedByUserId != userId && !session.Participants.Any(p => p.UserId == userId))
+            return Forbid();
 
         session.Status = "ended";
         session.EndedAt = DateTimeOffset.UtcNow;

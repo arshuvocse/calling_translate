@@ -62,6 +62,9 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     public DbSet<CreatorUsageSession> CreatorUsageSessions => Set<CreatorUsageSession>();
     public DbSet<CreatorStarGiftTransaction> CreatorStarGiftTransactions => Set<CreatorStarGiftTransaction>();
 
+    // Marketplace
+    public DbSet<MarketListing> MarketListings => Set<MarketListing>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<AppUser>(entity =>
@@ -555,6 +558,25 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
             entity.Property(x => x.EstimatedUsd).HasPrecision(18, 2);
             entity.HasIndex(x => new { x.CreatorUserId, x.CreatedAt });
             entity.HasOne(x => x.CreatorUser).WithMany().HasForeignKey(x => x.CreatorUserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MarketListing>(entity =>
+        {
+            entity.ToTable("tbltrans_MarketListings");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.SellerName).HasMaxLength(150).IsRequired();
+            entity.Property(x => x.SellerAvatar).HasMaxLength(500);
+            entity.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Price).HasPrecision(18, 2);
+            entity.Property(x => x.Category).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.ListingType).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.Condition).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.Location).HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Description).HasMaxLength(4000).IsRequired();
+            entity.Property(x => x.Status).HasMaxLength(32).IsRequired();
+            entity.HasIndex(x => new { x.Category, x.CreatedAt });
+            entity.HasIndex(x => new { x.SellerId, x.CreatedAt });
+            entity.HasOne(x => x.Seller).WithMany().HasForeignKey(x => x.SellerId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

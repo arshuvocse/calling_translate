@@ -218,7 +218,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     final userName = (appState.currentUser?.displayName.isNotEmpty == true)
         ? appState.currentUser!.displayName
         : 'User Name';
-    const userAvatar = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150';
+    final rawAvatar = (appState.currentUser?.avatarUrl ?? '').trim();
+    final hasAvatar = rawAvatar.isNotEmpty && !rawAvatar.contains('pravatar.cc');
 
     final filteredCategories = _searchQuery.isEmpty
         ? _categories
@@ -332,14 +333,38 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                       height: 50,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
+                        color: isDark ? AppTheme.cosmicSurfaceElevated : const Color(0xFFE2E8F0),
                         border: Border.all(
                           color: isDark ? AppTheme.cosmicAccentCyan.withValues(alpha: 0.5) : const Color(0xFFE2E8F0),
                           width: 1.5,
                         ),
-                        image: const DecorationImage(
-                          image: NetworkImage(userAvatar),
-                          fit: BoxFit.cover,
-                        ),
+                      ),
+                      child: ClipOval(
+                        child: hasAvatar
+                            ? Image.network(
+                                rawAvatar,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Center(
+                                  child: Text(
+                                    userName[0].toUpperCase(),
+                                    style: TextStyle(
+                                      color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 18,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : Center(
+                                child: Text(
+                                  userName[0].toUpperCase(),
+                                  style: TextStyle(
+                                    color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 18,
+                                  ),
+                                ),
+                              ),
                       ),
                     ),
                     const SizedBox(width: 14),
@@ -450,6 +475,77 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                     ),
                   ],
                 ),
+              ),
+            ),
+
+          // SkayHigh Appearance / Theme Mode Selector
+          if (!_isSearching || 'appearance theme dark light'.contains(_searchQuery.toLowerCase()))
+            Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: isDark ? AppTheme.cosmicCardBg : Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isDark ? AppTheme.cosmicCardBorder : const Color(0xFFE2E8F0),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          gradient: AppTheme.purpleGradient,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(Icons.brightness_6_rounded, color: Colors.white, size: 22),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Appearance',
+                              style: TextStyle(
+                                color: isDark ? Colors.white : const Color(0xFF0F172A),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14.5,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Switch between System, Dark & Light UI',
+                              style: TextStyle(
+                                color: isDark ? AppTheme.textSecondaryDark : const Color(0xFF64748B),
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  SegmentedButton<ThemeMode>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: ThemeMode.system, label: Text('Auto', style: TextStyle(fontSize: 12))),
+                      ButtonSegment(value: ThemeMode.light, label: Text('Light', style: TextStyle(fontSize: 12))),
+                      ButtonSegment(value: ThemeMode.dark, label: Text('Dark', style: TextStyle(fontSize: 12))),
+                    ],
+                    selected: {appState.themeMode},
+                    onSelectionChanged: (modes) {
+                      if (modes.isNotEmpty) {
+                        appState.setThemeMode(modes.first);
+                      }
+                    },
+                  ),
+                ],
               ),
             ),
 

@@ -98,7 +98,6 @@ public sealed class SocialRelationsController(IApplicationDbContext dbContext) :
     }
 
     [HttpPost("subscribe/{channelId:guid}/bell")]
-    [AllowAnonymous]
     public async Task<IActionResult> SetBellPreference(Guid channelId, [FromBody] SetBellPreferenceRequest request, CancellationToken ct = default)
     {
         var currentUserId = GetUserId();
@@ -127,7 +126,6 @@ public sealed class SocialRelationsController(IApplicationDbContext dbContext) :
     }
 
     [HttpGet("subscribe/{channelId:guid}/bell")]
-    [AllowAnonymous]
     public async Task<IActionResult> GetBellPreference(Guid channelId, CancellationToken ct = default)
     {
         var currentUserId = GetUserId();
@@ -469,7 +467,8 @@ public sealed class SocialRelationsController(IApplicationDbContext dbContext) :
     private Guid GetUserId()
     {
         var val = User.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (Guid.TryParse(val, out var id) && id != Guid.Empty) return id;
-        return Guid.Parse("11111111-2222-3333-4444-555555555555");
+        return Guid.TryParse(val, out var id) && id != Guid.Empty
+            ? id
+            : throw new UnauthorizedAccessException("Authenticated user id is missing.");
     }
 }

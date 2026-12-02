@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api_client.dart';
@@ -10,9 +10,12 @@ import 'services/global_countries_data.dart';
 
 class AppState extends ChangeNotifier {
   static const _authUserKey = 'auth_user';
+  static const _themeModeKey = 'skayhigh_theme_mode_v1';
 
   final api = ApiClient();
   AuthUser? currentUser;
+  ThemeMode _themeMode = ThemeMode.system;
+  ThemeMode get themeMode => _themeMode;
   List<AppUser> users = [];
   List<RoomModel> rooms = [];
   List<SpaceModel> spaces = [];
@@ -38,6 +41,14 @@ class AppState extends ChangeNotifier {
 
     try {
       final preferences = await SharedPreferences.getInstance();
+      final savedTheme = preferences.getString(_themeModeKey);
+      if (savedTheme == 'light') {
+        _themeMode = ThemeMode.light;
+      } else if (savedTheme == 'dark') {
+        _themeMode = ThemeMode.dark;
+      } else {
+        _themeMode = ThemeMode.system;
+      }
       final savedAuth = preferences.getString(_authUserKey);
       if (savedAuth != null) {
         currentUser = AuthUser.fromJson(jsonDecode(savedAuth) as Map<String, dynamic>);
@@ -379,6 +390,20 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    _themeMode = mode;
+    notifyListeners();
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final value = switch (mode) {
+        ThemeMode.light => 'light',
+        ThemeMode.dark => 'dark',
+        ThemeMode.system => 'system',
+      };
+      await preferences.setString(_themeModeKey, value);
+    } catch (_) {}
+  }
 
   Future<void> _saveSession(AuthUser user) async {
     final preferences = await SharedPreferences.getInstance();

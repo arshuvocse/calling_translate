@@ -59,16 +59,54 @@ public sealed class AnalyticsController(IApplicationDbContext dbContext) : Contr
         var watchTimeHours = (long)Math.Round((totalViews * 2.4) / 60.0);
         var avgDuration = 35.5;
 
-        // Daily trend data points
+        // Real DB daily telemetry from CreatorUsageSessions + VideoViews
+        var usageSessions = await dbContext.CreatorUsageSessions
+            .AsNoTracking()
+            .Where(s => s.UserId == userId && s.Date >= startDate)
+            .ToDictionaryAsync(s => s.Date.Date, s => s.DurationSeconds, ct);
+
+        var creatorVideoIds = await dbContext.VideoItems
+            .AsNoTracking()
+            .Where(v => (channel != null && v.ChannelId == channel.Id) || v.AuthorId == userId)
+            .Select(v => v.Id)
+            .ToListAsync(ct);
+
+        var dailyVideoViews = creatorVideoIds.Count > 0
+            ? await dbContext.VideoViews
+                .AsNoTracking()
+                .Where(vv => creatorVideoIds.Contains(vv.VideoId) && vv.ViewedAt >= startDate)
+                .GroupBy(vv => vv.ViewedAt.Date)
+                .Select(g => new { Date = g.Key, Views = g.LongCount() })
+                .ToDictionaryAsync(x => x.Date, x => x.Views, ct)
+            : new Dictionary<DateTime, long>();
+
+        var dailyNewSubs = channel != null
+            ? await dbContext.ChannelSubscribers
+                .AsNoTracking()
+                .Where(s => s.ChannelId == channel.Id && s.CreatedAt >= startDate)
+                .GroupBy(s => s.CreatedAt.Date)
+                .Select(g => new { Date = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.Date, x => x.Count, ct)
+            : new Dictionary<DateTime, int>();
+
         var trend = new List<DailyAnalyticsPoint>();
         for (int i = days - 1; i >= 0; i--)
         {
             var date = DateTime.UtcNow.Date.AddDays(-i);
             var dateStr = date.ToString("MMM dd");
-            var mockViews = Math.Max(12, (long)(totalViews / (double)days) + ((i % 5) * 8));
-            var mockWatch = (long)(mockViews * 1.8);
-            trend.Add(new DailyAnalyticsPoint(dateStr, mockViews, mockWatch, (i % 3 == 0 ? 2 : 0)));
+            var dayViews = dailyVideoViews.GetValueOrDefault(date, 0);
+            var dayWatchMins = usageSessions.TryGetValue(date, out var secs) ? secs / 60L : 0L;
+            var dayNewSubs = dailyNewSubs.GetValueOrDefault(date, 0);
+            trend.Add(new DailyAnalyticsPoint(dateStr, dayViews, dayWatchMins, dayNewSubs));
         }
+
+        var totalShares = await dbContext.VideoItems
+            .Where(v => (channel != null && v.ChannelId == channel.Id) || v.AuthorId == userId)
+            .SumAsync(v => (long?)v.SharesCount, ct) ?? 0;
+
+        var totalProfilePosts = await dbContext.ChannelPosts
+            .Where(p => (channel != null && p.ChannelId == channel.Id) || p.AuthorId == userId)
+            .CountAsync(ct);
 
         var dto = new CreatorAnalyticsDto(
             totalViews,
@@ -77,10 +115,10 @@ public sealed class AnalyticsController(IApplicationDbContext dbContext) : Contr
             followers,
             totalLikes,
             totalComments,
-            totalViews / 8,
+            totalShares,
             totalVideos,
             totalShorts,
-            1420,
+            totalProfilePosts,
             avgDuration,
             trend
         );
@@ -97,32 +135,107 @@ public sealed class AnalyticsController(IApplicationDbContext dbContext) : Contr
     {
         var userId = GetUserId();
         var normalizedCountry = string.IsNullOrWhiteSpace(country) ? "Bangladesh" : country.Trim();
-
-        // 1. Country Metadata & Flag
         var (countryName, countryCode, countryFlag) = ResolveCountryMeta(normalizedCountry);
 
-        // 2. Mock & Real Creator Rankings for the Country
-        var countryCreators = GetCountryCreators(countryName, countryCode, countryFlag, userId);
+        // Query real creator metrics from Users, Channels, and Star/Gift totals
+        var usersQuery = dbContext.Users.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var s = search.Trim().ToLowerInvariant();
-            countryCreators = countryCreators.Where(c => c.Name.ToLowerInvariant().Contains(s) || c.Category.ToLowerInvariant().Contains(s)).ToList();
+            var q = search.Trim().ToLowerInvariant();
+            usersQuery = usersQuery.Where(u =>
+                u.DisplayName.ToLower().Contains(q) ||
+                (u.Profession != null && u.Profession.ToLower().Contains(q)));
         }
 
-        // 3. Global Creators
-        var globalCreators = GetGlobalCreators(userId);
+        var starTotals = await dbContext.CreatorStarGiftTransactions
+            .AsNoTracking()
+            .GroupBy(t => t.CreatorUserId)
+            .Select(g => new { UserId = g.Key, Stars = g.Sum(x => x.StarsCount) })
+            .ToDictionaryAsync(x => x.UserId, x => x.Stars, ct);
 
-        // 4. Country Trending Topics
+        var allUsers = await usersQuery
+            .Select(u => new
+            {
+                u.Id,
+                u.DisplayName,
+                u.AvatarUrl,
+                u.FollowersCount,
+                u.VideosCount,
+                u.Country,
+                u.Profession
+            })
+            .ToListAsync(ct);
+
+        List<LeaderboardEntryDto> BuildRankedList(IEnumerable<dynamic> source, bool filterCountry)
+        {
+            var filtered = filterCountry
+                ? source.Where(u =>
+                    string.Equals((string?)u.Country ?? "", countryName, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals((string?)u.Country ?? "", countryCode, StringComparison.OrdinalIgnoreCase))
+                : source;
+
+            var scored = filtered
+                .Select(u =>
+                {
+                    Guid uid = u.Id;
+                    int stars = starTotals.GetValueOrDefault(uid, 0);
+                    int xp = stars + ((int)u.FollowersCount * 10) + ((int)u.VideosCount * 50);
+                    var (cName, cCode, cFlag) = ResolveCountryMeta((string?)u.Country ?? countryName);
+                    return new
+                    {
+                        User = u,
+                        Xp = xp,
+                        CountryName = cName,
+                        CountryCode = cCode,
+                        CountryFlag = cFlag
+                    };
+                })
+                .OrderByDescending(x => x.Xp)
+                .Take(25)
+                .ToList();
+
+            var result = new List<LeaderboardEntryDto>(scored.Count);
+            for (int i = 0; i < scored.Count; i++)
+            {
+                var item = scored[i];
+                int rank = i + 1;
+                string badge = rank switch { 1 => "1st", 2 => "2nd", 3 => "3rd", _ => "Top" };
+                int followers = item.User.FollowersCount;
+                string followersFormatted = followers >= 1000 ? $"{followers / 1000.0:F1}K" : followers.ToString();
+                result.Add(new LeaderboardEntryDto(
+                    Rank: rank,
+                    CreatorId: item.User.Id,
+                    Name: item.User.DisplayName,
+                    AvatarUrl: item.User.AvatarUrl,
+                    Xp: item.Xp,
+                    Country: item.CountryName,
+                    CountryCode: item.CountryCode,
+                    CountryFlag: item.CountryFlag,
+                    Badge: badge,
+                    SubscribersCount: followersFormatted,
+                    Category: (string?)item.User.Profession ?? "Creator",
+                    IsCurrentUser: userId != Guid.Empty && (Guid)item.User.Id == userId,
+                    RankChange: 0
+                ));
+            }
+            return result;
+        }
+
+        var countryCreators = BuildRankedList(allUsers, filterCountry: true);
+        var globalCreators = BuildRankedList(allUsers, filterCountry: false);
+
+        var currentUserEntry = globalCreators.FirstOrDefault(e => e.IsCurrentUser);
+        var currentCountryEntry = countryCreators.FirstOrDefault(e => e.IsCurrentUser);
         var trendingTopics = GetCountryTrendingTopics(countryName, countryCode, countryFlag);
 
         var response = new CreatorHubDashboardDto(
             Country: countryName,
             CountryCode: countryCode,
             CountryFlag: countryFlag,
-            UserCountryRank: 428,
-            UserGlobalRank: 2846,
-            UserXp: 8240,
-            RankWeeklyChange: "+12 this week",
+            UserCountryRank: currentCountryEntry?.Rank ?? 0,
+            UserGlobalRank: currentUserEntry?.Rank ?? 0,
+            UserXp: currentUserEntry?.Xp ?? 0,
+            RankWeeklyChange: currentUserEntry != null ? $"Rank #{currentUserEntry.Rank}" : "Unranked",
             CountryLeaderboard: countryCreators,
             GlobalLeaderboard: globalCreators,
             CountryTrendingTopics: trendingTopics,
@@ -163,45 +276,6 @@ public sealed class AnalyticsController(IApplicationDbContext dbContext) : Contr
         if (lower.Contains("singapore") || lower.Contains("sg")) return ("Singapore", "SG", "🇸🇬");
         if (lower.Contains("malay") || lower.Contains("my")) return ("Malaysia", "MY", "🇲🇾");
         return (input, "XX", "🌐");
-    }
-
-    private static List<LeaderboardEntryDto> GetCountryCreators(string country, string code, string flag, Guid currentUserId)
-    {
-        if (code == "BD")
-        {
-            return
-            [
-                new LeaderboardEntryDto(1, Guid.NewGuid(), "Tahmina Islam", "https://i.pravatar.cc/150?img=32", 12450, country, code, flag, "👑", "145K", "Drama & Natok", false, 4),
-                new LeaderboardEntryDto(2, Guid.NewGuid(), "Rakib Hasan", "https://i.pravatar.cc/150?img=12", 11230, country, code, flag, "🥈", "98K", "Tech & Gadgets", false, 2),
-                new LeaderboardEntryDto(3, currentUserId != Guid.Empty ? currentUserId : Guid.NewGuid(), "Babu Sarder (You)", "https://i.pravatar.cc/150?img=11", 8240, country, code, flag, "👑", "76K", "Lifestyle & Vlogs", true, 12),
-                new LeaderboardEntryDto(4, Guid.NewGuid(), "Sadia Akter", "https://i.pravatar.cc/150?img=5", 7980, country, code, flag, "🥉", "62K", "Music & Art", false, -1),
-                new LeaderboardEntryDto(5, Guid.NewGuid(), "Nusrat Jahan", "https://i.pravatar.cc/150?img=9", 6450, country, code, flag, "🎖️", "45K", "Education & Tips", false, 3),
-                new LeaderboardEntryDto(6, Guid.NewGuid(), "Tanvir Ahmed", "https://i.pravatar.cc/150?img=15", 5890, country, code, flag, "⭐", "38K", "Travel & Nature", false, 1),
-                new LeaderboardEntryDto(7, Guid.NewGuid(), "Mehzabin Chowdhury", "https://i.pravatar.cc/150?img=25", 5210, country, code, flag, "⭐", "31K", "Fashion & Cooking", false, 5)
-            ];
-        }
-
-        // Generic country creators
-        return
-        [
-            new LeaderboardEntryDto(1, Guid.NewGuid(), $"{country} Star Creator 1", "https://i.pravatar.cc/150?img=60", 14200, country, code, flag, "👑", "210K", "General Media", false, 3),
-            new LeaderboardEntryDto(2, Guid.NewGuid(), $"{country} Top Producer 2", "https://i.pravatar.cc/150?img=61", 12100, country, code, flag, "🥈", "130K", "Technology & Innovation", false, 2),
-            new LeaderboardEntryDto(3, Guid.NewGuid(), $"{country} Viral Artist", "https://i.pravatar.cc/150?img=62", 9800, country, code, flag, "🥉", "95K", "Culture & Arts", false, 1),
-            new LeaderboardEntryDto(4, currentUserId != Guid.Empty ? currentUserId : Guid.NewGuid(), "Babu Sarder (You)", "https://i.pravatar.cc/150?img=11", 8240, country, code, flag, "👑", "76K", "International Creator", true, 8),
-            new LeaderboardEntryDto(5, Guid.NewGuid(), $"{country} Emerging Talent", "https://i.pravatar.cc/150?img=63", 6900, country, code, flag, "🎖️", "55K", "Shorts & Reels", false, 4)
-        ];
-    }
-
-    private static List<LeaderboardEntryDto> GetGlobalCreators(Guid currentUserId)
-    {
-        return
-        [
-            new LeaderboardEntryDto(1, Guid.NewGuid(), "Alex Johnson", "https://i.pravatar.cc/150?img=68", 98500, "United States", "US", "🇺🇸", "🏆", "1.8M", "Tech & Future", false, 1),
-            new LeaderboardEntryDto(2, Guid.NewGuid(), "Li Wei", "https://i.pravatar.cc/150?img=53", 93400, "China", "CN", "🇨🇳", "🥈", "1.5M", "Digital Cinema", false, 2),
-            new LeaderboardEntryDto(3, Guid.NewGuid(), "Aiko Tanaka", "https://i.pravatar.cc/150?img=47", 91200, "Japan", "JP", "🇯🇵", "🥉", "1.2M", "Animation & Design", false, -1),
-            new LeaderboardEntryDto(4, currentUserId != Guid.Empty ? currentUserId : Guid.NewGuid(), "Babu Sarder", "https://i.pravatar.cc/150?img=11", 88240, "Bangladesh", "BD", "🇧🇩", "👑", "76K", "Social & Multimedia", true, 45),
-            new LeaderboardEntryDto(5, Guid.NewGuid(), "Maria Garcia", "https://i.pravatar.cc/150?img=44", 85120, "Spain", "ES", "🇪🇸", "🎖️", "940K", "Travel & Global Vlogs", false, 3)
-        ];
     }
 
     private static List<CountryTrendingTopicDto> GetCountryTrendingTopics(string country, string code, string flag)

@@ -34,8 +34,8 @@ public sealed class SecurityHeadersMiddleware
             // 5. Referrer Policy
             headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
 
-            // 6. Content Security Policy (CSP)
-            headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https:; connect-src 'self' wss: https:;";
+            // 6. Content Security Policy (CSP) - allows Flutter Web CanvasKit WASM, Google Fonts, and secure HTTPS/WSS origins
+            headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.gstatic.com blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; worker-src 'self' blob:; connect-src 'self' wss: https: https://www.gstatic.com;";
 
             // 7. Permissions Policy
             headers["Permissions-Policy"] = "camera=(self), microphone=(self), geolocation=()";

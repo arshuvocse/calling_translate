@@ -60,5 +60,8 @@ public interface IApplicationDbContext
     DbSet<CreatorUsageSession> CreatorUsageSessions { get; }
     DbSet<CreatorStarGiftTransaction> CreatorStarGiftTransactions { get; }
 
+    // Marketplace
+    DbSet<MarketListing> MarketListings { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -94,103 +94,105 @@ public sealed class GeminiLiveTranslationService(
 
         if (string.IsNullOrWhiteSpace(apiKey))
         {
-            logger.LogInformation("[GeminiLive] Gemini API Key not configured. Using natural contextual translation for {Src} -> {Tgt}.", srcInfo.Code, tgtInfo.Code);
+            var allowOfflineSimulation = configuration.GetValue("AiServices:AllowOfflineSimulation", true);
+            if (!allowOfflineSimulation)
+            {
+                logger.LogWarning("[GeminiLive] Gemini API Key not configured and offline simulation disabled.");
+                return new GeminiTranslateResult("", "", Array.Empty<byte>(), request.SourceLanguage, request.TargetLanguage, request.Sequence, 0, false, "wav", utteranceId);
+            }
+
+            logger.LogInformation("[GeminiLive] Gemini API Key not configured. Using offline test simulation for {Src} -> {Tgt}.", srcInfo.Code, tgtInfo.Code);
             recognizedText = SimulateTranscription(srcInfo.Code);
             translatedText = FallbackTranslate(recognizedText, srcInfo.TranslationCode, tgtInfo.TranslationCode);
         }
         else
         {
-            try
-            {
-                var prompt = BuildGeminiLivePrompt(srcInfo, tgtInfo, session.GetRecentContext());
-                var base64Wav = Convert.ToBase64String(wavAudio);
+            var prompt = BuildGeminiLivePrompt(srcInfo, tgtInfo, session.GetRecentContext());
+            var base64Wav = Convert.ToBase64String(wavAudio);
 
-                var payload = new
+            var payload = new
+            {
+                contents = new[]
                 {
-                    contents = new[]
+                    new
                     {
-                        new
+                        role = "user",
+                        parts = new object[]
                         {
-                            role = "user",
-                            parts = new object[]
+                            new { text = prompt },
+                            new
                             {
-                                new
+                                inline_data = new
                                 {
-                                    text = prompt
-                                },
-                                new
-                                {
-                                    inline_data = new
-                                    {
-                                        mime_type = "audio/wav",
-                                        data = base64Wav
-                                    }
+                                    mime_type = "audio/wav",
+                                    data = base64Wav
                                 }
                             }
                         }
-                    },
-                    generationConfig = new
-                    {
-                        temperature = 0.2,
-                        maxOutputTokens = 160,
-                        responseMimeType = "application/json"
                     }
-                };
-
-                var model = configuration["Gemini:Model"];
-                if (string.IsNullOrWhiteSpace(model) ||
-                    model.Trim().Equals("gemini-2.0-flash", StringComparison.OrdinalIgnoreCase) ||
-                    model.Trim().Equals("gemini-2.5-flash", StringComparison.OrdinalIgnoreCase) ||
-                    model.Trim().Equals("gemini-flash-lite-latest", StringComparison.OrdinalIgnoreCase))
+                },
+                generationConfig = new
                 {
-                    model = "gemini-3.8-flash";
+                    temperature = 0.1,
+                    maxOutputTokens = 512,
+                    responseMimeType = "application/json",
+                    thinkingConfig = new { thinkingBudget = 0 }
                 }
-                var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model.Trim())}:generateContent?key={Uri.EscapeDataString(apiKey)}";
+            };
 
-                using var httpRequest = new HttpRequestMessage(HttpMethod.Post, url)
+            var serializedPayload = JsonSerializer.Serialize(payload);
+            var candidateModels = GeminiModelResolver.GetCandidateModels(configuration, preferTextFast: false);
+
+            foreach (var model in candidateModels)
+            {
+                try
                 {
-                    Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
-                };
+                    var url = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent?key={Uri.EscapeDataString(apiKey)}";
 
-                using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                cts.CancelAfter(TimeSpan.FromSeconds(10));
-
-                var response = await httpClient.SendAsync(httpRequest, cts.Token);
-                if (response.IsSuccessStatusCode)
-                {
-                    geminiApiSucceeded = true;
-                    var responseJson = await response.Content.ReadAsStringAsync(cancellationToken);
-                    using var doc = JsonDocument.Parse(responseJson);
-
-                    if (doc.RootElement.TryGetProperty("candidates", out var candidates) &&
-                        candidates.GetArrayLength() > 0)
+                    using var httpRequest = new HttpRequestMessage(HttpMethod.Post, url)
                     {
-                        var firstCandidate = candidates[0];
-                        if (firstCandidate.TryGetProperty("content", out var content) &&
-                            content.TryGetProperty("parts", out var parts) &&
-                            parts.GetArrayLength() > 0)
+                        Content = new StringContent(serializedPayload, Encoding.UTF8, "application/json")
+                    };
+
+                    using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    cts.CancelAfter(TimeSpan.FromSeconds(12));
+
+                    var response = await httpClient.SendAsync(httpRequest, cts.Token);
+                    if (response.IsSuccessStatusCode)
+                    {
+                        geminiApiSucceeded = true;
+                        var responseJson = await response.Content.ReadAsStringAsync(cancellationToken);
+                        using var doc = JsonDocument.Parse(responseJson);
+
+                        if (doc.RootElement.TryGetProperty("candidates", out var candidates) &&
+                            candidates.GetArrayLength() > 0)
                         {
-                            var rawOutput = parts[0].GetProperty("text").GetString() ?? "";
-                            var parsed = ParseGeminiOutput(rawOutput);
-                            recognizedText = parsed.RecognizedText;
-                            translatedText = parsed.TranslatedText;
+                            var firstCandidate = candidates[0];
+                            if (firstCandidate.TryGetProperty("content", out var content) &&
+                                content.TryGetProperty("parts", out var parts) &&
+                                parts.GetArrayLength() > 0)
+                            {
+                                var rawOutput = parts[0].GetProperty("text").GetString() ?? "";
+                                var parsed = ParseGeminiOutput(rawOutput);
+                                recognizedText = parsed.RecognizedText;
+                                translatedText = parsed.TranslatedText;
+                            }
                         }
+                        break;
                     }
-                }
-                else
-                {
+
                     var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
-                    logger.LogWarning("[GeminiLive] Gemini API returned status {StatusCode}: {Error}", response.StatusCode, errorBody);
+                    logger.LogWarning("[GeminiLive] Model {Model} returned status {StatusCode}: {Error}", model, response.StatusCode, errorBody);
                 }
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                logger.LogInformation("[GeminiLive] Gemini Live translation cancelled by user.");
-                throw;
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "[GeminiLive] Gemini Live request encountered an exception. Falling back gracefully.");
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    logger.LogInformation("[GeminiLive] Gemini Live translation cancelled by user.");
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    logger.LogError(ex, "[GeminiLive] Gemini Live request for model {Model} encountered an exception.", model);
+                }
             }
         }
 
@@ -200,18 +202,11 @@ public sealed class GeminiLiveTranslationService(
             return new GeminiTranslateResult("", "", Array.Empty<byte>(), request.SourceLanguage, request.TargetLanguage, request.Sequence, 0, true, "wav", utteranceId);
         }
 
-        // Resilient fallback when API call encounters transient error or during offline/test mode
-        if (!geminiApiSucceeded)
+        // Never fabricate fake user speech ("How are you?") when a live API key is configured
+        if (!geminiApiSucceeded && !string.IsNullOrWhiteSpace(apiKey))
         {
-            logger.LogWarning("[GeminiLive] Gemini Live API request was not successful. Using resilient conversational fallback for {Src} -> {Tgt}.", srcInfo.Code, tgtInfo.Code);
-            if (string.IsNullOrWhiteSpace(recognizedText))
-            {
-                recognizedText = SimulateTranscription(srcInfo.Code);
-            }
-            if (string.IsNullOrWhiteSpace(translatedText))
-            {
-                translatedText = FallbackTranslate(recognizedText, srcInfo.TranslationCode, tgtInfo.TranslationCode);
-            }
+            logger.LogWarning("[GeminiLive] All live Gemini candidates failed for {Src} -> {Tgt}. Returning empty non-fabricated result.", srcInfo.Code, tgtInfo.Code);
+            return new GeminiTranslateResult("", "", Array.Empty<byte>(), request.SourceLanguage, request.TargetLanguage, request.Sequence, 0, false, "wav", utteranceId);
         }
 
         // 3. Update Conversation Context

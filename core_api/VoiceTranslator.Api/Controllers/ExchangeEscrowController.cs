@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VoiceTranslator.Application.Abstractions;
 using VoiceTranslator.Application.Services;
@@ -7,6 +8,7 @@ using VoiceTranslator.Application.Services;
 namespace VoiceTranslator.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/exchange")]
 public sealed class ExchangeEscrowController(
     ISqlDapperRepository dapperRepo,
@@ -14,10 +16,11 @@ public sealed class ExchangeEscrowController(
 {
     private Guid GetUserId()
     {
-        var sub = User.FindFirstValue(JwtRegisteredClaimNames.Sub) 
+        var sub = User.FindFirstValue(JwtRegisteredClaimNames.Sub)
                   ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (Guid.TryParse(sub, out var parsed) && parsed != Guid.Empty) return parsed;
-        return Guid.Parse("11111111-2222-3333-4444-555555555555");
+        return Guid.TryParse(sub, out var parsed) && parsed != Guid.Empty
+            ? parsed
+            : throw new UnauthorizedAccessException("Authenticated user id is missing.");
     }
 
     [HttpGet("wallet")]

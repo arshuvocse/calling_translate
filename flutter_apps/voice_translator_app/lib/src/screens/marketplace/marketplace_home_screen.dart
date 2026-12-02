@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../deals/secure_deal_shell_screen.dart';
 import 'marketplace_buy_screen.dart';
 import 'marketplace_categories_screen.dart';
@@ -7,6 +8,7 @@ import 'marketplace_product_detail_screen.dart';
 import 'marketplace_service.dart';
 import '../notifications_screen.dart';
 import '../hd_camera_screen.dart';
+import '../../app_state.dart';
 import '../../theme/app_theme.dart';
 
 class MarketPlaceHomeScreen extends StatefulWidget {
@@ -20,6 +22,16 @@ class MarketPlaceHomeScreen extends StatefulWidget {
 
 class _MarketPlaceHomeScreenState extends State<MarketPlaceHomeScreen> {
   final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+      MarketPlaceService.instance.syncFromServer(token: token);
+    });
+  }
 
   @override
   void dispose() {

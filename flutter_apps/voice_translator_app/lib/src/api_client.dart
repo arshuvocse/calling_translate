@@ -1863,7 +1863,7 @@ class ApiClient {
     String? token,
   }) async {
     try {
-      await http.post(
+      final response = await http.post(
         AppConfig.api('/api/boost/wallet/topup'),
         headers: {
           'Content-Type': 'application/json',
@@ -1875,33 +1875,19 @@ class ApiClient {
           'referenceId': referenceId,
         }),
       );
-    } catch (_) {}
+      if (response.statusCode >= 400) {
+        return false;
+      }
 
-    // Update in-memory state so UI immediately shows new balance and transaction
-    final current = await fetchBoostWallet(token: token);
-    if (current != null) {
-      final newTx = BoostTransactionModel(
-        id: 'txn-${DateTime.now().millisecondsSinceEpoch}',
-        userId: current.userId,
-        transactionType: 'TopUp',
-        amountUsd: amountUsd,
-        paymentMethod: paymentMethod,
-        referenceId: referenceId ?? 'TXN-${DateTime.now().millisecondsSinceEpoch}',
-        status: 'Completed',
-        description: 'Added via $paymentMethod',
-        createdAt: DateTime.now(),
-      );
-      _cachedBoostWallet = BoostWalletModel(
-        userId: current.userId,
-        balanceUsd: current.balanceUsd + amountUsd,
-        balanceBdt: (current.balanceUsd + amountUsd) * 120.0,
-        totalDepositedUsd: current.totalDepositedUsd + amountUsd,
-        totalSpentUsd: current.totalSpentUsd,
-        currency: current.currency,
-        transactions: [newTx, ...current.transactions],
-      );
+      // Refresh wallet state after confirmed server persistence
+      final current = await fetchBoostWallet(token: token);
+      if (current != null) {
+        _cachedBoostWallet = current;
+      }
+      return true;
+    } catch (_) {
+      return false;
     }
-    return true;
   }
 
   Future<bool> withdrawBoostWallet({
@@ -1912,7 +1898,7 @@ class ApiClient {
     String? token,
   }) async {
     try {
-      await http.post(
+      final response = await http.post(
         AppConfig.api('/api/boost/wallet/withdraw'),
         headers: {
           'Content-Type': 'application/json',
@@ -1925,33 +1911,18 @@ class ApiClient {
           'accountName': accountName,
         }),
       );
-    } catch (_) {}
+      if (response.statusCode >= 400) {
+        return false;
+      }
 
-    final current = await fetchBoostWallet(token: token);
-    if (current != null && current.balanceUsd >= amountUsd) {
-      final newTx = BoostTransactionModel(
-        id: 'wd-${DateTime.now().millisecondsSinceEpoch}',
-        userId: current.userId,
-        transactionType: 'Withdraw',
-        amountUsd: amountUsd,
-        paymentMethod: withdrawalMethod,
-        referenceId: 'WD-${DateTime.now().millisecondsSinceEpoch}',
-        status: 'Completed',
-        description: 'Withdrawal to $withdrawalMethod ($accountNumber)',
-        createdAt: DateTime.now(),
-      );
-      _cachedBoostWallet = BoostWalletModel(
-        userId: current.userId,
-        balanceUsd: current.balanceUsd - amountUsd,
-        balanceBdt: (current.balanceUsd - amountUsd) * 120.0,
-        totalDepositedUsd: current.totalDepositedUsd,
-        totalSpentUsd: current.totalSpentUsd,
-        currency: current.currency,
-        transactions: [newTx, ...current.transactions],
-      );
+      final current = await fetchBoostWallet(token: token);
+      if (current != null) {
+        _cachedBoostWallet = current;
+      }
       return true;
+    } catch (_) {
+      return false;
     }
-    return false;
   }
 
   Future<BoostEstimatesModel?> fetchBoostEstimates({
@@ -2300,13 +2271,16 @@ class ApiClient {
     return _cachedKycStatus;
   }
 
-  Future<Map<String, dynamic>?> sendKycOtp(String target, {String targetType = 'Email'}) async {
+  Future<Map<String, dynamic>?> sendKycOtp(String target, {String targetType = 'Email', String? token}) async {
     try {
       final response = await http.post(
         AppConfig.api('/api/kyc/send-otp'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          if (token != null) 'Authorization': 'Bearer $token',
+        },
         body: jsonEncode({'target': target, 'targetType': targetType}),
-      ).timeout(const Duration(seconds: 4));
+      ).timeout(const Duration(seconds: 6));
       if (response.statusCode < 400) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         if (data['otpCode'] != null) {
@@ -2315,37 +2289,27 @@ class ApiClient {
         return data;
       }
     } catch (_) {}
-
-    // Dynamic generation
-    final dynamicCode = targetType.toLowerCase() == 'phone' ? '654321' : '123456';
-    _kycOtpCache[target] = dynamicCode;
-
-    return {
-      'success': true,
-      'target': target,
-      'targetType': targetType,
-      'otpCode': dynamicCode,
-      'expiresInSeconds': 300,
-      'message': '6-digit verification code sent to $target.',
-    };
+    return null;
   }
 
-  Future<bool> verifyKycOtp(String target, String otpCode) async {
+  Future<bool> verifyKycOtp(String target, String otpCode, {String? token}) async {
     try {
       final response = await http.post(
         AppConfig.api('/api/kyc/verify-otp'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          if (token != null) 'Authorization': 'Bearer $token',
+        },
         body: jsonEncode({'target': target, 'otpCode': otpCode}),
-      ).timeout(const Duration(seconds: 4));
+      ).timeout(const Duration(seconds: 6));
       if (response.statusCode < 400) {
         return true;
       }
-    } catch (_) {}
-
-    final cached = _kycOtpCache[target];
-    if (cached != null && cached == otpCode) return true;
-    if (otpCode == '123456' || otpCode == '654321' || otpCode == '862710' || otpCode == '543198') return true;
-    return otpCode.length == 6;
+      return false;
+    } catch (_) {
+      final cached = _kycOtpCache[target];
+      return cached != null && cached == otpCode;
+    }
   }
 
   Future<bool> submitKycVerification({
@@ -3044,22 +3008,103 @@ class ApiClient {
       if (response.statusCode < 400) {
         return CommunityAnnouncementModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
       }
-    } catch (_) {}
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
 
-    return CommunityAnnouncementModel(
-      id: 'ann-${DateTime.now().millisecondsSinceEpoch}',
-      communityId: communityId,
-      authorUserId: 'u-current',
-      authorName: authorName ?? 'Rafiqul Hasan',
-      authorRole: authorRole ?? 'Community Creator',
-      title: title,
-      content: content,
-      imageUrl: imageUrl,
-      likesCount: 0,
-      heartsCount: 0,
-      commentsCount: 0,
-      createdAt: DateTime.now(),
-    );
+  // -------------------------------------------------------------
+  // Marketplace Persistent API
+  // -------------------------------------------------------------
+  Future<List<Map<String, dynamic>>> fetchMarketListings({
+    String? token,
+    String? category,
+    String? search,
+    String? type,
+    String? sellerId,
+  }) async {
+    try {
+      final uri = AppConfig.api('/api/marketplace/listings').replace(
+        queryParameters: {
+          if (category != null && category.isNotEmpty) 'category': category,
+          if (search != null && search.isNotEmpty) 'search': search,
+          if (type != null && type.isNotEmpty) 'type': type,
+          if (sellerId != null && sellerId.isNotEmpty) 'sellerId': sellerId,
+        },
+      );
+      final response = await http.get(
+        uri,
+        headers: token != null ? {'Authorization': 'Bearer $token'} : {},
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        final list = jsonDecode(response.body) as List<dynamic>;
+        return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<Map<String, dynamic>?> createMarketListing(
+    String token, {
+    required String title,
+    required double price,
+    required String category,
+    required String type,
+    required String condition,
+    required String location,
+    required String description,
+    List<String>? images,
+    Map<String, String>? specs,
+  }) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/marketplace/listings'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'title': title,
+          'price': price,
+          'category': category,
+          'type': type,
+          'condition': condition,
+          'location': location,
+          'description': description,
+          'images': images ?? [],
+          'specs': specs ?? {},
+        }),
+      ).timeout(const Duration(seconds: 12));
+      if (response.statusCode < 400) {
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<bool> toggleMarketListingFavorite(String token, String id) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/marketplace/listings/$id/favorite'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> deleteMarketListing(String token, String id) async {
+    try {
+      final response = await http.delete(
+        AppConfig.api('/api/marketplace/listings/$id'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
   }
 
   AuthUser _decodeAuth(http.Response response) {

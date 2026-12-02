@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../api_client.dart';
+import '../../app_state.dart';
 import 'kyc_settings_screen.dart';
 
 class KycWizardFlowScreen extends StatefulWidget {
@@ -58,8 +60,15 @@ class _KycWizardFlowScreenState extends State<KycWizardFlowScreen> {
   void initState() {
     super.initState();
     _currentStep = widget.initialStepIndex;
-    _fillDemoOtp();
     _startCountdown();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final user = Provider.of<AppState>(context, listen: false).currentUser;
+      if (user != null) {
+        if (user.email.isNotEmpty) _emailController.text = user.email;
+        if (user.displayName.isNotEmpty) _fullNameController.text = user.displayName;
+      }
+    });
   }
 
   @override
@@ -67,13 +76,6 @@ class _KycWizardFlowScreenState extends State<KycWizardFlowScreen> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialStepIndex != widget.initialStepIndex) {
       _currentStep = widget.initialStepIndex;
-    }
-  }
-
-  void _fillDemoOtp() {
-    const demo = ['1', '2', '3', '4', '5', '6'];
-    for (int i = 0; i < 6; i++) {
-      _otpControllers[i].text = demo[i];
     }
   }
 
@@ -94,30 +96,43 @@ class _KycWizardFlowScreenState extends State<KycWizardFlowScreen> {
     setState(() => _isSendingOtp = true);
     final target = _contactTab == 0 ? _emailController.text.trim() : _phoneController.text.trim();
     final targetType = _contactTab == 0 ? 'Email' : 'Phone';
-    
-    final res = await _api.sendKycOtp(target, targetType: targetType);
+    final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+
+    final res = await _api.sendKycOtp(target, targetType: targetType, token: token);
+    if (!mounted) return;
     setState(() => _isSendingOtp = false);
 
-    if (res != null && res['otpCode'] != null) {
-      _sentOtpCode = res['otpCode'].toString();
-      for (int i = 0; i < 6 && i < _sentOtpCode.length; i++) {
-        _otpControllers[i].text = _sentOtpCode[i];
+    if (res != null && res['success'] == true) {
+      if (res['otpCode'] != null) {
+        _sentOtpCode = res['otpCode'].toString();
+        for (int i = 0; i < 6 && i < _sentOtpCode.length; i++) {
+          _otpControllers[i].text = _sentOtpCode[i];
+        }
       }
       _startCountdown();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('6-digit code sent to $target (Code: $_sentOtpCode)'),
-            backgroundColor: const Color(0xFF2563EB),
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            res['otpCode'] != null
+                ? '6-digit code sent to $target (Dev Code: $_sentOtpCode)'
+                : '6-digit verification code sent to $target',
           ),
-        );
-      }
+          backgroundColor: const Color(0xFF2563EB),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not send OTP. Please sign in and verify contact info.'),
+          backgroundColor: Color(0xFFEF4444),
+        ),
+      );
     }
   }
 
   Future<void> _handleVerifyOtp() async {
     final code = _otpControllers.map((c) => c.text).join();
-    if (code.length < 4) {
+    if (code.length < 6) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Please enter the 6-digit OTP code.'),
@@ -129,20 +144,20 @@ class _KycWizardFlowScreenState extends State<KycWizardFlowScreen> {
 
     setState(() => _isVerifyingOtp = true);
     final target = _contactTab == 0 ? _emailController.text.trim() : _phoneController.text.trim();
-    final verified = await _api.verifyKycOtp(target, code);
+    final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+    final verified = await _api.verifyKycOtp(target, code, token: token);
+    if (!mounted) return;
     setState(() => _isVerifyingOtp = false);
 
     if (verified) {
       _nextStep();
     } else {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Invalid code. Please retry or tap Resend Code.'),
-            backgroundColor: Color(0xFFEF4444),
-          ),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Invalid or expired code. Please retry or tap Resend Code.'),
+          backgroundColor: Color(0xFFEF4444),
+        ),
+      );
     }
   }
 
@@ -195,6 +210,7 @@ class _KycWizardFlowScreenState extends State<KycWizardFlowScreen> {
   }
 
   Future<void> _submitFullKyc() async {
+    final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
     await _api.submitKycVerification(
       fullName: _fullNameController.text.trim(),
       dateOfBirth: _dob,
@@ -205,7 +221,8 @@ class _KycWizardFlowScreenState extends State<KycWizardFlowScreen> {
       documentBackUrl: _backImageUrl,
       faceSelfieUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=400',
       hasPasskey: _passkeyVerified,
-      autoVerify: true,
+      autoVerify: false,
+      token: token,
     );
   }
 

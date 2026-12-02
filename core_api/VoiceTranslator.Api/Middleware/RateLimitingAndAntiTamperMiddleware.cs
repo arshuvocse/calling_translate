@@ -46,6 +46,7 @@ public sealed class RateLimitingAndAntiTamperMiddleware
         // 2. RATE LIMITING FOR SENSITIVE AUTH & FINANCIAL ENDPOINTS
         var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown_client";
         var isSensitiveEndpoint = path.StartsWith("/api/auth", StringComparison.OrdinalIgnoreCase) ||
+                                  path.StartsWith("/api/kyc", StringComparison.OrdinalIgnoreCase) ||
                                   path.StartsWith("/api/exchange/wallet", StringComparison.OrdinalIgnoreCase) ||
                                   path.StartsWith("/api/boost/wallet", StringComparison.OrdinalIgnoreCase);
 

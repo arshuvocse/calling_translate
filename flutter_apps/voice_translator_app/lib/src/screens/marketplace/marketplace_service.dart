@@ -1,12 +1,17 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../api_client.dart';
 import 'marketplace_models.dart';
 
 class MarketPlaceService extends ChangeNotifier {
   static const String _customListingsKey = 'skayhigh_marketplace_custom_listings_v1';
   static const String _favoritesKey = 'skayhigh_marketplace_favorites_v1';
   static final MarketPlaceService instance = MarketPlaceService._internal();
+  final ApiClient _api = ApiClient();
+  bool _isSyncing = false;
+  bool get isSyncing => _isSyncing;
+
   MarketPlaceService._internal() {
     _initializeData();
     _loadPersistedData();
@@ -222,18 +227,68 @@ class MarketPlaceService extends ChangeNotifier {
     ]);
   }
 
+  Future<void> syncFromServer({String? token}) async {
+    if (_isSyncing) return;
+    _isSyncing = true;
+    try {
+      final rawList = await _api.fetchMarketListings(token: token);
+      if (rawList.isNotEmpty) {
+        final serverModels = rawList.map(MarketListingModel.fromJson).toList();
+        final serverIds = serverModels.map((m) => m.id).toSet();
+        final localCustom = _listings.where((l) => l.id.startsWith('market-item-') && !serverIds.contains(l.id));
+        _listings
+          ..clear()
+          ..addAll(localCustom)
+          ..addAll(serverModels);
+        notifyListeners();
+      }
+    } catch (_) {
+    } finally {
+      _isSyncing = false;
+    }
+  }
+
+  Future<bool> createListingRemote(MarketListingModel listing, {String? token}) async {
+    if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+      final created = await _api.createMarketListing(
+        token,
+        title: listing.title,
+        price: listing.price,
+        category: listing.category,
+        type: listing.type,
+        condition: listing.condition,
+        location: listing.location,
+        description: listing.description,
+        images: listing.images,
+        specs: listing.specs,
+      );
+      if (created != null) {
+        final model = MarketListingModel.fromJson(created);
+        _listings.insert(0, model);
+        notifyListeners();
+        return true;
+      }
+      return false;
+    }
+    addListing(listing);
+    return true;
+  }
+
   void addListing(MarketListingModel listing) {
     _listings.insert(0, listing);
     notifyListeners();
     _saveCustomListings();
   }
 
-  void toggleFavorite(String id) {
+  Future<void> toggleFavorite(String id, {String? token}) async {
     final idx = _listings.indexWhere((l) => l.id == id);
     if (idx != -1) {
       _listings[idx].isFavorite = !_listings[idx].isFavorite;
       notifyListeners();
       _saveFavorites();
+      if (token != null && token.isNotEmpty && !token.startsWith('demo-') && !id.startsWith('item-')) {
+        await _api.toggleMarketListingFavorite(token, id);
+      }
     }
   }
 

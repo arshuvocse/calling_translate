@@ -210,104 +210,169 @@ class _MainShellScreenState extends State<MainShellScreen> {
     final scaffoldBg = isLight ? const Color(0xFFF8FAFC) : AppTheme.cosmicBackground;
     final bottomBarBg = isLight ? Colors.white : AppTheme.cosmicCardBg;
 
-    return PopScope(
-      canPop: _currentIndex == 0,
-      onPopInvokedWithResult: (didPop, result) {
-        if (!didPop && _currentIndex != 0) {
-          setState(() => _currentIndex = 0);
-        }
-      },
-      child: Scaffold(
-        backgroundColor: scaffoldBg,
-        body: Stack(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWideWeb = constraints.maxWidth >= 900;
+        final railSelectedIndex = switch (_currentIndex) {
+          0 => 0,
+          1 => 1,
+          3 => 2,
+          4 => 3,
+          _ => 0,
+        };
+
+        final mainContent = Stack(
           children: [
-            IndexedStack(
-              index: _currentIndex,
-              children: [
-                // Tab 0: Home Feed (Moodko Social Interface)
-                HomeFeedScreen(
-                  onNavigate: (route, {args}) {
-                    if (route == 'translate') {
-                      setState(() => _currentIndex = 1);
-                    } else if (route == 'create') {
-                      CreateComposerModal.show(context);
-                    } else if (route == 'shorts') {
-                      setState(() => _currentIndex = 3);
-                    } else if (route == 'profile') {
-                      setState(() => _currentIndex = 4);
-                    } else if (route == 'menu') {
-                      Navigator.of(context).push(
-                        MaterialPageRoute(builder: (_) => const FacebookStyleMenuScreen()),
-                      );
-                    }
-                  },
+            Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: isWideWeb ? 1140 : double.infinity),
+                child: IndexedStack(
+                  index: _currentIndex,
+                  children: [
+                    // Tab 0: Home Feed (Moodko Social Interface)
+                    HomeFeedScreen(
+                      onNavigate: (route, {args}) {
+                        if (route == 'translate') {
+                          setState(() => _currentIndex = 1);
+                        } else if (route == 'create') {
+                          CreateComposerModal.show(context);
+                        } else if (route == 'shorts') {
+                          setState(() => _currentIndex = 3);
+                        } else if (route == 'profile') {
+                          setState(() => _currentIndex = 4);
+                        } else if (route == 'menu') {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(builder: (_) => const FacebookStyleMenuScreen()),
+                          );
+                        }
+                      },
+                    ),
+                    // Tab 1: Live AI Voice Translator Studio (Calls, Interpreter, Rooms)
+                    const LiveAiVoiceTranslatorScreen(),
+                    // Tab 2: Placeholder for Create (triggered via FAB)
+                    const SizedBox(),
+                    // Tab 3: Shorts Feed (Reels)
+                    const ShortsFeedScreen(),
+                    // Tab 4: User Profile & Content Hub
+                    const UserProfileScreen(),
+                  ],
                 ),
-              // Tab 1: Live AI Voice Translator Studio (Calls, Interpreter, Rooms)
-              const LiveAiVoiceTranslatorScreen(),
-              // Tab 2: Placeholder for Create (triggered via FAB)
-              const SizedBox(),
-              // Tab 3: Shorts Feed (Reels)
-              const ShortsFeedScreen(),
-              // Tab 4: User Profile & Content Hub
-              const UserProfileScreen(),
-            ],
-          ),
-          const FloatingMiniPlayerOverlay(),
-        ],
-      ),
-
-      // Central Floating Gradient Action Button (Create Modal)
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      floatingActionButton: Container(
-        width: 56,
-        height: 56,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: isLight
-              ? const LinearGradient(
-                  colors: [Color(0xFF00C6FF), Color(0xFF8B5CF6)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                )
-              : AppTheme.purpleGradient,
-          boxShadow: [
-            BoxShadow(
-              color: isLight
-                  ? const Color(0xFF00C6FF).withValues(alpha: 0.4)
-                  : AppTheme.cosmicAccentPurple.withValues(alpha: 0.5),
-              blurRadius: 16,
-              spreadRadius: 2,
+              ),
             ),
+            const FloatingMiniPlayerOverlay(),
           ],
-        ),
-        child: IconButton(
-          icon: const Icon(Icons.add, color: Colors.white, size: 30),
-          onPressed: () => CreateComposerModal.show(context),
-        ),
-      ),
+        );
 
-      // 5-Tab Navigation Bar with Live AI Voice Translate prominently featured
-      bottomNavigationBar: BottomAppBar(
-        color: bottomBarBg,
-        elevation: isLight ? 8 : 10,
-        shape: const CircularNotchedRectangle(),
-        notchMargin: 8,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              _buildNavItem(0, Icons.home_filled, 'Home', isLight: isLight),
-              _buildNavItem(1, Icons.record_voice_over_rounded, 'AI Translate', isSpecial: true, isLight: isLight),
-              const SizedBox(width: 44), // Space for central FAB
-              _buildNavItem(3, Icons.bolt, 'Shorts', isLight: isLight),
-              _buildNavItem(4, Icons.person, 'Profile', isLight: isLight),
-            ],
+        return PopScope(
+          canPop: _currentIndex == 0,
+          onPopInvokedWithResult: (didPop, result) {
+            if (!didPop && _currentIndex != 0) {
+              setState(() => _currentIndex = 0);
+            }
+          },
+          child: Scaffold(
+            backgroundColor: scaffoldBg,
+            body: isWideWeb
+                ? Row(
+                    children: [
+                      NavigationRail(
+                        backgroundColor: bottomBarBg,
+                        selectedIndex: railSelectedIndex,
+                        labelType: NavigationRailLabelType.all,
+                        leading: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: FloatingActionButton.small(
+                            heroTag: 'web_create_fab',
+                            backgroundColor: AppTheme.cosmicAccentPurple,
+                            foregroundColor: Colors.white,
+                            tooltip: 'Create Post / Video / Live',
+                            onPressed: () => CreateComposerModal.show(context),
+                            child: const Icon(Icons.add),
+                          ),
+                        ),
+                        onDestinationSelected: (dest) {
+                          setState(() {
+                            _currentIndex = switch (dest) {
+                              0 => 0,
+                              1 => 1,
+                              2 => 3,
+                              3 => 4,
+                              _ => 0,
+                            };
+                          });
+                        },
+                        destinations: const [
+                          NavigationRailDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_filled), label: Text('Home')),
+                          NavigationRailDestination(icon: Icon(Icons.record_voice_over_outlined), selectedIcon: Icon(Icons.record_voice_over_rounded), label: Text('AI Translate')),
+                          NavigationRailDestination(icon: Icon(Icons.bolt_outlined), selectedIcon: Icon(Icons.bolt), label: Text('Shorts')),
+                          NavigationRailDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: Text('Profile')),
+                        ],
+                      ),
+                      const VerticalDivider(width: 1, thickness: 1),
+                      Expanded(child: mainContent),
+                    ],
+                  )
+                : mainContent,
+
+            // Central Floating Gradient Action Button (Create Modal) on mobile/tablet
+            floatingActionButtonLocation: isWideWeb ? null : FloatingActionButtonLocation.centerDocked,
+            floatingActionButton: isWideWeb
+                ? null
+                : Container(
+                    width: 56,
+                    height: 56,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: isLight
+                          ? const LinearGradient(
+                              colors: [Color(0xFF00C6FF), Color(0xFF8B5CF6)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            )
+                          : AppTheme.purpleGradient,
+                      boxShadow: [
+                        BoxShadow(
+                          color: isLight
+                              ? const Color(0xFF00C6FF).withValues(alpha: 0.4)
+                              : AppTheme.cosmicAccentPurple.withValues(alpha: 0.5),
+                          blurRadius: 16,
+                          spreadRadius: 2,
+                        ),
+                      ],
+                    ),
+                    child: IconButton(
+                      tooltip: 'Create Post / Video / Live',
+                      icon: const Icon(Icons.add, color: Colors.white, size: 30),
+                      onPressed: () => CreateComposerModal.show(context),
+                    ),
+                  ),
+
+            // 5-Tab Navigation Bar on mobile/tablet
+            bottomNavigationBar: isWideWeb
+                ? null
+                : BottomAppBar(
+                    color: bottomBarBg,
+                    elevation: isLight ? 8 : 10,
+                    shape: const CircularNotchedRectangle(),
+                    notchMargin: 8,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(child: _buildNavItem(0, Icons.home_filled, 'Home', isLight: isLight)),
+                          Expanded(child: _buildNavItem(1, Icons.record_voice_over_rounded, 'AI Translate', isSpecial: true, isLight: isLight)),
+                          const SizedBox(width: 40), // Space for central FAB
+                          Expanded(child: _buildNavItem(3, Icons.bolt, 'Shorts', isLight: isLight)),
+                          Expanded(child: _buildNavItem(4, Icons.person, 'Profile', isLight: isLight)),
+                        ],
+                      ),
+                    ),
+                  ),
           ),
-        ),
-      ),
-    ),
-  );
+        );
+      },
+    );
 }
 
   Widget _buildNavItem(int index, IconData icon, String label, {bool isSpecial = false, bool isLight = false}) {
@@ -331,7 +396,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
       },
       borderRadius: BorderRadius.circular(16),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -341,7 +406,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
                 Icon(
                   icon,
                   color: isSelected ? activeColor : inactiveColor,
-                  size: isSpecial ? 24 : 22,
+                  size: isSpecial ? 22 : 21,
                 ),
                 if (isSpecial)
                   Positioned(
@@ -361,6 +426,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
             const SizedBox(height: 2),
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: isSelected ? activeColor : inactiveColor,
                 fontSize: 10,

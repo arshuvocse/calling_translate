@@ -20,12 +20,13 @@ class VoiceTranslatorApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final themeMode = context.watch<AppState>().themeMode;
     return MaterialApp(
       title: 'SkayHigh',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
-      themeMode: ThemeMode.system,
+      themeMode: themeMode,
       home: Consumer<AppState>(
         builder: (_, state, __) {
           if (!state.initialized) {

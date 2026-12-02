@@ -51,7 +51,7 @@ class _MarketPlaceCreateListingScreenState extends State<MarketPlaceCreateListin
     super.dispose();
   }
 
-  void _handlePostListing() {
+  Future<void> _handlePostListing() async {
     final title = _titleController.text.trim();
     final priceStr = _priceController.text.trim();
     if (title.isEmpty) {
@@ -63,6 +63,7 @@ class _MarketPlaceCreateListingScreenState extends State<MarketPlaceCreateListin
 
     final price = double.tryParse(priceStr) ?? 0;
     final appState = Provider.of<AppState>(context, listen: false);
+    final user = appState.currentUser;
 
     setState(() => _isPublishing = true);
 
@@ -80,9 +81,9 @@ class _MarketPlaceCreateListingScreenState extends State<MarketPlaceCreateListin
       images: _selectedPhotos.isNotEmpty
           ? _selectedPhotos
           : [_samplePhotoPresets[0]],
-      sellerId: appState.currentUser?.userId ?? 'me',
-      sellerName: appState.currentUser?.displayName ?? 'Kisma Begum',
-      sellerAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
+      sellerId: user?.userId ?? 'me',
+      sellerName: (user?.displayName.isNotEmpty == true) ? user!.displayName : 'Marketplace Seller',
+      sellerAvatar: user?.avatarUrl ?? '',
       specs: {
         'Condition': _selectedCondition,
         'Type': _selectedType,
@@ -92,16 +93,26 @@ class _MarketPlaceCreateListingScreenState extends State<MarketPlaceCreateListin
       createdAt: DateTime.now(),
     );
 
-    MarketPlaceService.instance.addListing(newListing);
+    final ok = await MarketPlaceService.instance.createListingRemote(
+      newListing,
+      token: user?.token,
+    );
+
+    if (!mounted) return;
+    setState(() => _isPublishing = false);
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        backgroundColor: const Color(0xFF10B981),
-        content: Text('Listing "$title" posted successfully! 🎉'),
+        backgroundColor: ok ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+        content: Text(
+          ok
+              ? 'Listing "$title" posted successfully!'
+              : 'Could not publish listing to server. Please verify sign-in and retry.',
+        ),
       ),
     );
 
-    Navigator.pop(context);
+    if (ok) Navigator.pop(context);
   }
 
   @override

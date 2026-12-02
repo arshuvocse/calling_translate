@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using VoiceTranslator.Application.Abstractions;
@@ -9,6 +10,7 @@ using VoiceTranslator.Domain.Entities;
 namespace VoiceTranslator.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public sealed class BoostController(
     IApplicationDbContext dbContext,
@@ -16,12 +18,11 @@ public sealed class BoostController(
 {
     private Guid GetUserId()
     {
-        var sub = User.FindFirstValue(JwtRegisteredClaimNames.Sub) 
+        var sub = User.FindFirstValue(JwtRegisteredClaimNames.Sub)
                   ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (Guid.TryParse(sub, out var parsed)) return parsed;
-
-        // Default demo creator user id for guest/unauthenticated sessions
-        return Guid.Parse("11111111-2222-3333-4444-555555555555");
+        return Guid.TryParse(sub, out var parsed) && parsed != Guid.Empty
+            ? parsed
+            : throw new UnauthorizedAccessException("Authenticated user id is missing.");
     }
 
     // ── 1. WALLET ENDPOINTS ──────────────────────────────────────────────────
@@ -41,52 +42,13 @@ public sealed class BoostController(
                 wallet = new BoostWallet
                 {
                     UserId = userId,
-                    BalanceUsd = 12.50m,
-                    TotalDepositedUsd = 25.00m,
-                    TotalSpentUsd = 12.50m,
+                    BalanceUsd = 0.00m,
+                    TotalDepositedUsd = 0.00m,
+                    TotalSpentUsd = 0.00m,
                     Currency = "USD",
                     UpdatedAt = DateTimeOffset.UtcNow
                 };
                 dbContext.BoostWallets.Add(wallet);
-
-                // Add default transactions for demo
-                var initialTx = new List<BoostWalletTransaction>
-                {
-                    new() {
-                        Id = Guid.NewGuid(),
-                        UserId = userId,
-                        TransactionType = "TopUp",
-                        AmountUsd = 10.00m,
-                        PaymentMethod = "PayPal",
-                        ReferenceId = "TXN-PAYPAL-1024",
-                        Status = "Completed",
-                        Description = "Added via PayPal",
-                        CreatedAt = DateTimeOffset.UtcNow.AddHours(-2)
-                    },
-                    new() {
-                        Id = Guid.NewGuid(),
-                        UserId = userId,
-                        TransactionType = "AdSpend",
-                        AmountUsd = 5.00m,
-                        PaymentMethod = "Wallet",
-                        ReferenceId = "BOOST-AD-7701",
-                        Status = "Completed",
-                        Description = "Ad Spend - Dhaka Campaign",
-                        CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-45)
-                    },
-                    new() {
-                        Id = Guid.NewGuid(),
-                        UserId = userId,
-                        TransactionType = "AdSpend",
-                        AmountUsd = 5.00m,
-                        PaymentMethod = "Wallet",
-                        ReferenceId = "BOOST-AD-7702",
-                        Status = "Completed",
-                        Description = "Ad Spend - Video Boost",
-                        CreatedAt = DateTimeOffset.UtcNow.AddDays(-4)
-                    }
-                };
-                dbContext.BoostWalletTransactions.AddRange(initialTx);
                 await dbContext.SaveChangesAsync(ct);
             }
 
@@ -116,20 +78,7 @@ public sealed class BoostController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Error retrieving boost wallet for user {UserId}", userId);
-            // Fallback response with realistic data so client never breaks
-            return Ok(new BoostWalletDto(
-                userId,
-                12.50m,
-                1500.00m,
-                25.00m,
-                12.50m,
-                "USD",
-                [
-                    new(Guid.NewGuid(), userId, "TopUp", 10.00m, "PayPal", "TXN-PAYPAL-1024", "Completed", "Added via PayPal", DateTimeOffset.UtcNow.AddHours(-2)),
-                    new(Guid.NewGuid(), userId, "AdSpend", 5.00m, "Wallet", "BOOST-AD-7701", "Completed", "Ad Spend", DateTimeOffset.UtcNow.AddMinutes(-45)),
-                    new(Guid.NewGuid(), userId, "AdSpend", 5.00m, "Wallet", "BOOST-AD-7702", "Completed", "Ad Spend", DateTimeOffset.UtcNow.AddDays(-4))
-                ]
-            ));
+            return StatusCode(500, new { Message = "Error retrieving boost wallet.", Error = ex.Message });
         }
     }
 
@@ -454,10 +403,12 @@ public sealed class BoostController(
     [HttpGet("campaigns/{id:guid}")]
     public async Task<IActionResult> GetCampaignById(Guid id, CancellationToken ct = default)
     {
+        var userId = GetUserId();
         try
         {
             var c = await dbContext.BoostCampaigns.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
             if (c == null) return NotFound(new { Message = "Campaign not found." });
+            if (c.UserId != userId) return Forbid();
 
             return Ok(new BoostCampaignDto(
                 c.Id, c.PostId, c.UserId, c.BudgetUsd, c.DurationDays,
@@ -480,38 +431,12 @@ public sealed class BoostController(
     [HttpGet("campaigns/{id:guid}/analytics")]
     public async Task<IActionResult> GetCampaignAnalytics(Guid id, CancellationToken ct = default)
     {
+        var userId = GetUserId();
         try
         {
             var c = await dbContext.BoostCampaigns.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
-            if (c == null)
-            {
-                // Return synthetic realistic analytics if requested with mock ID
-                return Ok(new BoostAnalyticsDto(
-                    id,
-                    "post-babu-1",
-                    "Beautiful place in Dubai",
-                    "Active",
-                    5.00m,
-                    2.15m,
-                    3420,
-                    8120,
-                    940,
-                    285,
-                    3.51m,
-                    0.0023m,
-                    "Dhaka, Bangladesh",
-                    10,
-                    "All",
-                    "18 - 45",
-                    "Real-Time Delivery & Bidding Optimized",
-                    [
-                        new("Day 1", 520, 1200, 140, 42),
-                        new("Day 2", 890, 2100, 250, 78),
-                        new("Day 3", 1120, 2600, 310, 95),
-                        new("Day 4", 890, 2220, 240, 70),
-                    ]
-                ));
-            }
+            if (c == null) return NotFound(new { Message = "Campaign not found." });
+            if (c.UserId != userId) return Forbid();
 
             decimal ctr = c.CurrentImpressions > 0 
                 ? Math.Round(((decimal)c.CurrentClicks / c.CurrentImpressions) * 100.0m, 2)

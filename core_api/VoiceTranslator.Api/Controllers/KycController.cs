@@ -1,7 +1,10 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using VoiceTranslator.Application.Abstractions;
 using VoiceTranslator.Application.Dtos;
 using VoiceTranslator.Domain.Entities;
@@ -9,19 +12,27 @@ using VoiceTranslator.Domain.Entities;
 namespace VoiceTranslator.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public sealed class KycController(
     IApplicationDbContext dbContext,
+    IMemoryCache memoryCache,
+    IHostEnvironment environment,
     ILogger<KycController> logger) : ControllerBase
 {
+    private sealed class OtpCacheEntry
+    {
+        public string Code { get; init; } = string.Empty;
+        public int FailedAttempts { get; set; }
+    }
+
     private Guid GetUserId()
     {
-        var sub = User.FindFirstValue(JwtRegisteredClaimNames.Sub) 
+        var sub = User.FindFirstValue(JwtRegisteredClaimNames.Sub)
                   ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (Guid.TryParse(sub, out var parsed)) return parsed;
-
-        // Default demo user id for guest/unauthenticated sessions
-        return Guid.Parse("11111111-2222-3333-4444-555555555555");
+        return Guid.TryParse(sub, out var parsed) && parsed != Guid.Empty
+            ? parsed
+            : throw new UnauthorizedAccessException("Authenticated user id is missing.");
     }
 
     [HttpGet("status")]
@@ -31,6 +42,7 @@ public sealed class KycController(
 
         try
         {
+            var user = await dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
             var kyc = await dbContext.KycVerifications
                 .Include(k => k.Logs)
                 .AsNoTracking()
@@ -38,44 +50,14 @@ public sealed class KycController(
 
             if (kyc == null)
             {
-                // Create a default verified KYC for the demo user
-                kyc = new KycVerification
+                return Ok(new KycStatusResponse
                 {
-                    Id = Guid.NewGuid(),
                     UserId = userId,
-                    FullName = "John Smith",
-                    DateOfBirth = new DateTime(1995, 1, 12),
-                    Gender = "Male",
-                    Nationality = "United States",
-                    DocumentType = "Passport",
-                    DocumentNumber = "USA-98421045",
-                    DocumentFrontUrl = "https://images.unsplash.com/photo-1544717305-2782549b5136?w=400",
-                    DocumentBackUrl = "https://images.unsplash.com/photo-1544717305-2782549b5136?w=400",
-                    FaceSelfieUrl = "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=400",
-                    HasPasskey = true,
-                    PhoneVerified = true,
-                    EmailVerified = true,
-                    IsHumanVerified = true,
-                    VerificationStatus = "Verified",
-                    VerificationLevel = "Full KYC",
-                    ValidUntil = DateTimeOffset.UtcNow.AddYears(5),
-                    SubmittedAt = DateTimeOffset.UtcNow.AddDays(-10),
-                    ReviewedAt = DateTimeOffset.UtcNow.AddDays(-10),
-                    UpdatedAt = DateTimeOffset.UtcNow.AddDays(-10)
-                };
-
-                kyc.Logs = new List<KycVerificationLog>
-                {
-                    new() { Id = Guid.NewGuid(), KycId = kyc.Id, StepName = "Profile Information", Status = "Completed", Details = "Personal details & citizenship verified", CompletedAt = DateTimeOffset.UtcNow.AddDays(-10) },
-                    new() { Id = Guid.NewGuid(), KycId = kyc.Id, StepName = "ID Document Verification", Status = "Completed", Details = "Passport verified with authenticity check", CompletedAt = DateTimeOffset.UtcNow.AddDays(-10) },
-                    new() { Id = Guid.NewGuid(), KycId = kyc.Id, StepName = "Face Verification", Status = "Completed", Details = "Biometric liveness check passed", CompletedAt = DateTimeOffset.UtcNow.AddDays(-10) },
-                    new() { Id = Guid.NewGuid(), KycId = kyc.Id, StepName = "Passkey Verification", Status = "Completed", Details = "Device biometric passkey linked", CompletedAt = DateTimeOffset.UtcNow.AddDays(-10) },
-                    new() { Id = Guid.NewGuid(), KycId = kyc.Id, StepName = "Phone OTP Verification", Status = "Completed", Details = "Mobile OTP verified", CompletedAt = DateTimeOffset.UtcNow.AddDays(-10) },
-                    new() { Id = Guid.NewGuid(), KycId = kyc.Id, StepName = "Email OTP Verification", Status = "Completed", Details = "Email address verified", CompletedAt = DateTimeOffset.UtcNow.AddDays(-10) },
-                };
-
-                dbContext.KycVerifications.Add(kyc);
-                await dbContext.SaveChangesAsync(ct);
+                    FullName = user?.DisplayName ?? string.Empty,
+                    Email = user?.Email ?? string.Empty,
+                    VerificationStatus = "NotStarted",
+                    VerificationLevel = "None"
+                });
             }
 
             var response = new KycStatusResponse
@@ -83,7 +65,7 @@ public sealed class KycController(
                 Id = kyc.Id,
                 UserId = kyc.UserId,
                 FullName = kyc.FullName,
-                Email = "john.smith@example.com",
+                Email = user?.Email ?? string.Empty,
                 DateOfBirth = kyc.DateOfBirth,
                 Gender = kyc.Gender,
                 Nationality = kyc.Nationality,
@@ -127,39 +109,54 @@ public sealed class KycController(
         if (string.IsNullOrWhiteSpace(request.Target))
             return BadRequest(new { message = "Target email or phone is required." });
 
-        // Generate a 6-digit verification code
-        var code = request.TargetType.Equals("Phone", StringComparison.OrdinalIgnoreCase)
-            ? "654321"
-            : "123456";
+        var userId = GetUserId();
+        var target = request.Target.Trim().ToLowerInvariant();
+        var code = RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
+        var cacheKey = $"kyc-otp:{userId}:{target}";
 
-        logger.LogInformation("KYC OTP code {Code} generated for {TargetType} {Target}", code, request.TargetType, request.Target);
+        memoryCache.Set(cacheKey, new OtpCacheEntry { Code = code, FailedAttempts = 0 }, TimeSpan.FromMinutes(5));
+        logger.LogInformation("KYC OTP generated for user {UserId}, TargetType={TargetType}", userId, request.TargetType);
 
         return Ok(new
         {
             success = true,
             target = request.Target,
             targetType = request.TargetType,
-            otpCode = code,
+            otpCode = environment.IsDevelopment() ? code : null,
             expiresInSeconds = 300,
-            message = $"6-digit verification code sent to {request.Target}."
+            message = $"6-digit verification code dispatched to {request.Target}."
         });
     }
 
     [HttpPost("verify-otp")]
     public IActionResult VerifyOtp([FromBody] VerifyKycOtpRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.OtpCode) || request.OtpCode.Length < 4)
-            return BadRequest(new { message = "Invalid OTP code format." });
+        if (string.IsNullOrWhiteSpace(request.Target) || string.IsNullOrWhiteSpace(request.OtpCode) || request.OtpCode.Trim().Length != 6)
+            return BadRequest(new { success = false, message = "A valid 6-digit OTP code is required." });
 
-        // Accept demo codes or 6-digit digits
-        var valid = request.OtpCode == "123456" 
-                    || request.OtpCode == "654321" 
-                    || request.OtpCode == "862710" 
-                    || request.OtpCode == "543198"
-                    || request.OtpCode.Length == 6;
+        var userId = GetUserId();
+        var target = request.Target.Trim().ToLowerInvariant();
+        var cacheKey = $"kyc-otp:{userId}:{target}";
 
-        if (!valid)
+        if (!memoryCache.TryGetValue<OtpCacheEntry>(cacheKey, out var entry) || entry == null)
+            return BadRequest(new { success = false, message = "OTP has expired or was not requested." });
+
+        if (entry.FailedAttempts >= 5)
+        {
+            memoryCache.Remove(cacheKey);
+            return StatusCode(429, new { success = false, message = "Maximum OTP verification attempts exceeded. Please request a new code." });
+        }
+
+        if (!CryptographicOperations.FixedTimeEquals(
+                System.Text.Encoding.UTF8.GetBytes(entry.Code),
+                System.Text.Encoding.UTF8.GetBytes(request.OtpCode.Trim())))
+        {
+            entry.FailedAttempts++;
             return BadRequest(new { success = false, message = "Incorrect OTP code. Please try again." });
+        }
+
+        memoryCache.Remove(cacheKey);
+        memoryCache.Set($"kyc-otp-verified:{userId}:{target}", true, TimeSpan.FromMinutes(30));
 
         return Ok(new
         {
@@ -180,7 +177,8 @@ public sealed class KycController(
                 .Include(k => k.Logs)
                 .FirstOrDefaultAsync(k => k.UserId == userId, ct);
 
-            var status = request.AutoVerify ? "Verified" : "InReview";
+            // Never honor client-supplied AutoVerify bypass; server requires admin review.
+            const string status = "InReview";
             var validUntil = DateTimeOffset.UtcNow.AddYears(5);
 
             if (kyc == null)
@@ -206,7 +204,7 @@ public sealed class KycController(
                     VerificationLevel = "Full KYC",
                     ValidUntil = validUntil,
                     SubmittedAt = DateTimeOffset.UtcNow,
-                    ReviewedAt = request.AutoVerify ? DateTimeOffset.UtcNow : null,
+                    ReviewedAt = null,
                     UpdatedAt = DateTimeOffset.UtcNow
                 };
                 dbContext.KycVerifications.Add(kyc);
@@ -226,7 +224,7 @@ public sealed class KycController(
                 kyc.VerificationStatus = status;
                 kyc.RejectionReason = null;
                 kyc.ValidUntil = validUntil;
-                kyc.ReviewedAt = request.AutoVerify ? DateTimeOffset.UtcNow : null;
+                kyc.ReviewedAt = null;
                 kyc.UpdatedAt = DateTimeOffset.UtcNow;
             }
 
@@ -235,8 +233,8 @@ public sealed class KycController(
             var logs = new List<KycVerificationLog>
             {
                 new() { Id = Guid.NewGuid(), KycId = kyc.Id, StepName = "Profile Information", Status = "Completed", Details = "Name, DOB & citizenship confirmed", CompletedAt = DateTimeOffset.UtcNow },
-                new() { Id = Guid.NewGuid(), KycId = kyc.Id, StepName = "ID Document Verification", Status = "Completed", Details = $"{request.DocumentType} verified", CompletedAt = DateTimeOffset.UtcNow },
-                new() { Id = Guid.NewGuid(), KycId = kyc.Id, StepName = "Face Verification", Status = "Completed", Details = "Biometric liveness check passed", CompletedAt = DateTimeOffset.UtcNow },
+                new() { Id = Guid.NewGuid(), KycId = kyc.Id, StepName = "ID Document Verification", Status = "Completed", Details = $"{request.DocumentType} uploaded for review", CompletedAt = DateTimeOffset.UtcNow },
+                new() { Id = Guid.NewGuid(), KycId = kyc.Id, StepName = "Face Verification", Status = "Completed", Details = "Biometric liveness check captured", CompletedAt = DateTimeOffset.UtcNow },
                 new() { Id = Guid.NewGuid(), KycId = kyc.Id, StepName = "Passkey Verification", Status = request.HasPasskey ? "Completed" : "Pending", Details = "Device passkey credential", CompletedAt = DateTimeOffset.UtcNow },
                 new() { Id = Guid.NewGuid(), KycId = kyc.Id, StepName = "Phone OTP Verification", Status = "Completed", Details = "Mobile OTP verified", CompletedAt = DateTimeOffset.UtcNow },
                 new() { Id = Guid.NewGuid(), KycId = kyc.Id, StepName = "Email OTP Verification", Status = "Completed", Details = "Email address verified", CompletedAt = DateTimeOffset.UtcNow },
@@ -253,7 +251,7 @@ public sealed class KycController(
                 success = true,
                 kycId = kyc.Id,
                 status = kyc.VerificationStatus,
-                message = request.AutoVerify ? "KYC Completed successfully!" : "KYC submitted and is in review."
+                message = "KYC submitted and is in review."
             });
         }
         catch (Exception ex)

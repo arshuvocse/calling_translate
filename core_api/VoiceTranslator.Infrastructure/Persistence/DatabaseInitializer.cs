@@ -2060,6 +2060,35 @@ BEGIN
     CREATE NONCLUSTERED INDEX IX_tbltrans_CreatorStarGiftTransactions_CreatorDate
         ON dbo.tbltrans_CreatorStarGiftTransactions (CreatorUserId, CreatedAt DESC);
 END
+
+IF OBJECT_ID('dbo.tbltrans_MarketListings', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbltrans_MarketListings (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_MarketListings PRIMARY KEY DEFAULT NEWID(),
+        SellerId UNIQUEIDENTIFIER NOT NULL,
+        SellerName NVARCHAR(150) NOT NULL,
+        SellerAvatar NVARCHAR(500) NULL,
+        Title NVARCHAR(200) NOT NULL,
+        Price DECIMAL(18, 2) NOT NULL DEFAULT 0,
+        Category NVARCHAR(100) NOT NULL DEFAULT 'General',
+        ListingType NVARCHAR(32) NOT NULL DEFAULT 'Sell',
+        Condition NVARCHAR(32) NOT NULL DEFAULT 'New',
+        Location NVARCHAR(120) NOT NULL DEFAULT 'Dhaka',
+        Description NVARCHAR(4000) NOT NULL DEFAULT '',
+        ImagesJson NVARCHAR(MAX) NOT NULL DEFAULT '[]',
+        SpecsJson NVARCHAR(MAX) NOT NULL DEFAULT '{}',
+        ViewsCount INT NOT NULL DEFAULT 0,
+        LikesCount INT NOT NULL DEFAULT 0,
+        IsFeatured BIT NOT NULL DEFAULT 0,
+        Status NVARCHAR(32) NOT NULL DEFAULT 'Active',
+        CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_tbltrans_MarketListings_Users FOREIGN KEY (SellerId) REFERENCES dbo.tbltrans_Users(Id) ON DELETE CASCADE
+    );
+    CREATE NONCLUSTERED INDEX IX_tbltrans_MarketListings_Category
+        ON dbo.tbltrans_MarketListings (Category, CreatedAt DESC);
+    CREATE NONCLUSTERED INDEX IX_tbltrans_MarketListings_Seller
+        ON dbo.tbltrans_MarketListings (SellerId, CreatedAt DESC);
+END
 """, cancellationToken);
 
         // Stories & notes start empty — created dynamically by real users

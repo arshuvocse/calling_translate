@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using System.Data;
@@ -7,6 +8,7 @@ using System.Data;
 namespace VoiceTranslator.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public sealed class CommunitiesController : ControllerBase
 {
@@ -18,24 +20,25 @@ public sealed class CommunitiesController : ControllerBase
     {
         _configuration = configuration;
         _logger = logger;
-        _connectionString = _configuration.GetConnectionString("DefaultConnection") 
-                            ?? "Server=104.234.134.230;Database=SmartBazarDbmssql;User Id=amarthi1_db;Password=Shuvo**10;TrustServerCertificate=True;Max Pool Size=100;Connect Timeout=15;";
+        _connectionString = _configuration.GetConnectionString("DefaultConnection")
+                            ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is not configured.");
     }
 
-    private Guid GetUserId()
+    private Guid GetUserId(bool required = true)
     {
-        var sub = User.FindFirstValue(JwtRegisteredClaimNames.Sub) 
+        var sub = User.FindFirstValue(JwtRegisteredClaimNames.Sub)
                   ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (Guid.TryParse(sub, out var parsed)) return parsed;
-
-        return Guid.Parse("bbbbbbbb-1111-2222-3333-444444444444"); // Default creator
+        if (Guid.TryParse(sub, out var parsed) && parsed != Guid.Empty) return parsed;
+        if (required) throw new UnauthorizedAccessException("Authenticated user id is missing.");
+        return Guid.Empty;
     }
 
     // ── 1. GET ALL / DISCOVER COMMUNITIES ─────────────────────────────────────
     [HttpGet]
+    [AllowAnonymous]
     public async Task<IActionResult> GetCommunities(CancellationToken ct = default)
     {
-        var userId = GetUserId();
+        var userId = GetUserId(required: false);
         var list = new List<CommunitySummaryDto>();
 
         try
@@ -140,21 +143,18 @@ public sealed class CommunitiesController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error creating community");
+            return StatusCode(500, new { Message = "Failed to create community.", Error = ex.Message });
         }
 
-        // Fallback response
-        var fallback = new CommunitySummaryDto(
-            Guid.NewGuid(), request.Name, request.Description, request.CoverImageUrl, request.IconUrl,
-            limit, 1, 1, request.CreatorName ?? "Rafiqul Hasan", null, true, DateTimeOffset.UtcNow
-        );
-        return Ok(fallback);
+        return StatusCode(500, new { Message = "Failed to create community." });
     }
 
     // ── 3. GET COMMUNITY DETAILS ──────────────────────────────────────────────
     [HttpGet("{id:guid}")]
+    [AllowAnonymous]
     public async Task<IActionResult> GetCommunityDetails(Guid id, CancellationToken ct = default)
     {
-        var userId = GetUserId();
+        var userId = GetUserId(required: false);
 
         try
         {
@@ -203,6 +203,7 @@ public sealed class CommunitiesController : ControllerBase
 
     // ── 4. GET COMMUNITY GROUPS ───────────────────────────────────────────────
     [HttpGet("{id:guid}/groups")]
+    [AllowAnonymous]
     public async Task<IActionResult> GetCommunityGroups(Guid id, CancellationToken ct = default)
     {
         var groups = new List<CommunityGroupDto>();
@@ -292,6 +293,7 @@ public sealed class CommunitiesController : ControllerBase
 
     // ── 6. GET COMMUNITY MEMBERS ──────────────────────────────────────────────
     [HttpGet("{id:guid}/members")]
+    [AllowAnonymous]
     public async Task<IActionResult> GetCommunityMembers(Guid id, [FromQuery] string? roleFilter = "All", CancellationToken ct = default)
     {
         var members = new List<CommunityMemberDto>();
@@ -358,6 +360,7 @@ public sealed class CommunitiesController : ControllerBase
 
     // ── 8. GET COMMUNITY ANNOUNCEMENTS ────────────────────────────────────────
     [HttpGet("{id:guid}/announcements")]
+    [AllowAnonymous]
     public async Task<IActionResult> GetCommunityAnnouncements(Guid id, CancellationToken ct = default)
     {
         var announcements = new List<CommunityAnnouncementDto>();
@@ -449,13 +452,10 @@ public sealed class CommunitiesController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error posting announcement to community {Id}", id);
+            return StatusCode(500, new { Message = "Failed to post announcement.", Error = ex.Message });
         }
 
-        return Ok(new CommunityAnnouncementDto(
-            Guid.NewGuid(), id, userId, request.AuthorName ?? "Rafiqul Hasan", request.AuthorAvatar,
-            request.AuthorRole ?? "Community Creator", request.Title, request.Content, request.ImageUrl,
-            0, 0, 0, DateTimeOffset.UtcNow
-        ));
+        return StatusCode(500, new { Message = "Failed to post announcement." });
     }
 }
 

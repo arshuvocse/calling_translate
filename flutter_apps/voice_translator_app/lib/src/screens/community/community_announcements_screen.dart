@@ -43,7 +43,7 @@ class _CommunityAnnouncementsScreenState extends State<CommunityAnnouncementsScr
   void _showPostAnnouncementDialog() {
     final titleCtrl = TextEditingController();
     final contentCtrl = TextEditingController();
-    String? imageUrl = 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80';
+    final imageUrlCtrl = TextEditingController();
     final isDark = AppTheme.isDark(context);
 
     showModalBottomSheet(
@@ -174,12 +174,13 @@ class _CommunityAnnouncementsScreenState extends State<CommunityAnnouncementsScr
                     onPressed: () async {
                       if (contentCtrl.text.trim().isEmpty) return;
                       final appState = Provider.of<AppState>(context, listen: false);
+                      final imgText = imageUrlCtrl.text.trim();
                       final newAnn = await _api.postCommunityAnnouncement(
                         communityId: widget.communityId,
                         content: contentCtrl.text.trim(),
                         title: titleCtrl.text.trim().isEmpty ? null : titleCtrl.text.trim(),
-                        imageUrl: imageUrl,
-                        authorName: appState.currentUser?.displayName ?? 'Rafiqul Hasan',
+                        imageUrl: imgText.isEmpty ? null : imgText,
+                        authorName: appState.currentUser?.displayName ?? 'Community Member',
                         authorRole: 'Community Creator',
                         token: appState.currentUser?.token,
                       );
@@ -189,13 +190,20 @@ class _CommunityAnnouncementsScreenState extends State<CommunityAnnouncementsScr
                       if (!mounted) return;
                       if (newAnn != null) {
                         setState(() => _announcements.insert(0, newAnn));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            backgroundColor: AppTheme.onlineGreen,
+                            content: Text('Announcement broadcasted to all community groups!'),
+                          ),
+                        );
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            backgroundColor: AppTheme.liveRed,
+                            content: Text('Failed to broadcast announcement. Please sign in and retry.'),
+                          ),
+                        );
                       }
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          backgroundColor: AppTheme.onlineGreen,
-                          content: Text('Announcement broadcasted to all community groups!'),
-                        ),
-                      );
                     },
                     child: const Text('Broadcast Announcement', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
                   ),

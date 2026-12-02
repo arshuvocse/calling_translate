@@ -151,7 +151,7 @@ class _ActiveRoomsScreenState extends State<ActiveRoomsScreen> {
           ),
         ),
       ),
-    );
+    ).whenComplete(() => codeCtrl.dispose());
   }
 
   void _showCreateRoomDialog(BuildContext context) {
@@ -270,7 +270,7 @@ class _ActiveRoomsScreenState extends State<ActiveRoomsScreen> {
           },
         );
       },
-    );
+    ).whenComplete(() => titleController.dispose());
   }
 
   @override

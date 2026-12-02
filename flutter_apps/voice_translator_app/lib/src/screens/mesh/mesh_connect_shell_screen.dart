@@ -36,6 +36,7 @@ class _MeshConnectShellScreenState extends State<MeshConnectShellScreen> {
           userId: user.userId,
           displayName: user.displayName,
           avatarUrl: user.avatarUrl,
+          authToken: user.token,
         );
       }
       MeshOnboardingModal.show(context, () {});

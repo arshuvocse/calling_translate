@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../api_client.dart';
+import '../../app_state.dart';
+import '../../theme/app_theme.dart';
 
 class BlockedUsersScreen extends StatefulWidget {
   const BlockedUsersScreen({super.key});
@@ -11,87 +16,106 @@ class _BlockedUserItem {
   final String id;
   final String name;
   final String handle;
-  final String avatarUrl;
+  final String? avatarUrl;
 
   _BlockedUserItem({
     required this.id,
     required this.name,
     required this.handle,
-    required this.avatarUrl,
+    this.avatarUrl,
   });
 }
 
 class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
-  final List<_BlockedUserItem> _blockedUsers = [
-    _BlockedUserItem(
-      id: '1',
-      name: 'Rony Ahmed',
-      handle: '@ronyahmed',
-      avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150',
-    ),
-    _BlockedUserItem(
-      id: '2',
-      name: 'Sadia Akter',
-      handle: '@sadia_akter',
-      avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150',
-    ),
-    _BlockedUserItem(
-      id: '3',
-      name: 'Tawhid Islam',
-      handle: '@tawhid_is',
-      avatarUrl: 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=150',
-    ),
-  ];
+  final ApiClient _api = ApiClient();
+  List<_BlockedUserItem> _blockedUsers = [];
+  List<_BlockedUserItem> _suggestedToBlock = [];
+  bool _isLoading = true;
 
-  final List<_BlockedUserItem> _suggestedToBlock = [
-    _BlockedUserItem(
-      id: '4',
-      name: 'Nusrat Jahan',
-      handle: '@nusrat_jahan',
-      avatarUrl: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150',
-    ),
-    _BlockedUserItem(
-      id: '5',
-      name: 'Arif Hossain',
-      handle: '@arif_hossain',
-      avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150',
-    ),
-    _BlockedUserItem(
-      id: '6',
-      name: 'Tahmina Akter',
-      handle: '@tahmina_a',
-      avatarUrl: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=150',
-    ),
-    _BlockedUserItem(
-      id: '7',
-      name: 'Rakib Hasan',
-      handle: '@rakib_hasan',
-      avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150',
-    ),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    _loadBlockedUsers();
+  }
+
+  Future<void> _loadBlockedUsers() async {
+    setState(() => _isLoading = true);
+    final appState = context.read<AppState>();
+    final token = appState.currentUser?.token;
+
+    final List<_BlockedUserItem> loadedBlocked = [];
+    if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+      final raw = await _api.fetchBlockedUsers(token);
+      for (final item in raw) {
+        loadedBlocked.add(_BlockedUserItem(
+          id: item['id']?.toString() ?? '',
+          name: item['displayName']?.toString() ?? 'User',
+          handle: item['username']?.toString() ?? '@user',
+          avatarUrl: item['avatarUrl']?.toString(),
+        ));
+      }
+    }
+
+    final blockedIds = loadedBlocked.map((b) => b.id).toSet();
+    final myId = appState.currentUser?.userId;
+    final candidates = appState.users
+        .where((u) => u.id != myId && !blockedIds.contains(u.id))
+        .map((u) => _BlockedUserItem(
+              id: u.id,
+              name: u.displayName,
+              handle: u.username ?? '@${u.displayName.toLowerCase().replaceAll(' ', '')}',
+              avatarUrl: u.avatarUrl,
+            ))
+        .toList();
+
+    if (mounted) {
+      setState(() {
+        _blockedUsers = loadedBlocked;
+        _suggestedToBlock = candidates;
+        _isLoading = false;
+      });
+    }
+  }
+
+  Widget _buildAvatar(_BlockedUserItem user, {double radius = 22}) {
+    final url = user.avatarUrl?.trim() ?? '';
+    final hasImage = url.isNotEmpty;
+    final initial = user.name.trim().isNotEmpty ? user.name.trim()[0].toUpperCase() : 'U';
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: AppTheme.cosmicAccentPurple.withValues(alpha: 0.2),
+      backgroundImage: hasImage ? NetworkImage(url) : null,
+      child: !hasImage
+          ? Text(
+              initial,
+              style: const TextStyle(color: AppTheme.cosmicAccentPurple, fontWeight: FontWeight.bold),
+            )
+          : null,
+    );
+  }
 
   void _unblockUser(_BlockedUserItem user) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: AppTheme.cardBg(context),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
           'Unblock ${user.name}?',
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.bold,
-            color: Color(0xFF0F172A),
+            color: AppTheme.textPrimary(context),
           ),
         ),
         content: Text(
           '${user.name} will now be able to see your posts, follow you, and send messages on SkayHigh.',
-          style: const TextStyle(fontSize: 14, color: Color(0xFF64748B), height: 1.4),
+          style: TextStyle(fontSize: 14, color: AppTheme.textSecondary(context), height: 1.4),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
+            child: Text('Cancel', style: TextStyle(color: AppTheme.textSecondary(context), fontWeight: FontWeight.w600)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -99,8 +123,19 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             ),
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(ctx);
+              final token = context.read<AppState>().currentUser?.token;
+              if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+                final ok = await _api.toggleBlockUser(token, user.id);
+                if (!ok && mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Failed to unblock user'), backgroundColor: Colors.redAccent),
+                  );
+                  return;
+                }
+              }
+              if (!mounted) return;
               setState(() {
                 _blockedUsers.removeWhere((item) => item.id == user.id);
                 _suggestedToBlock.insert(0, user);
@@ -109,7 +144,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                 SnackBar(
                   content: Text('${user.name} has been unblocked'),
                   behavior: SnackBarBehavior.floating,
-                  backgroundColor: const Color(0xFF0F172A),
+                  backgroundColor: AppTheme.onlineGreen,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
               );
@@ -138,9 +173,9 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
             return Container(
               height: MediaQuery.of(context).size.height * 0.75,
               padding: const EdgeInsets.only(top: 12, left: 16, right: 16, bottom: 20),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              decoration: BoxDecoration(
+                color: AppTheme.cardBg(context),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -150,31 +185,32 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                       width: 40,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFE2E8F0),
+                        color: AppTheme.cardBorderColor(context),
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                   ),
                   const SizedBox(height: 16),
-                  const Text(
+                  Text(
                     'Block Someone',
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      color: Color(0xFF0F172A),
+                      color: AppTheme.textPrimary(context),
                     ),
                   ),
                   const SizedBox(height: 12),
                   TextField(
+                    style: TextStyle(color: AppTheme.textPrimary(context)),
                     onChanged: (val) {
                       setSheetState(() => searchQuery = val);
                     },
                     decoration: InputDecoration(
                       hintText: 'Search by name or username',
-                      hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
-                      prefixIcon: const Icon(Icons.search, color: Color(0xFF94A3B8)),
+                      hintStyle: TextStyle(color: AppTheme.textMuted(context), fontSize: 14),
+                      prefixIcon: Icon(Icons.search, color: AppTheme.textMuted(context)),
                       filled: true,
-                      fillColor: const Color(0xFFF1F5F9),
+                      fillColor: AppTheme.surfaceElevated(context),
                       contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -183,37 +219,33 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  const Text(
-                    'Suggested People',
+                  Text(
+                    'People',
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF64748B),
+                      color: AppTheme.textSecondary(context),
                     ),
                   ),
                   const SizedBox(height: 8),
                   Expanded(
                     child: filtered.isEmpty
-                        ? const Center(
+                        ? Center(
                             child: Text(
                               'No users found',
-                              style: TextStyle(color: Color(0xFF94A3B8)),
+                              style: TextStyle(color: AppTheme.textMuted(context)),
                             ),
                           )
                         : ListView.separated(
                             itemCount: filtered.length,
-                            separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                            separatorBuilder: (_, __) => Divider(height: 1, color: AppTheme.cardBorderColor(context)),
                             itemBuilder: (ctx, index) {
                               final user = filtered[index];
                               return Padding(
                                 padding: const EdgeInsets.symmetric(vertical: 8),
                                 child: Row(
                                   children: [
-                                    CircleAvatar(
-                                      radius: 22,
-                                      backgroundColor: const Color(0xFFE2E8F0),
-                                      backgroundImage: NetworkImage(user.avatarUrl),
-                                    ),
+                                    _buildAvatar(user),
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Column(
@@ -221,16 +253,16 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                                         children: [
                                           Text(
                                             user.name,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontWeight: FontWeight.w600,
                                               fontSize: 15,
-                                              color: Color(0xFF0F172A),
+                                              color: AppTheme.textPrimary(context),
                                             ),
                                           ),
                                           Text(
                                             user.handle,
-                                            style: const TextStyle(
-                                              color: Color(0xFF64748B),
+                                            style: TextStyle(
+                                              color: AppTheme.textSecondary(context),
                                               fontSize: 13,
                                             ),
                                           ),
@@ -242,9 +274,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                                         backgroundColor: const Color(0xFF2563EB),
                                         elevation: 0,
                                         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(10),
-                                        ),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                       ),
                                       onPressed: () {
                                         Navigator.pop(sheetCtx);
@@ -274,24 +304,24 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
+        backgroundColor: AppTheme.cardBg(context),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
           'Block ${user.name}?',
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.bold,
-            color: Color(0xFF0F172A),
+            color: AppTheme.textPrimary(context),
           ),
         ),
         content: Text(
           '${user.name} will no longer be able to see your posts, contact you, or find your profile on SkayHigh.',
-          style: const TextStyle(fontSize: 14, color: Color(0xFF64748B), height: 1.4),
+          style: TextStyle(fontSize: 14, color: AppTheme.textSecondary(context), height: 1.4),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.w600)),
+            child: Text('Cancel', style: TextStyle(color: AppTheme.textSecondary(context), fontWeight: FontWeight.w600)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -299,8 +329,19 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             ),
-            onPressed: () {
+            onPressed: () async {
               Navigator.pop(ctx);
+              final token = context.read<AppState>().currentUser?.token;
+              if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+                final ok = await _api.toggleBlockUser(token, user.id);
+                if (!ok && mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Failed to block user'), backgroundColor: Colors.redAccent),
+                  );
+                  return;
+                }
+              }
+              if (!mounted) return;
               setState(() {
                 _suggestedToBlock.removeWhere((item) => item.id == user.id);
                 _blockedUsers.add(user);
@@ -324,170 +365,162 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppTheme.scaffoldBg(context),
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppTheme.cardBg(context),
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF0F172A)),
+          icon: Icon(Icons.arrow_back, color: AppTheme.textPrimary(context)),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
+        title: Text(
           'Blocked Users',
           style: TextStyle(
-            color: Color(0xFF0F172A),
+            color: AppTheme.textPrimary(context),
             fontSize: 18,
             fontWeight: FontWeight.bold,
           ),
         ),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Container(color: const Color(0xFFE2E8F0), height: 1),
+          child: Container(color: AppTheme.cardBorderColor(context), height: 1),
         ),
       ),
       body: Column(
         children: [
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-              children: [
-                const Text(
-                  'Blocked People',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF0F172A),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Once you block someone, that person can no longer see things you post on your timeline, tag you, invite you to events or groups, start a conversation with you, or add you as a friend.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFF64748B),
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                if (_blockedUsers.isEmpty)
-                  Container(
-                    padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
-                    alignment: Alignment.center,
-                    child: Column(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : RefreshIndicator(
+                    onRefresh: _loadBlockedUsers,
+                    child: ListView(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
                       children: [
-                        Container(
-                          width: 60,
-                          height: 60,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF1F5F9),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.block, color: Color(0xFF94A3B8), size: 30),
-                        ),
-                        const SizedBox(height: 14),
-                        const Text(
-                          'No blocked users',
+                        Text(
+                          'Blocked People',
                           style: TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF0F172A),
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.textPrimary(context),
                           ),
                         ),
                         const SizedBox(height: 6),
-                        const Text(
-                          'You haven\'t blocked anyone yet.',
-                          style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.02),
-                          blurRadius: 8,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: _blockedUsers.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                      itemBuilder: (ctx, index) {
-                        final user = _blockedUsers[index];
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          child: Row(
-                            children: [
-                              CircleAvatar(
-                                radius: 22,
-                                backgroundColor: const Color(0xFFE2E8F0),
-                                backgroundImage: NetworkImage(user.avatarUrl),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      user.name,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 15,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      user.handle,
-                                      style: const TextStyle(
-                                        color: Color(0xFF64748B),
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              OutlinedButton(
-                                style: OutlinedButton.styleFrom(
-                                  side: const BorderSide(color: Color(0xFF93C5FD)),
-                                  backgroundColor: const Color(0xFFEFF6FF),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                                ),
-                                onPressed: () => _unblockUser(user),
-                                child: const Text(
-                                  'Unblock',
-                                  style: TextStyle(
-                                    color: Color(0xFF2563EB),
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ),
-                            ],
+                        Text(
+                          'Once you block someone, that person can no longer see things you post on your timeline, tag you, invite you to events or groups, start a conversation with you, or add you as a friend.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppTheme.textSecondary(context),
+                            height: 1.4,
                           ),
-                        );
-                      },
+                        ),
+                        const SizedBox(height: 16),
+                        if (_blockedUsers.isEmpty)
+                          Container(
+                            padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
+                            alignment: Alignment.center,
+                            child: Column(
+                              children: [
+                                Container(
+                                  width: 60,
+                                  height: 60,
+                                  decoration: BoxDecoration(
+                                    color: AppTheme.surfaceElevated(context),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(Icons.block, color: AppTheme.textMuted(context), size: 30),
+                                ),
+                                const SizedBox(height: 14),
+                                Text(
+                                  'No blocked users',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.textPrimary(context),
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'You haven\'t blocked anyone yet.',
+                                  style: TextStyle(fontSize: 13, color: AppTheme.textSecondary(context)),
+                                ),
+                              ],
+                            ),
+                          )
+                        else
+                          Container(
+                            decoration: BoxDecoration(
+                              color: AppTheme.cardBg(context),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: AppTheme.cardBorderColor(context)),
+                            ),
+                            child: ListView.separated(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              itemCount: _blockedUsers.length,
+                              separatorBuilder: (_, __) => Divider(height: 1, color: AppTheme.cardBorderColor(context)),
+                              itemBuilder: (ctx, index) {
+                                final user = _blockedUsers[index];
+                                return Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                  child: Row(
+                                    children: [
+                                      _buildAvatar(user),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              user.name,
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 15,
+                                                color: AppTheme.textPrimary(context),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              user.handle,
+                                              style: TextStyle(
+                                                color: AppTheme.textSecondary(context),
+                                                fontSize: 13,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      OutlinedButton(
+                                        style: OutlinedButton.styleFrom(
+                                          side: const BorderSide(color: Color(0xFF93C5FD)),
+                                          backgroundColor: const Color(0xFFEFF6FF),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                        ),
+                                        onPressed: () => _unblockUser(user),
+                                        child: const Text(
+                                          'Unblock',
+                                          style: TextStyle(
+                                            color: Color(0xFF2563EB),
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-              ],
-            ),
           ),
           Container(
             padding: const EdgeInsets.all(16),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+            decoration: BoxDecoration(
+              color: AppTheme.cardBg(context),
+              border: Border(top: BorderSide(color: AppTheme.cardBorderColor(context))),
             ),
             child: SizedBox(
               width: double.infinity,
@@ -496,19 +529,13 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF2563EB),
                   elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 onPressed: _openBlockSomeoneSheet,
                 icon: const Icon(Icons.person_add_disabled_outlined, color: Colors.white, size: 20),
                 label: const Text(
                   'Block Someone',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
+                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
                 ),
               ),
             ),
@@ -518,4 +545,3 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
     );
   }
 }
-

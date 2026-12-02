@@ -34,14 +34,14 @@ public sealed class LiveStreamsController(
                 x.ChannelId,
                 x.HostUserId,
                 x.HostUser != null ? x.HostUser.DisplayName : "Host",
-                x.HostUser != null ? (x.HostUser.AvatarUrl ?? "https://i.pravatar.cc/150?img=8") : "https://i.pravatar.cc/150?img=8",
+                x.HostUser != null ? (x.HostUser.AvatarUrl ?? string.Empty) : string.Empty,
                 x.Channel != null ? x.Channel.Name : null,
                 x.Channel != null ? x.Channel.AvatarUrl : null,
                 x.Channel != null ? x.Channel.SubscribersCount : 0,
                 x.Title,
                 x.Description,
                 x.Category,
-                x.ThumbnailUrl ?? "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?auto=format&fit=crop&w=800&q=80",
+                x.ThumbnailUrl,
                 x.StreamKey,
                 x.Status,
                 x.Visibility,
@@ -77,14 +77,14 @@ public sealed class LiveStreamsController(
             stream.ChannelId,
             stream.HostUserId,
             stream.HostUser != null ? stream.HostUser.DisplayName : "Host",
-            stream.HostUser != null ? (stream.HostUser.AvatarUrl ?? "https://i.pravatar.cc/150?img=8") : "https://i.pravatar.cc/150?img=8",
+            stream.HostUser != null ? (stream.HostUser.AvatarUrl ?? string.Empty) : string.Empty,
             stream.Channel != null ? stream.Channel.Name : null,
             stream.Channel != null ? stream.Channel.AvatarUrl : null,
             stream.Channel != null ? stream.Channel.SubscribersCount : 0,
             stream.Title,
             stream.Description,
             stream.Category,
-            stream.ThumbnailUrl ?? "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?auto=format&fit=crop&w=800&q=80",
+            stream.ThumbnailUrl,
             stream.StreamKey,
             stream.Status,
             stream.Visibility,
@@ -127,7 +127,7 @@ public sealed class LiveStreamsController(
             Title = request.Title.Trim(),
             Description = request.Description?.Trim(),
             Category = request.Category ?? "General",
-            ThumbnailUrl = request.ThumbnailUrl ?? "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?auto=format&fit=crop&w=800&q=80",
+            ThumbnailUrl = request.ThumbnailUrl,
             StreamKey = $"live_{Guid.NewGuid():N}",
             Status = "Live",
             Visibility = request.Visibility ?? "Public",
@@ -170,7 +170,7 @@ public sealed class LiveStreamsController(
             stream.ChannelId,
             stream.HostUserId,
             user.DisplayName,
-            user.AvatarUrl ?? "https://i.pravatar.cc/150?img=8",
+            user.AvatarUrl ?? string.Empty,
             channel?.Name,
             channel?.AvatarUrl,
             channel?.SubscribersCount ?? 0,
@@ -204,10 +204,13 @@ public sealed class LiveStreamsController(
 
         stream.Status = "Ended";
         stream.EndedAt = DateTime.UtcNow;
-        stream.ReplayVideoUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
+        if (!string.IsNullOrWhiteSpace(request?.ReplayVideoUrl))
+        {
+            stream.ReplayVideoUrl = request.ReplayVideoUrl.Trim();
+        }
 
         // Optional: Publish as full video if requested
-        if (request?.PublishAsFullVideo == true)
+        if (request?.PublishAsFullVideo == true && !string.IsNullOrWhiteSpace(stream.ReplayVideoUrl))
         {
             var video = new VideoItem
             {
@@ -218,7 +221,7 @@ public sealed class LiveStreamsController(
                 VideoType = "Full",
                 Category = stream.Category,
                 VideoUrl = stream.ReplayVideoUrl,
-                ThumbnailUrl = stream.ThumbnailUrl ?? "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?auto=format&fit=crop&w=800&q=80",
+                ThumbnailUrl = stream.ThumbnailUrl ?? string.Empty,
                 Duration = $"{(stream.EndedAt.Value - stream.StartedAt).Minutes:D2}:{(stream.EndedAt.Value - stream.StartedAt).Seconds:D2}",
                 Privacy = stream.Visibility,
                 OriginalLanguage = stream.SpeakingLanguage,
@@ -253,4 +256,4 @@ public sealed class LiveStreamsController(
     }
 }
 
-public record EndLiveStreamRequest(bool PublishAsFullVideo);
+public record EndLiveStreamRequest(bool PublishAsFullVideo, string? ReplayVideoUrl = null);

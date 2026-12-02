@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class DataStorageScreen extends StatefulWidget {
   const DataStorageScreen({super.key});
@@ -8,10 +9,47 @@ class DataStorageScreen extends StatefulWidget {
 }
 
 class _DataStorageScreenState extends State<DataStorageScreen> {
-  double _cacheSizeMb = 142.5;
+  static const _prefsKey = 'skayhigh_data_storage_v1';
+  double _cacheSizeMb = 0.0;
   bool _dataSaver = false;
   bool _autoDownloadWifiOnly = true;
   bool _highQualityUploads = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDataPrefs();
+  }
+
+  Future<void> _loadDataPrefs() async {
+    final currentBytes = PaintingBinding.instance.imageCache.currentSizeBytes;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (mounted) {
+        setState(() {
+          _dataSaver = prefs.getBool('${_prefsKey}_saver') ?? _dataSaver;
+          _autoDownloadWifiOnly = prefs.getBool('${_prefsKey}_wifi') ?? _autoDownloadWifiOnly;
+          _highQualityUploads = prefs.getBool('${_prefsKey}_hq') ?? _highQualityUploads;
+          _cacheSizeMb = double.parse((currentBytes / (1024 * 1024)).toStringAsFixed(1));
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _cacheSizeMb = double.parse((currentBytes / (1024 * 1024)).toStringAsFixed(1));
+        });
+      }
+    }
+  }
+
+  Future<void> _saveDataPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('${_prefsKey}_saver', _dataSaver);
+      await prefs.setBool('${_prefsKey}_wifi', _autoDownloadWifiOnly);
+      await prefs.setBool('${_prefsKey}_hq', _highQualityUploads);
+    } catch (_) {}
+  }
 
   void _clearCache() {
     showDialog(
@@ -39,6 +77,8 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
             ),
             onPressed: () {
               Navigator.pop(ctx);
+              PaintingBinding.instance.imageCache.clear();
+              PaintingBinding.instance.imageCache.clearLiveImages();
               setState(() {
                 _cacheSizeMb = 0.0;
               });
@@ -207,7 +247,10 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
                 SwitchListTile(
                   activeColor: const Color(0xFF2563EB),
                   value: _dataSaver,
-                  onChanged: (val) => setState(() => _dataSaver = val),
+                  onChanged: (val) {
+                    setState(() => _dataSaver = val);
+                    _saveDataPrefs();
+                  },
                   title: const Text('Data Saver Mode', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: Color(0xFF0F172A))),
                   subtitle: const Text('Lowers video resolution and disables autoplay on cellular data', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
                 ),
@@ -215,7 +258,10 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
                 SwitchListTile(
                   activeColor: const Color(0xFF2563EB),
                   value: _autoDownloadWifiOnly,
-                  onChanged: (val) => setState(() => _autoDownloadWifiOnly = val),
+                  onChanged: (val) {
+                    setState(() => _autoDownloadWifiOnly = val);
+                    _saveDataPrefs();
+                  },
                   title: const Text('Auto-download Media on Wi-Fi Only', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: Color(0xFF0F172A))),
                   subtitle: const Text('Prevents heavy images and videos from consuming cellular data', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
                 ),
@@ -223,7 +269,10 @@ class _DataStorageScreenState extends State<DataStorageScreen> {
                 SwitchListTile(
                   activeColor: const Color(0xFF2563EB),
                   value: _highQualityUploads,
-                  onChanged: (val) => setState(() => _highQualityUploads = val),
+                  onChanged: (val) {
+                    setState(() => _highQualityUploads = val);
+                    _saveDataPrefs();
+                  },
                   title: const Text('Upload at Highest Quality', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: Color(0xFF0F172A))),
                   subtitle: const Text('Always upload videos and photos in full original resolution', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
                 ),

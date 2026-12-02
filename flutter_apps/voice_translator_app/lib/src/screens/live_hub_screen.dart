@@ -760,7 +760,11 @@ class _LiveHubScreenState extends State<LiveHubScreen> {
               icon: const Icon(Icons.more_horiz_rounded, color: Color(0xFF94A3B8), size: 20),
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(),
-              onPressed: () {},
+              onPressed: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Stream options: Share or Save stream')),
+                );
+              },
             ),
           ],
         ),

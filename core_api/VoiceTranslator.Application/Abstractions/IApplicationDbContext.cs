@@ -63,5 +63,8 @@ public interface IApplicationDbContext
     // Marketplace
     DbSet<MarketListing> MarketListings { get; }
 
+    // Live Stream Chat
+    DbSet<LiveStreamChatMessage> LiveStreamChats { get; }
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

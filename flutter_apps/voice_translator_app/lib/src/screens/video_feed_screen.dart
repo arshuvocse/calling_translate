@@ -8,6 +8,7 @@ import '../models.dart';
 import '../services/floating_video_manager.dart';
 import '../theme/app_theme.dart';
 import '../widgets/floating_mini_player_overlay.dart';
+import '../widgets/real_video_player_surface.dart';
 import 'create_unified_post_screen.dart';
 import 'video_notifications_sheet.dart';
 import 'user_profile_screen.dart';
@@ -638,6 +639,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                     timeAgo: 'Just now',
                     duration: vid.duration,
                     thumbnail: vid.thumbnailUrl,
+                    videoUrl: vid.videoUrl,
                     isVerified: true,
                     onTap: () {
                       Navigator.of(context).push(MaterialPageRoute(builder: (_) => FullVideoPlayerScreen(video: vid)));
@@ -765,6 +767,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                 timeAgo: video['timeAgo']?.toString() ?? 'Recently',
                 duration: video['duration']?.toString() ?? '00:00',
                 thumbnail: video['thumbnail']?.toString() ?? '',
+                videoUrl: video['videoUrl']?.toString() ?? '',
                 isVerified: video['isVerified'] == true,
                 onTap: () => _openVideoPlayer(context, video),
               );
@@ -1012,6 +1015,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
     required String timeAgo,
     required String duration,
     required String thumbnail,
+    String videoUrl = '',
     bool isVerified = false,
     required VoidCallback onTap,
   }) {
@@ -1220,7 +1224,37 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                   ),
                   IconButton(
                     icon: const Icon(Icons.more_vert, color: Colors.white60, size: 20),
-                    onPressed: () {},
+                    onPressed: () {
+                      showModalBottomSheet(
+                        context: context,
+                        backgroundColor: AppTheme.cosmicCardBg,
+                        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+                        builder: (ctx) => SafeArea(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ListTile(
+                                leading: const Icon(Icons.play_circle_outline, color: Colors.white70),
+                                title: const Text('Play Video', style: TextStyle(color: Colors.white)),
+                                onTap: () {
+                                  Navigator.pop(ctx);
+                                  onTap();
+                                },
+                              ),
+                              ListTile(
+                                leading: const Icon(Icons.share_outlined, color: Colors.white70),
+                                title: const Text('Copy Video Link', style: TextStyle(color: Colors.white)),
+                                onTap: () {
+                                  Clipboard.setData(ClipboardData(text: videoUrl.isNotEmpty ? videoUrl : title));
+                                  Navigator.pop(ctx);
+                                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Link copied to clipboard')));
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),
@@ -1263,8 +1297,17 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   bool _isLiked = false;
   bool _isSaved = false;
   bool _isDownloaded = false;
-  bool _isPlaying = false;
+  bool _isPlaying = true;
   double _playbackProgress = 0.0;
+  Duration _position = Duration.zero;
+  Duration _duration = Duration.zero;
+  Duration? _seekTarget;
+
+  String _formatDuration(Duration d) {
+    final mins = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final secs = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$mins:$secs';
+  }
 
   @override
   void initState() {
@@ -1409,14 +1452,25 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
               color: Colors.black,
               child: Stack(
                 children: [
-                  Image.network(
-                    video['thumbnail'] ?? '',
-                    width: double.infinity,
-                    height: 220,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(color: const Color(0xFF1E293B)),
+                  Positioned.fill(
+                    child: RealVideoPlayerSurface(
+                      videoUrl: (video['videoUrl'] ?? '').toString(),
+                      thumbnailUrl: (video['thumbnail'] ?? '').toString(),
+                      isPlaying: _isPlaying,
+                      seekTarget: _seekTarget,
+                      onProgress: (pos, dur, initialized) {
+                        if (!mounted || !initialized) return;
+                        setState(() {
+                          _position = pos;
+                          _duration = dur;
+                          _playbackProgress = dur.inMilliseconds > 0
+                              ? (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0)
+                              : 0.0;
+                        });
+                      },
+                    ),
                   ),
-                  Container(color: Colors.black38),
+                  Container(color: Colors.black26),
                   Center(
                     child: Semantics(
                       button: true,
@@ -1425,9 +1479,6 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                         onTap: () {
                           setState(() {
                             _isPlaying = !_isPlaying;
-                            if (_isPlaying && _playbackProgress == 0.0) {
-                              _playbackProgress = 0.08;
-                            }
                           });
                         },
                         borderRadius: BorderRadius.circular(32),
@@ -1505,7 +1556,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                     right: 12,
                     child: Row(
                       children: [
-                        Text(_isPlaying ? 'Playing' : '00:00', style: const TextStyle(color: Colors.white, fontSize: 11)),
+                        Text(_formatDuration(_position), style: const TextStyle(color: Colors.white, fontSize: 11)),
                         Expanded(
                           child: SliderTheme(
                             data: SliderTheme.of(context).copyWith(
@@ -1513,15 +1564,24 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                               trackHeight: 2.5,
                             ),
                             child: Slider(
-                              value: _playbackProgress,
+                              value: _playbackProgress.clamp(0.0, 1.0),
                               activeColor: AppTheme.cosmicAccentPurple,
                               inactiveColor: Colors.white24,
-                              onChanged: (v) => setState(() => _playbackProgress = v),
+                              onChanged: (v) {
+                                setState(() {
+                                  _playbackProgress = v;
+                                  if (_duration.inMilliseconds > 0) {
+                                    _seekTarget = Duration(milliseconds: (_duration.inMilliseconds * v).round());
+                                  }
+                                });
+                              },
                             ),
                           ),
                         ),
                         Text(
-                          (video['duration']?.toString().isNotEmpty == true) ? video['duration'].toString() : '00:00',
+                          _duration.inSeconds > 0
+                              ? _formatDuration(_duration)
+                              : ((video['duration']?.toString().isNotEmpty == true) ? video['duration'].toString() : '00:00'),
                           style: const TextStyle(color: Colors.white, fontSize: 11),
                         ),
                         const SizedBox(width: 4),

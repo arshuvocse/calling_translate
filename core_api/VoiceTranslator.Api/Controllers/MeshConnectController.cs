@@ -1,19 +1,35 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VoiceTranslator.Application.Abstractions;
 
 namespace VoiceTranslator.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/mesh")]
 public sealed class MeshConnectController(ISqlDapperRepository dapperRepo, ILogger<MeshConnectController> logger) : ControllerBase
 {
     private Guid GetUserId()
     {
-        var sub = User.FindFirstValue(JwtRegisteredClaimNames.Sub) 
+        var sub = User.FindFirstValue(JwtRegisteredClaimNames.Sub)
                   ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
         return Guid.TryParse(sub, out var parsed) ? parsed : Guid.Empty;
+    }
+
+    private string GetUserDisplayName(string? requestedName)
+    {
+        if (!string.IsNullOrWhiteSpace(requestedName)) return requestedName.Trim();
+        var claimName = User.FindFirstValue("displayName") ?? User.FindFirstValue(ClaimTypes.Name);
+        return !string.IsNullOrWhiteSpace(claimName) ? claimName.Trim() : "Mesh User";
+    }
+
+    private string GetDefaultDeviceId(Guid userId)
+    {
+        if (userId == Guid.Empty) return "MC-LOCAL";
+        var hex = userId.ToString("N").ToUpperInvariant();
+        return $"MC-{hex[..6]}";
     }
 
     /// <summary>
@@ -164,6 +180,10 @@ public sealed class MeshConnectController(ISqlDapperRepository dapperRepo, ILogg
             var now = DateTimeOffset.UtcNow;
             var timeStr = now.ToString("hh:mm tt");
 
+            var userId = GetUserId();
+            var senderDeviceId = string.IsNullOrWhiteSpace(request.SenderDeviceId) ? GetDefaultDeviceId(userId) : request.SenderDeviceId.Trim();
+            var senderName = GetUserDisplayName(request.SenderName);
+
             await dapperRepo.ExecuteSqlAsync(
                 """
                 INSERT INTO dbo.tbltrans_MeshMessages (
@@ -186,9 +206,9 @@ public sealed class MeshConnectController(ISqlDapperRepository dapperRepo, ILogg
                 {
                     MessageId = msgId,
                     ConversationId = targetConversationId,
-                    SenderDeviceId = string.IsNullOrWhiteSpace(request.SenderDeviceId) ? "MC-7A3F8B" : request.SenderDeviceId,
-                    SenderName = string.IsNullOrWhiteSpace(request.SenderName) ? "Babu Sarder" : request.SenderName,
-                    SenderUserId = (Guid?)null,
+                    SenderDeviceId = senderDeviceId,
+                    SenderName = senderName,
+                    SenderUserId = userId == Guid.Empty ? (Guid?)null : userId,
                     request.Content,
                     IsEncrypted = request.IsEncrypted ? 1 : 0,
                     HopCount = request.HopCount <= 0 ? 1 : request.HopCount,
@@ -220,7 +240,14 @@ public sealed class MeshConnectController(ISqlDapperRepository dapperRepo, ILogg
     {
         try
         {
+            var userId = GetUserId();
             var alertId = string.IsNullOrWhiteSpace(request.AlertId) ? $"sos_{Guid.NewGuid():N}" : request.AlertId;
+            var senderDeviceId = string.IsNullOrWhiteSpace(request.SenderDeviceId) ? GetDefaultDeviceId(userId) : request.SenderDeviceId.Trim();
+            var senderName = GetUserDisplayName(request.SenderName);
+
+            var activeDevicesCount = (await dapperRepo.QuerySqlAsync<int>(
+                "SELECT COUNT(1) FROM dbo.tbltrans_MeshDevices WHERE IsActive = 1;",
+                null, cancellationToken)).FirstOrDefault();
 
             await dapperRepo.ExecuteSqlAsync(
                 """
@@ -231,20 +258,21 @@ public sealed class MeshConnectController(ISqlDapperRepository dapperRepo, ILogg
                 ) VALUES (
                     NEWID(), @AlertId, @SenderDeviceId, @SenderName, @SenderUserId,
                     @EmergencyMessage, @Latitude, @Longitude, @AltitudeMeters,
-                    @LocationAddress, 'Active', 12, SYSUTCDATETIME()
+                    @LocationAddress, 'Active', @DispatchedCount, SYSUTCDATETIME()
                 );
                 """,
                 new
                 {
                     AlertId = alertId,
-                    SenderDeviceId = string.IsNullOrWhiteSpace(request.SenderDeviceId) ? "MC-7A3F8B" : request.SenderDeviceId,
-                    SenderName = string.IsNullOrWhiteSpace(request.SenderName) ? "Babu Sarder" : request.SenderName,
-                    SenderUserId = (Guid?)null,
+                    SenderDeviceId = senderDeviceId,
+                    SenderName = senderName,
+                    SenderUserId = userId == Guid.Empty ? (Guid?)null : userId,
                     request.EmergencyMessage,
-                    Latitude = request.Latitude == 0 ? 22.3636m : request.Latitude,
-                    Longitude = request.Longitude == 0 ? 91.7883m : request.Longitude,
-                    AltitudeMeters = request.AltitudeMeters == 0 ? 12.0m : request.AltitudeMeters,
-                    LocationAddress = string.IsNullOrWhiteSpace(request.LocationAddress) ? "Mirpur, Dhaka, Bangladesh" : request.LocationAddress
+                    request.Latitude,
+                    request.Longitude,
+                    request.AltitudeMeters,
+                    LocationAddress = string.IsNullOrWhiteSpace(request.LocationAddress) ? "Local Mesh Coordinates" : request.LocationAddress.Trim(),
+                    DispatchedCount = activeDevicesCount
                 },
                 cancellationToken);
 
@@ -252,8 +280,8 @@ public sealed class MeshConnectController(ISqlDapperRepository dapperRepo, ILogg
             {
                 alertId,
                 status = "Dispatched",
-                dispatchedToDevices = 12,
-                message = "জরুরি SOS সংকেত সফলভাবে সকল কাছাকাছি ১২টি ডিভাইসে ব্রডকাস্ট করা হয়েছে!",
+                dispatchedToDevices = activeDevicesCount,
+                message = "Emergency SOS alert dispatched to active mesh nodes.",
                 createdAt = DateTimeOffset.UtcNow
             });
         }
@@ -301,6 +329,7 @@ public sealed class MeshConnectController(ISqlDapperRepository dapperRepo, ILogg
     {
         try
         {
+            var userId = GetUserId();
             var devicesCount = (await dapperRepo.QuerySqlAsync<int>(
                 "SELECT COUNT(1) FROM dbo.tbltrans_MeshDevices WHERE IsActive = 1;",
                 null, cancellationToken)).FirstOrDefault();
@@ -309,23 +338,27 @@ public sealed class MeshConnectController(ISqlDapperRepository dapperRepo, ILogg
                 "SELECT COUNT(1) FROM dbo.tbltrans_MeshConversations WHERE Category = 'group';",
                 null, cancellationToken)).FirstOrDefault();
 
+            var messagesCount = (await dapperRepo.QuerySqlAsync<int>(
+                "SELECT COUNT(1) FROM dbo.tbltrans_MeshMessages;",
+                null, cancellationToken)).FirstOrDefault();
+
             var sosCount = (await dapperRepo.QuerySqlAsync<int>(
                 "SELECT COUNT(1) FROM dbo.tbltrans_MeshSosAlerts;",
                 null, cancellationToken)).FirstOrDefault();
 
             return Ok(new MeshUserStatsDto
             {
-                DeviceIdentifier = "MC-7A3F8B",
-                DisplayName = "Babu Sarder",
+                DeviceIdentifier = GetDefaultDeviceId(userId),
+                DisplayName = GetUserDisplayName(null),
                 IsOfflineModeActive = true,
-                TotalConnections = devicesCount > 0 ? devicesCount : 12,
-                TotalGroups = groupsCount > 0 ? groupsCount : 5,
-                TotalMessages = 24,
-                TotalSosSent = sosCount > 0 ? sosCount : 3,
-                CurrentLatitude = 22.3636m,
-                CurrentLongitude = 91.7883m,
-                CurrentAltitudeMeters = 12.0m,
-                LocationAddress = "Mirpur, Dhaka, Bangladesh"
+                TotalConnections = devicesCount,
+                TotalGroups = groupsCount,
+                TotalMessages = messagesCount,
+                TotalSosSent = sosCount,
+                CurrentLatitude = 0m,
+                CurrentLongitude = 0m,
+                CurrentAltitudeMeters = 0m,
+                LocationAddress = "Local Mesh Range"
             });
         }
         catch (Exception ex)

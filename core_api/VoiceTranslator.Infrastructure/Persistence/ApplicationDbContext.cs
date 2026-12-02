@@ -65,6 +65,9 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     // Marketplace
     public DbSet<MarketListing> MarketListings => Set<MarketListing>();
 
+    // Live Stream Chat
+    public DbSet<LiveStreamChatMessage> LiveStreamChats => Set<LiveStreamChatMessage>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<AppUser>(entity =>
@@ -577,6 +580,18 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
             entity.HasIndex(x => new { x.Category, x.CreatedAt });
             entity.HasIndex(x => new { x.SellerId, x.CreatedAt });
             entity.HasOne(x => x.Seller).WithMany().HasForeignKey(x => x.SellerId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<LiveStreamChatMessage>(entity =>
+        {
+            entity.ToTable("tbltrans_LiveStreamChats");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.SenderName).HasMaxLength(150).IsRequired();
+            entity.Property(x => x.SenderAvatar).HasMaxLength(500);
+            entity.Property(x => x.Message).HasMaxLength(2000).IsRequired();
+            entity.HasIndex(x => new { x.LiveStreamId, x.SentAt });
+            entity.HasOne(x => x.LiveStream).WithMany().HasForeignKey(x => x.LiveStreamId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.SenderUser).WithMany().HasForeignKey(x => x.SenderUserId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

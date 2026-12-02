@@ -2,7 +2,9 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using VoiceTranslator.Application.Abstractions;
+using VoiceTranslator.Domain.Entities;
 
 namespace VoiceTranslator.Api.Controllers;
 
@@ -11,47 +13,81 @@ namespace VoiceTranslator.Api.Controllers;
 [Route("api/livestreams/{streamId:guid}/chat")]
 [Route("api/live/{streamId:guid}/chats")]
 [Route("api/live/{streamId:guid}/chat")]
-public sealed class LiveStreamChatController : ControllerBase
+public sealed class LiveStreamChatController(IApplicationDbContext dbContext) : ControllerBase
 {
-    private static readonly List<LiveStreamChatMessageDto> InMemoryChats = new()
-    {
-        new(Guid.NewGuid(), Guid.NewGuid(), "Traveler Rahim", "https://i.pravatar.cc/150?img=3", "Awesome live stream! 🌅", DateTime.UtcNow.AddMinutes(-5)),
-        new(Guid.NewGuid(), Guid.NewGuid(), "Farhana Tech", "https://i.pravatar.cc/150?img=9", "Love the Cox's Bazar view! ❤️", DateTime.UtcNow.AddMinutes(-2))
-    };
-
     [HttpGet]
-    public IActionResult GetLiveChats(Guid streamId)
+    public async Task<IActionResult> GetLiveChats(Guid streamId, CancellationToken ct = default)
     {
-        return Ok(InMemoryChats.OrderBy(x => x.SentAt).ToList());
+        var chats = await dbContext.LiveStreamChats
+            .AsNoTracking()
+            .Where(c => c.LiveStreamId == streamId)
+            .OrderBy(c => c.SentAt)
+            .Take(200)
+            .Select(c => new LiveStreamChatMessageDto(
+                c.Id,
+                c.SenderUserId,
+                c.SenderName,
+                c.SenderAvatar ?? string.Empty,
+                c.Message,
+                c.SentAt
+            ))
+            .ToListAsync(ct);
+
+        return Ok(chats);
     }
 
     [HttpPost]
     [Authorize]
-    public IActionResult SendLiveChat(Guid streamId, [FromBody] SendLiveChatRequest request)
+    public async Task<IActionResult> SendLiveChat(Guid streamId, [FromBody] SendLiveChatRequest request, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(request.Message))
             return BadRequest("Message is required.");
 
+        var streamExists = await dbContext.LiveStreams.AnyAsync(l => l.Id == streamId, ct);
+        if (!streamExists)
+            return NotFound("Live stream not found.");
+
         var userId = GetUserId();
-        var displayName = User.FindFirstValue(ClaimTypes.Name) ?? User.FindFirstValue("DisplayName") ?? "Viewer";
+        var user = await dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new { u.DisplayName, u.AvatarUrl })
+            .FirstOrDefaultAsync(ct);
 
-        var chat = new LiveStreamChatMessageDto(
-            Guid.NewGuid(),
-            userId,
-            displayName,
-            "https://i.pravatar.cc/150?img=8",
-            request.Message.Trim(),
-            DateTime.UtcNow
-        );
+        var displayName = user?.DisplayName
+                          ?? User.FindFirstValue("displayName")
+                          ?? User.FindFirstValue(ClaimTypes.Name)
+                          ?? "Viewer";
 
-        InMemoryChats.Add(chat);
-        return Ok(chat);
+        var entity = new LiveStreamChatMessage
+        {
+            LiveStreamId = streamId,
+            SenderUserId = userId,
+            SenderName = displayName,
+            SenderAvatar = user?.AvatarUrl,
+            Message = request.Message.Trim(),
+            SentAt = DateTime.UtcNow
+        };
+
+        dbContext.LiveStreamChats.Add(entity);
+        await dbContext.SaveChangesAsync(ct);
+
+        return Ok(new LiveStreamChatMessageDto(
+            entity.Id,
+            entity.SenderUserId,
+            entity.SenderName,
+            entity.SenderAvatar ?? string.Empty,
+            entity.Message,
+            entity.SentAt
+        ));
     }
 
     private Guid GetUserId()
     {
         var val = User.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
-        return Guid.TryParse(val, out var id) ? id : Guid.Empty;
+        return Guid.TryParse(val, out var id) && id != Guid.Empty
+            ? id
+            : throw new UnauthorizedAccessException("Authenticated user id is missing.");
     }
 }
 

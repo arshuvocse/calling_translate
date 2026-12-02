@@ -192,7 +192,7 @@ class _BoostWalletScreenState extends State<BoostWalletScreen> {
           },
         );
       },
-    );
+    ).whenComplete(() => amountController.dispose());
   }
 
   void _showWithdrawModal() {
@@ -347,7 +347,10 @@ class _BoostWalletScreenState extends State<BoostWalletScreen> {
           },
         );
       },
-    );
+    ).whenComplete(() {
+      amountController.dispose();
+      accountController.dispose();
+    });
   }
 
   @override

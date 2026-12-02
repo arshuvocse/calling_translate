@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../api_client.dart';
+import '../app_state.dart';
 import '../theme/app_theme.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
@@ -9,24 +13,96 @@ class AdminDashboardScreen extends StatefulWidget {
 }
 
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
-  final List<Map<String, dynamic>> _reports = [
-    {
-      'id': 'rep-1',
-      'targetType': 'Post',
-      'reason': 'Hate Speech & Harassment',
-      'details': 'Inappropriate comments violating community guidelines.',
-      'status': 'Pending',
-      'reportedAt': '10m ago',
-    },
-    {
-      'id': 'rep-2',
-      'targetType': 'Video',
-      'reason': 'Copyright Infringement',
-      'details': 'Unauthorized music background in full video.',
-      'status': 'Pending',
-      'reportedAt': '30m ago',
-    },
-  ];
+  final ApiClient _api = ApiClient();
+  bool _loading = true;
+  String? _errorMessage;
+
+  int _totalUsers = 0;
+  int _totalChannels = 0;
+  int _pendingReportsCount = 0;
+  List<Map<String, dynamic>> _reports = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDashboard();
+  }
+
+  Future<void> _loadDashboard() async {
+    setState(() {
+      _loading = true;
+      _errorMessage = null;
+    });
+
+    final token = context.read<AppState>().currentUser?.token;
+    if (token == null || token.isEmpty || token.startsWith('demo-')) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _errorMessage = 'Admin authentication required to view live moderation metrics.';
+        });
+      }
+      return;
+    }
+
+    final data = await _api.fetchAdminDashboard(token);
+    if (!mounted) return;
+    if (data == null) {
+      setState(() {
+        _loading = false;
+        _errorMessage = 'Unable to load admin metrics (requires Admin role permissions).';
+      });
+      return;
+    }
+
+    final rawReports = (data['recentReports'] as List<dynamic>?) ?? const [];
+    setState(() {
+      _totalUsers = (data['totalUsers'] as num?)?.toInt() ?? 0;
+      _totalChannels = (data['totalChannels'] as num?)?.toInt() ?? 0;
+      _pendingReportsCount = (data['pendingReports'] as num?)?.toInt() ?? 0;
+      _reports = rawReports
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .where((r) => (r['status']?.toString() ?? 'Pending') == 'Pending')
+          .toList();
+      _loading = false;
+    });
+  }
+
+  Future<void> _resolveReport(Map<String, dynamic> report, {required bool takeAction}) async {
+    final token = context.read<AppState>().currentUser?.token;
+    final id = report['id']?.toString() ?? '';
+    if (token == null || token.isEmpty || id.isEmpty) return;
+
+    final ok = await _api.resolveAdminReport(
+      token,
+      id,
+      resolution: takeAction ? 'ActionTaken' : 'Dismissed',
+      adminNotes: takeAction ? 'Removed via Admin Console' : 'Dismissed by moderator',
+      takeAction: takeAction,
+    );
+
+    if (!mounted) return;
+    if (ok) {
+      setState(() {
+        _reports.remove(report);
+        if (_pendingReportsCount > 0) _pendingReportsCount--;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(takeAction ? 'Content removed and violation recorded.' : 'Report dismissed.'),
+          backgroundColor: takeAction ? Colors.redAccent : AppTheme.onlineGreen,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Failed to update report. Check admin permissions.'),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -35,81 +111,127 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       appBar: AppBar(
         backgroundColor: AppTheme.cosmicCardBg,
         elevation: 0,
-        title: const Text('Admin & Moderation Console', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          // Overview Summary Cards
-          Row(
-            children: [
-              Expanded(child: _buildMetricCard('Total Users', '12,450', Colors.cyanAccent)),
-              const SizedBox(width: 8),
-              Expanded(child: _buildMetricCard('Channels', '1,890', AppTheme.cosmicAccentPurple)),
-              const SizedBox(width: 8),
-              Expanded(child: _buildMetricCard('Pending Reports', '${_reports.length}', Colors.redAccent)),
-            ],
+        title: const Text(
+          'Admin & Moderation Console',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh metrics',
+            icon: const Icon(Icons.refresh, color: Colors.white70),
+            onPressed: _loadDashboard,
           ),
-          const SizedBox(height: 20),
-
-          // Moderation Queue
-          const Text('Pending Moderation Reports', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
-          const SizedBox(height: 10),
-
-          ..._reports.map((report) {
-            return Card(
-              color: AppTheme.cosmicCardBg,
-              margin: const EdgeInsets.only(bottom: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(color: Colors.redAccent.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(6)),
-                          child: Text(report['targetType'] as String, style: const TextStyle(color: Colors.redAccent, fontSize: 11, fontWeight: FontWeight.bold)),
-                        ),
-                        Text(report['reportedAt'] as String, style: const TextStyle(color: Colors.white38, fontSize: 10)),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(report['reason'] as String, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
-                    const SizedBox(height: 4),
-                    Text(report['details'] as String, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(
-                          onPressed: () {
-                            setState(() => _reports.remove(report));
-                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Report dismissed.')));
-                          },
-                          child: const Text('Dismiss', style: TextStyle(color: Colors.white54, fontSize: 12)),
-                        ),
-                        const SizedBox(width: 8),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
-                          onPressed: () {
-                            setState(() => _reports.remove(report));
-                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Content removed and violation recorded.')));
-                          },
-                          child: const Text('Remove Content', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }),
         ],
       ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator(color: AppTheme.cosmicAccentPurple))
+          : RefreshIndicator(
+              onRefresh: _loadDashboard,
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: _buildMetricCard('Total Users', '$_totalUsers', Colors.cyanAccent)),
+                      const SizedBox(width: 8),
+                      Expanded(child: _buildMetricCard('Channels', '$_totalChannels', AppTheme.cosmicAccentPurple)),
+                      const SizedBox(width: 8),
+                      Expanded(child: _buildMetricCard('Pending Reports', '$_pendingReportsCount', Colors.redAccent)),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  if (_errorMessage != null)
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      margin: const EdgeInsets.only(bottom: 16),
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.redAccent.withValues(alpha: 0.4)),
+                      ),
+                      child: Text(_errorMessage!, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                    ),
+                  const Text(
+                    'Pending Moderation Reports',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
+                  const SizedBox(height: 10),
+                  if (_reports.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(24),
+                      decoration: AppTheme.cosmicCardDecoration(),
+                      child: const Center(
+                        child: Text(
+                          'No pending moderation reports.',
+                          style: TextStyle(color: Colors.white54, fontSize: 13),
+                        ),
+                      ),
+                    )
+                  else
+                    ..._reports.map((report) {
+                      return Card(
+                        color: AppTheme.cosmicCardBg,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: Colors.redAccent.withValues(alpha: 0.2),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      report['targetType']?.toString() ?? 'Content',
+                                      style: const TextStyle(color: Colors.redAccent, fontSize: 11, fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                  Text(
+                                    report['createdAt']?.toString().split('T').first ?? '',
+                                    style: const TextStyle(color: Colors.white38, fontSize: 10),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                report['reason']?.toString() ?? 'Reported violation',
+                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                report['details']?.toString() ?? '',
+                                style: const TextStyle(color: Colors.white70, fontSize: 12),
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  TextButton(
+                                    onPressed: () => _resolveReport(report, takeAction: false),
+                                    child: const Text('Dismiss', style: TextStyle(color: Colors.white54, fontSize: 12)),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  ElevatedButton(
+                                    style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+                                    onPressed: () => _resolveReport(report, takeAction: true),
+                                    child: const Text('Remove Content', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
+                ],
+              ),
+            ),
     );
   }
 

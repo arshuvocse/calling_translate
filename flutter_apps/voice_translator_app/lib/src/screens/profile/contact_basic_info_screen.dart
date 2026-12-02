@@ -291,7 +291,7 @@ class _ContactBasicInfoScreenState extends State<ContactBasicInfoScreen> {
           ),
         );
       },
-    );
+    ).whenComplete(() => controller.dispose());
   }
 
   @override

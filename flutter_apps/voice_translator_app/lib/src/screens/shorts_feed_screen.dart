@@ -5,6 +5,7 @@ import '../api_client.dart';
 import '../app_state.dart';
 import '../models.dart';
 import '../theme/app_theme.dart';
+import '../widgets/real_video_player_surface.dart';
 import 'hd_camera_screen.dart';
 
 class ShortsFeedScreen extends StatefulWidget {
@@ -212,11 +213,11 @@ class _ShortItemViewState extends State<_ShortItemView> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Background Video / Thumbnail
-          Image.network(
-            short.thumbnailUrl,
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => Container(color: Colors.black),
+          // Background Real Video Player / Thumbnail fallback
+          RealVideoPlayerSurface(
+            videoUrl: short.videoUrl,
+            thumbnailUrl: short.thumbnailUrl,
+            isPlaying: _isPlaying,
           ),
 
           // Dark Gradient Overlays

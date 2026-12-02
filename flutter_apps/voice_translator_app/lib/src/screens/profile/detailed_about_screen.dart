@@ -657,7 +657,11 @@ class _DetailedAboutScreenState extends State<DetailedAboutScreen> with SingleTi
                 ),
                 IconButton(
                   icon: const Icon(Icons.favorite_border_rounded, color: Color(0xFF6366F1), size: 22),
-                  onPressed: () {},
+                  onPressed: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Quote appreciated ❤️')),
+                    );
+                  },
                 ),
               ],
             ),

@@ -1021,7 +1021,30 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
                         ),
                         // Emoji Smiley Icon
                         InkWell(
-                          onTap: () {},
+                          onTap: () {
+                            const emojis = ['🔥', '❤️', '👏', '😂', '🎉'];
+                            showModalBottomSheet(
+                              context: context,
+                              backgroundColor: AppTheme.cosmicCardBg,
+                              builder: (ctx) => SafeArea(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                                    children: emojis
+                                        .map((e) => InkWell(
+                                              onTap: () {
+                                                _chatController.text = '${_chatController.text}$e';
+                                                Navigator.pop(ctx);
+                                              },
+                                              child: Text(e, style: const TextStyle(fontSize: 28)),
+                                            ))
+                                        .toList(),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
                           child: const Icon(Icons.sentiment_satisfied_alt_rounded, color: Colors.white70, size: 20),
                         ),
                       ],

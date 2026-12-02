@@ -12,7 +12,10 @@ namespace VoiceTranslator.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/[controller]")]
-public sealed class UsersController(IApplicationDbContext dbContext, IUsernameValidator usernameValidator) : ControllerBase
+public sealed class UsersController(
+    IApplicationDbContext dbContext,
+    IUsernameValidator usernameValidator,
+    IPasswordHasher? passwordHasher = null) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> GetUsers(CancellationToken cancellationToken)
@@ -26,9 +29,9 @@ public sealed class UsersController(IApplicationDbContext dbContext, IUsernameVa
                 x.Email,
                 x.PreferredSourceLanguage,
                 x.PreferredTargetLanguage,
-                x.AvatarUrl ?? $"https://i.pravatar.cc/150?u={x.Id}",
-                x.CoverPhotoUrl ?? "https://images.unsplash.com/photo-1579546929518-9e396f3cc809?auto=format&fit=crop&w=1200&q=80",
-                x.Bio ?? "Living across languages with Voice Translator 🌌",
+                x.AvatarUrl,
+                x.CoverPhotoUrl,
+                x.Bio ?? string.Empty,
                 x.Country ?? "Global",
                 x.Username ?? ("@" + x.DisplayName.ToLower().Replace(" ", "")),
                 x.IsVerified,
@@ -72,7 +75,7 @@ public sealed class UsersController(IApplicationDbContext dbContext, IUsernameVa
                 Id = x.Id,
                 Name = x.DisplayName,
                 Username = x.Username ?? ("@" + x.DisplayName.ToLower().Replace(" ", "")),
-                AvatarUrl = x.AvatarUrl ?? $"https://i.pravatar.cc/150?u={x.Id}",
+                AvatarUrl = x.AvatarUrl,
                 Bio = x.Bio,
                 Country = x.Country ?? "Bangladesh",
                 IsVerified = x.IsVerified,
@@ -103,9 +106,9 @@ public sealed class UsersController(IApplicationDbContext dbContext, IUsernameVa
             user.Email,
             user.PreferredSourceLanguage,
             user.PreferredTargetLanguage,
-            user.AvatarUrl ?? $"https://i.pravatar.cc/150?u={user.Id}",
-            user.CoverPhotoUrl ?? "https://images.unsplash.com/photo-1579546929518-9e396f3cc809?auto=format&fit=crop&w=1200&q=80",
-            user.Bio ?? "Living across languages with Voice Translator 🌌",
+            user.AvatarUrl,
+            user.CoverPhotoUrl,
+            user.Bio ?? string.Empty,
             user.Country ?? "Bangladesh",
             user.Username ?? ("@" + user.DisplayName.ToLower().Replace(" ", "")),
             user.IsVerified,
@@ -160,9 +163,9 @@ public sealed class UsersController(IApplicationDbContext dbContext, IUsernameVa
             user.Email,
             user.PreferredSourceLanguage,
             user.PreferredTargetLanguage,
-            user.AvatarUrl ?? $"https://i.pravatar.cc/150?u={user.Id}",
-            user.CoverPhotoUrl ?? "https://images.unsplash.com/photo-1579546929518-9e396f3cc809?auto=format&fit=crop&w=1200&q=80",
-            user.Bio ?? "Living across languages with Voice Translator 🌌",
+            user.AvatarUrl,
+            user.CoverPhotoUrl,
+            user.Bio ?? string.Empty,
             user.Country ?? "Global",
             user.Username ?? ("@" + user.DisplayName.ToLower().Replace(" ", "")),
             user.IsVerified,
@@ -236,9 +239,9 @@ public sealed class UsersController(IApplicationDbContext dbContext, IUsernameVa
             user.Email,
             user.PreferredSourceLanguage,
             user.PreferredTargetLanguage,
-            user.AvatarUrl ?? $"https://i.pravatar.cc/150?u={user.Id}",
-            user.CoverPhotoUrl ?? "https://images.unsplash.com/photo-1579546929518-9e396f3cc809?auto=format&fit=crop&w=1200&q=80",
-            user.Bio ?? "Living across languages with Voice Translator 🌌",
+            user.AvatarUrl,
+            user.CoverPhotoUrl,
+            user.Bio ?? string.Empty,
             user.Country ?? "Global",
             user.Username ?? ("@" + normalized),
             user.IsVerified,
@@ -405,7 +408,7 @@ public sealed class UsersController(IApplicationDbContext dbContext, IUsernameVa
                         p.Id,
                         p.AuthorId,
                         AuthorName = p.Author != null ? p.Author.DisplayName : "User",
-                        AuthorAvatar = p.Author != null ? (p.Author.AvatarUrl ?? "https://i.pravatar.cc/150?img=3") : "https://i.pravatar.cc/150?img=3",
+                        AuthorAvatar = p.Author != null ? p.Author.AvatarUrl : null,
                         p.Content,
                         p.ImageUrl,
                         p.MediaUrlsJson,
@@ -462,9 +465,167 @@ public sealed class UsersController(IApplicationDbContext dbContext, IUsernameVa
         }
     }
 
+    [HttpGet("settings")]
+    public async Task<IActionResult> GetSettings(CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        var user = await dbContext.Users.AsNoTracking().FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
+        if (user is null) return NotFound("User not found.");
+
+        return Ok(new
+        {
+            user.Id,
+            user.Email,
+            user.IsPrivateProfile,
+            user.AllowDirectMessages,
+            user.ShowOnlineStatus,
+            user.ShowLastSeen,
+            user.TwoFactorEnabled,
+            user.NotificationSettingsJson,
+            user.PreferredSourceLanguage,
+            user.PreferredTargetLanguage,
+            user.LastLoginAt
+        });
+    }
+
+    [HttpPut("settings")]
+    [HttpPost("settings")]
+    public async Task<IActionResult> UpdateSettings([FromBody] UpdateUserSettingsRequest request, CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        var user = await dbContext.Users.FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
+        if (user is null) return NotFound("User not found.");
+
+        if (request.IsPrivateProfile.HasValue) user.IsPrivateProfile = request.IsPrivateProfile.Value;
+        if (!string.IsNullOrWhiteSpace(request.AllowDirectMessages)) user.AllowDirectMessages = request.AllowDirectMessages.Trim();
+        if (request.ShowOnlineStatus.HasValue) user.ShowOnlineStatus = request.ShowOnlineStatus.Value;
+        if (request.ShowLastSeen.HasValue) user.ShowLastSeen = request.ShowLastSeen.Value;
+        if (request.TwoFactorEnabled.HasValue) user.TwoFactorEnabled = request.TwoFactorEnabled.Value;
+        if (request.NotificationSettingsJson != null) user.NotificationSettingsJson = request.NotificationSettingsJson.Trim();
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return Ok(new
+        {
+            user.IsPrivateProfile,
+            user.AllowDirectMessages,
+            user.ShowOnlineStatus,
+            user.ShowLastSeen,
+            user.TwoFactorEnabled,
+            user.NotificationSettingsJson
+        });
+    }
+
+    [HttpPost("change-password")]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request, CancellationToken cancellationToken)
+    {
+        if (passwordHasher == null)
+            return StatusCode(500, "Password service unavailable.");
+        if (string.IsNullOrWhiteSpace(request.CurrentPassword) || string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 6)
+            return BadRequest("Current password and a new password of at least 6 characters are required.");
+
+        var userId = GetUserId();
+        var user = await dbContext.Users.FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
+        if (user is null) return NotFound("User not found.");
+
+        if (!passwordHasher.Verify(request.CurrentPassword, user.PasswordHash))
+            return BadRequest("Current password is incorrect.");
+
+        user.PasswordHash = passwordHasher.Hash(request.NewPassword);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return Ok(new { message = "Password updated successfully." });
+    }
+
+    [HttpGet("activity-log")]
+    public async Task<IActionResult> GetActivityLog([FromQuery] int limit = 30, CancellationToken cancellationToken = default)
+    {
+        var userId = GetUserId();
+        var take = Math.Clamp(limit, 1, 100);
+
+        var posts = await dbContext.ChannelPosts
+            .AsNoTracking()
+            .Where(p => p.AuthorId == userId)
+            .OrderByDescending(p => p.CreatedAt)
+            .Take(take)
+            .Select(p => new UserActivityEntryDto(p.Id, "Post", "Published a post", p.Content, p.CreatedAt))
+            .ToListAsync(cancellationToken);
+
+        var comments = await dbContext.PostComments
+            .AsNoTracking()
+            .Where(c => c.UserId == userId)
+            .OrderByDescending(c => c.CreatedAt)
+            .Take(take)
+            .Select(c => new UserActivityEntryDto(c.Id, "Comment", "Commented on a post", c.Content, c.CreatedAt))
+            .ToListAsync(cancellationToken);
+
+        var translations = await dbContext.TranslationLogs
+            .AsNoTracking()
+            .Where(t => t.SenderUserId == userId)
+            .OrderByDescending(t => t.CreatedAt)
+            .Take(take)
+            .Select(t => new UserActivityEntryDto(t.Id, "Translation", $"Translated {t.SourceLanguage} → {t.TargetLanguage}", t.TranslatedText, t.CreatedAt.UtcDateTime))
+            .ToListAsync(cancellationToken);
+
+        var combined = posts
+            .Concat(comments)
+            .Concat(translations)
+            .OrderByDescending(x => x.CreatedAt)
+            .Take(take)
+            .ToList();
+
+        return Ok(combined);
+    }
+
+    [HttpPost("deactivate")]
+    public async Task<IActionResult> DeactivateAccount([FromBody] DeactivateAccountRequest? request, CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        var user = await dbContext.Users.FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
+        if (user is null) return NotFound("User not found.");
+
+        user.IsDeactivated = true;
+        user.ShowOnlineStatus = false;
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return Ok(new { isDeactivated = true, reason = request?.Reason, message = "Account deactivated." });
+    }
+
+    [HttpDelete("me")]
+    public async Task<IActionResult> DeleteMyAccount(CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+        var user = await dbContext.Users.FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
+        if (user is null) return NotFound("User not found.");
+
+        user.IsDeactivated = true;
+        user.ShowOnlineStatus = false;
+        user.ShowLastSeen = false;
+        user.DisplayName = "Deleted User";
+        user.Bio = null;
+        user.AvatarUrl = null;
+        user.CoverPhotoUrl = null;
+        user.Email = $"deleted_{user.Id:N}@deleted.local";
+        user.Username = null;
+        user.NormalizedUsername = null;
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return Ok(new { deleted = true, message = "Account deleted and anonymized." });
+    }
+
     private Guid GetUserId()
     {
         var val = User.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
         return Guid.TryParse(val, out var id) ? id : Guid.Empty;
     }
 }
+
+public record UpdateUserSettingsRequest(
+    bool? IsPrivateProfile = null,
+    string? AllowDirectMessages = null,
+    bool? ShowOnlineStatus = null,
+    bool? ShowLastSeen = null,
+    bool? TwoFactorEnabled = null,
+    string? NotificationSettingsJson = null
+);
+
+public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+public record DeactivateAccountRequest(string? Reason = null);
+public record UserActivityEntryDto(Guid Id, string ActivityType, string Title, string Details, DateTime CreatedAt);

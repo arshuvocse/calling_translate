@@ -238,22 +238,49 @@ public sealed class SocialRelationsController(IApplicationDbContext dbContext) :
     public async Task<IActionResult> GetFriendRequests(CancellationToken ct = default)
     {
         var currentUserId = GetUserId();
-        var requests = await dbContext.FriendRequests
+        var myFriendIds = (await dbContext.FriendRequests
+            .AsNoTracking()
+            .Where(f => (f.ReceiverUserId == currentUserId || f.SenderUserId == currentUserId) && f.Status == "Accepted")
+            .Select(f => f.SenderUserId == currentUserId ? f.ReceiverUserId : f.SenderUserId)
+            .Distinct()
+            .ToListAsync(ct)).ToHashSet();
+
+        var rawRequests = await dbContext.FriendRequests
             .AsNoTracking()
             .Where(f => f.ReceiverUserId == currentUserId && f.Status == "Pending")
             .OrderByDescending(f => f.CreatedAt)
             .Include(f => f.SenderUser)
-            .Select(f => new
+            .ToListAsync(ct);
+
+        var senderIds = rawRequests.Select(r => r.SenderUserId).Distinct().ToList();
+        var senderFriendPairs = senderIds.Count > 0
+            ? await dbContext.FriendRequests
+                .AsNoTracking()
+                .Where(f => f.Status == "Accepted" && (senderIds.Contains(f.SenderUserId) || senderIds.Contains(f.ReceiverUserId)))
+                .Select(f => new { f.SenderUserId, f.ReceiverUserId })
+                .ToListAsync(ct)
+            : [];
+
+        var requests = rawRequests.Select(f =>
+        {
+            var theirFriends = senderFriendPairs
+                .Where(p => p.SenderUserId == f.SenderUserId || p.ReceiverUserId == f.SenderUserId)
+                .Select(p => p.SenderUserId == f.SenderUserId ? p.ReceiverUserId : p.SenderUserId)
+                .ToHashSet();
+            var mutualCount = myFriendIds.Intersect(theirFriends).Count();
+
+            return new
             {
                 id = f.Id,
                 senderUserId = f.SenderUserId,
                 displayName = f.SenderUser != null ? f.SenderUser.DisplayName : "User",
-                avatarUrl = f.SenderUser != null ? f.SenderUser.AvatarUrl : null,
+                avatarUrl = f.SenderUser?.AvatarUrl,
                 createdAt = f.CreatedAt,
-                mutualFriendsCount = 5,
+                mutualFriendsCount = mutualCount,
                 status = f.Status
-            })
-            .ToListAsync(ct);
+            };
+        }).ToList();
+
         return Ok(requests);
     }
 
@@ -305,28 +332,54 @@ public sealed class SocialRelationsController(IApplicationDbContext dbContext) :
     public async Task<IActionResult> GetFriendSuggestions(CancellationToken ct = default)
     {
         var currentUserId = GetUserId();
-        var existingFriendIds = await dbContext.FriendRequests
+        var allRelations = await dbContext.FriendRequests
             .AsNoTracking()
-            .Where(f => (f.ReceiverUserId == currentUserId || f.SenderUserId == currentUserId))
-            .Select(f => f.SenderUserId == currentUserId ? f.ReceiverUserId : f.SenderUserId)
+            .Where(f => f.ReceiverUserId == currentUserId || f.SenderUserId == currentUserId)
+            .Select(f => new { f.SenderUserId, f.ReceiverUserId, f.Status })
             .ToListAsync(ct);
 
-        var suggestions = await dbContext.Users
+        var existingFriendIds = allRelations
+            .Select(f => f.SenderUserId == currentUserId ? f.ReceiverUserId : f.SenderUserId)
+            .ToList();
+
+        var myAcceptedFriends = allRelations
+            .Where(f => f.Status == "Accepted")
+            .Select(f => f.SenderUserId == currentUserId ? f.ReceiverUserId : f.SenderUserId)
+            .ToHashSet();
+
+        var candidateUsers = await dbContext.Users
             .AsNoTracking()
-            .Where(u => u.Id != currentUserId && !existingFriendIds.Contains(u.Id))
+            .Where(u => u.Id != currentUserId && !existingFriendIds.Contains(u.Id) && !u.IsDeactivated)
             .Take(25)
-            .Select(u => new
+            .ToListAsync(ct);
+
+        var candidateIds = candidateUsers.Select(u => u.Id).ToList();
+        var candidatePairs = candidateIds.Count > 0
+            ? await dbContext.FriendRequests
+                .AsNoTracking()
+                .Where(f => f.Status == "Accepted" && (candidateIds.Contains(f.SenderUserId) || candidateIds.Contains(f.ReceiverUserId)))
+                .Select(f => new { f.SenderUserId, f.ReceiverUserId })
+                .ToListAsync(ct)
+            : [];
+
+        var suggestions = candidateUsers.Select(u =>
+        {
+            var theirFriends = candidatePairs
+                .Where(p => p.SenderUserId == u.Id || p.ReceiverUserId == u.Id)
+                .Select(p => p.SenderUserId == u.Id ? p.ReceiverUserId : p.SenderUserId)
+                .ToHashSet();
+            return new
             {
                 id = u.Id,
                 displayName = u.DisplayName,
                 username = u.Username ?? ("@" + u.DisplayName.ToLower().Replace(" ", "")),
                 avatarUrl = u.AvatarUrl,
-                mutualFriendsCount = 3,
+                mutualFriendsCount = myAcceptedFriends.Intersect(theirFriends).Count(),
                 isOnline = u.ShowOnlineStatus,
                 country = u.Country ?? "Global",
                 preferredSourceLanguage = u.PreferredSourceLanguage ?? "bn-BD"
-            })
-            .ToListAsync(ct);
+            };
+        }).ToList();
         return Ok(suggestions);
     }
 
@@ -349,7 +402,7 @@ public sealed class SocialRelationsController(IApplicationDbContext dbContext) :
 
         var nearbyUsers = await dbContext.Users
             .AsNoTracking()
-            .Where(u => u.Id != currentUserId)
+            .Where(u => u.Id != currentUserId && !u.IsDeactivated)
             .OrderByDescending(u => u.Country == userCountry)
             .ThenByDescending(u => u.ShowOnlineStatus)
             .Take(30)
@@ -364,7 +417,7 @@ public sealed class SocialRelationsController(IApplicationDbContext dbContext) :
                 preferredSourceLanguage = u.PreferredSourceLanguage ?? "bn-BD",
                 isFriend = existingFriendIds.Contains(u.Id),
                 isOnline = u.ShowOnlineStatus,
-                distanceKm = Math.Round(new Random(u.Id.GetHashCode()).NextDouble() * 15.0 + 0.5, 1)
+                distanceKm = (double?)null
             })
             .ToListAsync(ct);
 
@@ -379,6 +432,91 @@ public sealed class SocialRelationsController(IApplicationDbContext dbContext) :
     }
 
     // 4. Block / Unblock & Mute
+    [HttpGet("blocked")]
+    public async Task<IActionResult> GetBlockedUsers(CancellationToken ct = default)
+    {
+        var currentUserId = GetUserId();
+        var blocked = await dbContext.BlockedUsers
+            .AsNoTracking()
+            .Where(b => b.UserId == currentUserId)
+            .OrderByDescending(b => b.CreatedAt)
+            .Join(dbContext.Users.AsNoTracking(),
+                b => b.BlockedUserId,
+                u => u.Id,
+                (b, u) => new
+                {
+                    id = u.Id,
+                    displayName = u.DisplayName,
+                    username = u.Username ?? ("@" + u.DisplayName.ToLower().Replace(" ", "")),
+                    avatarUrl = u.AvatarUrl,
+                    blockedAt = b.CreatedAt
+                })
+            .ToListAsync(ct);
+
+        return Ok(blocked);
+    }
+
+    [HttpGet("followers")]
+    public async Task<IActionResult> GetFollowers([FromQuery] Guid? userId = null, CancellationToken ct = default)
+    {
+        var currentUserId = GetUserId();
+        var targetId = userId ?? currentUserId;
+        var myFollowing = (await dbContext.UserFollowers
+            .AsNoTracking()
+            .Where(f => f.FollowerUserId == currentUserId)
+            .Select(f => f.FollowingUserId)
+            .ToListAsync(ct)).ToHashSet();
+
+        var followers = await dbContext.UserFollowers
+            .AsNoTracking()
+            .Where(f => f.FollowingUserId == targetId)
+            .Join(dbContext.Users.AsNoTracking(),
+                f => f.FollowerUserId,
+                u => u.Id,
+                (f, u) => new
+                {
+                    id = u.Id,
+                    displayName = u.DisplayName,
+                    username = u.Username ?? ("@" + u.DisplayName.ToLower().Replace(" ", "")),
+                    avatarUrl = u.AvatarUrl,
+                    bio = u.Bio,
+                    isVerified = u.IsVerified,
+                    isFollowingBack = myFollowing.Contains(u.Id),
+                    followedAt = f.CreatedAt
+                })
+            .ToListAsync(ct);
+
+        return Ok(followers);
+    }
+
+    [HttpGet("following")]
+    public async Task<IActionResult> GetFollowing([FromQuery] Guid? userId = null, CancellationToken ct = default)
+    {
+        var currentUserId = GetUserId();
+        var targetId = userId ?? currentUserId;
+
+        var following = await dbContext.UserFollowers
+            .AsNoTracking()
+            .Where(f => f.FollowerUserId == targetId)
+            .Join(dbContext.Users.AsNoTracking(),
+                f => f.FollowingUserId,
+                u => u.Id,
+                (f, u) => new
+                {
+                    id = u.Id,
+                    displayName = u.DisplayName,
+                    username = u.Username ?? ("@" + u.DisplayName.ToLower().Replace(" ", "")),
+                    avatarUrl = u.AvatarUrl,
+                    bio = u.Bio,
+                    isVerified = u.IsVerified,
+                    isFollowing = true,
+                    followedAt = f.CreatedAt
+                })
+            .ToListAsync(ct);
+
+        return Ok(following);
+    }
+
     [HttpPost("block/{targetUserId:guid}")]
     public async Task<IActionResult> ToggleBlock(Guid targetUserId, CancellationToken ct = default)
     {

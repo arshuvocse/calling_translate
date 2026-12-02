@@ -13,7 +13,6 @@ class MarketPlaceService extends ChangeNotifier {
   bool get isSyncing => _isSyncing;
 
   MarketPlaceService._internal() {
-    _initializeData();
     _loadPersistedData();
   }
 
@@ -89,160 +88,21 @@ class MarketPlaceService extends ChangeNotifier {
 
   List<MarketCategoryModel> get categories => _categories;
 
-  void _initializeData() {
-    _listings.addAll([
-      MarketListingModel(
-        id: 'item-iphone-13',
-        title: 'iPhone 13 Pro Max',
-        price: 95000,
-        category: 'Mobiles & Tablets',
-        type: 'Sell',
-        condition: 'New',
-        location: 'Dhaka',
-        description: 'iPhone 13 Pro Max 256GB\nOriginal product, box with all accessories.\nNo scratch, used only 3 months. Battery Health 98%.',
-        images: [
-          'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=800&q=80',
-          'https://images.unsplash.com/photo-1592750475338-74b7b21085ab?auto=format&fit=crop&w=800&q=80',
-          'https://images.unsplash.com/photo-1565849904461-04a58ad377e0?auto=format&fit=crop&w=800&q=80',
-        ],
-        sellerId: 'user-kisma',
-        sellerName: 'Kisma Begum',
-        sellerAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
-        specs: {
-          'Condition': 'New',
-          'Brand': 'Apple',
-          'RAM': '6 GB',
-          'Storage': '256 GB',
-          'Color': 'Sierra Blue',
-        },
-        viewsCount: 540,
-        likesCount: 42,
-        isFeatured: true,
-        createdAt: DateTime.now().subtract(const Duration(hours: 3)),
-      ),
-      MarketListingModel(
-        id: 'item-sofa-set',
-        title: 'Sofa Set (5 seater)',
-        price: 18000,
-        category: 'Furniture',
-        type: 'Sell',
-        condition: 'Used',
-        location: 'Dhaka',
-        description: '5 seater comfortable premium fabric sofa set. Excellent condition without stains. Selling due to relocation.',
-        images: [
-          'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=800&q=80',
-          'https://images.unsplash.com/photo-1493663284031-b7e3aefcae8e?auto=format&fit=crop&w=800&q=80',
-        ],
-        sellerId: 'user-rahim',
-        sellerName: 'Rahim Chowdhury',
-        sellerAvatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=300&q=80',
-        specs: {
-          'Condition': 'Used',
-          'Material': 'Solid Teak & Fabric',
-          'Color': 'Warm Beige',
-          'Seating': '3 + 1 + 1',
-        },
-        viewsCount: 310,
-        likesCount: 18,
-        isFeatured: true,
-        createdAt: DateTime.now().subtract(const Duration(days: 1)),
-      ),
-      MarketListingModel(
-        id: 'item-womens-dress',
-        title: "Women's Designer Dress",
-        price: 1200,
-        category: 'Fashion & Clothing',
-        type: 'Sell',
-        condition: 'New',
-        location: 'Dhaka',
-        description: 'Brand new Eid collection three-piece. Soft georgette fabric with detailed embroidery work. Size: Free.',
-        images: [
-          'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?auto=format&fit=crop&w=800&q=80',
-          'https://images.unsplash.com/photo-1496747611176-843222e1e57c?auto=format&fit=crop&w=800&q=80',
-        ],
-        sellerId: 'user-tasnim',
-        sellerName: 'Tasnim Fashion',
-        sellerAvatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=300&q=80',
-        specs: {
-          'Condition': 'New',
-          'Fabric': 'Georgette & Cotton',
-          'Color': 'Crimson Red',
-        },
-        viewsCount: 220,
-        likesCount: 31,
-        isFeatured: true,
-        createdAt: DateTime.now().subtract(const Duration(days: 2)),
-      ),
-      MarketListingModel(
-        id: 'item-mens-jacket',
-        title: "Men's Bomber Jacket",
-        price: 1500,
-        category: 'Fashion & Clothing',
-        type: 'Sell',
-        condition: 'New',
-        location: 'Dhaka',
-        description: 'Windproof stylish winter bomber jacket for men. Water resistant with comfortable inner lining.',
-        images: [
-          'https://images.unsplash.com/photo-1551028719-00167b16eac5?auto=format&fit=crop&w=800&q=80',
-        ],
-        sellerId: 'user-style',
-        sellerName: 'Style Hub',
-        sellerAvatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&q=80',
-        specs: {
-          'Condition': 'New',
-          'Size': 'XL',
-          'Color': 'Navy Black',
-        },
-        viewsCount: 180,
-        likesCount: 14,
-        isFeatured: false,
-        createdAt: DateTime.now().subtract(const Duration(days: 3)),
-      ),
-      MarketListingModel(
-        id: 'item-laptop-i5',
-        title: 'Dell Inspiron (Core i5 11th Gen)',
-        price: 32000,
-        category: 'Electronics & Computers',
-        type: 'Sell',
-        condition: 'Used',
-        location: 'Dhaka',
-        description: 'Intel Core i5 11th Gen, 8GB DDR4 RAM, 512GB NVMe SSD, 15.6" FHD display. 3 hours battery backup. Fresh condition.',
-        images: [
-          'https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=800&q=80',
-        ],
-        sellerId: 'user-tech',
-        sellerName: 'Tech World BD',
-        sellerAvatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=300&q=80',
-        specs: {
-          'Condition': 'Used',
-          'Processor': 'Intel Core i5',
-          'RAM': '8 GB',
-          'SSD': '512 GB',
-        },
-        viewsCount: 420,
-        likesCount: 26,
-        isFeatured: false,
-        createdAt: DateTime.now().subtract(const Duration(days: 4)),
-      ),
-    ]);
-  }
-
   Future<void> syncFromServer({String? token}) async {
     if (_isSyncing) return;
     _isSyncing = true;
     try {
       final rawList = await _api.fetchMarketListings(token: token);
-      if (rawList.isNotEmpty) {
-        final serverModels = rawList.map(MarketListingModel.fromJson).toList();
-        final serverIds = serverModels.map((m) => m.id).toSet();
-        final localCustom = _listings.where((l) => l.id.startsWith('market-item-') && !serverIds.contains(l.id));
-        _listings
-          ..clear()
-          ..addAll(localCustom)
-          ..addAll(serverModels);
-        notifyListeners();
-      }
-    } catch (_) {
+      final serverModels = rawList.map(MarketListingModel.fromJson).toList();
+      final serverIds = serverModels.map((m) => m.id).toSet();
+      final localCustom = _listings.where((l) => l.id.startsWith('market-item-') && !serverIds.contains(l.id));
+      _listings
+        ..clear()
+        ..addAll(localCustom)
+        ..addAll(serverModels);
+      notifyListeners();
+    } catch (e) {
+      debugPrint('MarketPlaceService syncFromServer error: $e');
     } finally {
       _isSyncing = false;
     }

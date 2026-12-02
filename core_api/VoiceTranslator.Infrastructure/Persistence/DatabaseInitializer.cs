@@ -72,6 +72,10 @@ IF COL_LENGTH('dbo.tbltrans_Users', 'AllowDirectMessages') IS NULL ALTER TABLE d
 IF COL_LENGTH('dbo.tbltrans_Users', 'ShowOnlineStatus') IS NULL ALTER TABLE dbo.tbltrans_Users ADD ShowOnlineStatus BIT NOT NULL DEFAULT 1;
 IF COL_LENGTH('dbo.tbltrans_Users', 'ShowLastSeen') IS NULL ALTER TABLE dbo.tbltrans_Users ADD ShowLastSeen BIT NOT NULL DEFAULT 1;
 IF COL_LENGTH('dbo.tbltrans_Users', 'LastLoginAt') IS NULL ALTER TABLE dbo.tbltrans_Users ADD LastLoginAt DATETIMEOFFSET NULL;
+IF COL_LENGTH('dbo.tbltrans_Users', 'Role') IS NULL ALTER TABLE dbo.tbltrans_Users ADD Role NVARCHAR(32) NOT NULL DEFAULT 'User';
+IF COL_LENGTH('dbo.tbltrans_Users', 'IsDeactivated') IS NULL ALTER TABLE dbo.tbltrans_Users ADD IsDeactivated BIT NOT NULL DEFAULT 0;
+IF COL_LENGTH('dbo.tbltrans_Users', 'TwoFactorEnabled') IS NULL ALTER TABLE dbo.tbltrans_Users ADD TwoFactorEnabled BIT NOT NULL DEFAULT 0;
+IF COL_LENGTH('dbo.tbltrans_Users', 'NotificationSettingsJson') IS NULL ALTER TABLE dbo.tbltrans_Users ADD NotificationSettingsJson NVARCHAR(MAX) NULL;
 """, cancellationToken);
 
         // Username History Table
@@ -1233,7 +1237,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SELECT ls.Id, ls.ChannelId, c.Name AS ChannelName, u.DisplayName AS HostName,
-           'https://i.pravatar.cc/150?img=8' AS HostAvatar,
+           u.AvatarUrl AS HostAvatar,
            ls.Title, ls.Category, ls.StreamKey, ls.Status, ls.ViewersCount, ls.StartedAt
     FROM dbo.tbltrans_LiveStreams ls
     LEFT JOIN dbo.tbltrans_Channels c ON ls.ChannelId = c.Id
@@ -2088,6 +2092,23 @@ BEGIN
         ON dbo.tbltrans_MarketListings (Category, CreatedAt DESC);
     CREATE NONCLUSTERED INDEX IX_tbltrans_MarketListings_Seller
         ON dbo.tbltrans_MarketListings (SellerId, CreatedAt DESC);
+END
+
+IF OBJECT_ID('dbo.tbltrans_LiveStreamChats', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbltrans_LiveStreamChats (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_LiveStreamChats PRIMARY KEY DEFAULT NEWID(),
+        LiveStreamId UNIQUEIDENTIFIER NOT NULL,
+        SenderUserId UNIQUEIDENTIFIER NOT NULL,
+        SenderName NVARCHAR(150) NOT NULL,
+        SenderAvatar NVARCHAR(500) NULL,
+        Message NVARCHAR(2000) NOT NULL,
+        SentAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_tbltrans_LiveStreamChats_LiveStreams FOREIGN KEY (LiveStreamId) REFERENCES dbo.tbltrans_LiveStreams(Id) ON DELETE CASCADE,
+        CONSTRAINT FK_tbltrans_LiveStreamChats_Users FOREIGN KEY (SenderUserId) REFERENCES dbo.tbltrans_Users(Id)
+    );
+    CREATE NONCLUSTERED INDEX IX_tbltrans_LiveStreamChats_StreamSent
+        ON dbo.tbltrans_LiveStreamChats (LiveStreamId, SentAt ASC);
 END
 """, cancellationToken);
 

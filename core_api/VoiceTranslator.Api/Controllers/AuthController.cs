@@ -92,6 +92,9 @@ public sealed class AuthController(
         if (user is null || !passwordHasher.Verify(request.Password, user.PasswordHash))
             return Unauthorized("Invalid email/username or password.");
 
+        if (user.IsDeactivated)
+            return Unauthorized("This account has been deactivated.");
+
         user.LastLoginAt = DateTimeOffset.UtcNow;
         await dbContext.SaveChangesAsync(cancellationToken);
 

@@ -222,7 +222,7 @@ class _SocialLinksScreenState extends State<SocialLinksScreen> {
           ),
         );
       },
-    );
+    ).whenComplete(() => controller.dispose());
   }
 
   void _showAddCustomLinkDialog() {
@@ -310,7 +310,10 @@ class _SocialLinksScreenState extends State<SocialLinksScreen> {
           ),
         );
       },
-    );
+    ).whenComplete(() {
+      nameController.dispose();
+      urlController.dispose();
+    });
   }
 
   @override

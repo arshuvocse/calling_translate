@@ -1,3 +1,5 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -8,11 +10,43 @@ namespace VoiceTranslator.Api.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize]
-public sealed class AdminController(IApplicationDbContext dbContext) : ControllerBase
+public sealed class AdminController(
+    IApplicationDbContext dbContext,
+    IConfiguration? configuration = null) : ControllerBase
 {
+    private async Task<bool> IsAdminAsync(CancellationToken ct)
+    {
+        if (User.IsInRole("Admin")) return true;
+
+        var sub = User.FindFirstValue(JwtRegisteredClaimNames.Sub)
+                  ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(sub, out var userId) || userId == Guid.Empty) return false;
+
+        var user = await dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new { u.Role, u.Email })
+            .FirstOrDefaultAsync(ct);
+
+        if (user == null) return false;
+        if (string.Equals(user.Role, "Admin", StringComparison.OrdinalIgnoreCase)) return true;
+
+        var adminEmails = configuration?["Admin:Emails"];
+        if (!string.IsNullOrWhiteSpace(adminEmails))
+        {
+            var allowed = adminEmails.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (allowed.Any(e => string.Equals(e, user.Email, StringComparison.OrdinalIgnoreCase)))
+                return true;
+        }
+
+        return false;
+    }
+
     [HttpGet("dashboard")]
     public async Task<IActionResult> GetDashboardMetrics(CancellationToken ct = default)
     {
+        if (!await IsAdminAsync(ct)) return Forbid();
+
         var totalUsers = await dbContext.Users.CountAsync(ct);
         var totalChannels = await dbContext.Channels.CountAsync(ct);
         var totalPosts = await dbContext.ChannelPosts.CountAsync(ct);
@@ -24,7 +58,7 @@ public sealed class AdminController(IApplicationDbContext dbContext) : Controlle
         var recentReports = await dbContext.Reports
             .AsNoTracking()
             .OrderByDescending(r => r.CreatedAt)
-            .Take(10)
+            .Take(20)
             .Select(r => new
             {
                 r.Id,
@@ -53,6 +87,8 @@ public sealed class AdminController(IApplicationDbContext dbContext) : Controlle
     [HttpPost("reports/{id:guid}/resolve")]
     public async Task<IActionResult> ResolveReport(Guid id, [FromBody] ResolveReportRequest request, CancellationToken ct = default)
     {
+        if (!await IsAdminAsync(ct)) return Forbid();
+
         var report = await dbContext.Reports.FirstOrDefaultAsync(r => r.Id == id, ct);
         if (report == null) return NotFound("Report not found.");
 
@@ -87,6 +123,8 @@ public sealed class AdminController(IApplicationDbContext dbContext) : Controlle
     [HttpPost("content/{contentType}/{id:guid}/remove")]
     public async Task<IActionResult> RemoveContent(string contentType, Guid id, CancellationToken ct = default)
     {
+        if (!await IsAdminAsync(ct)) return Forbid();
+
         switch (contentType.ToLower())
         {
             case "post":

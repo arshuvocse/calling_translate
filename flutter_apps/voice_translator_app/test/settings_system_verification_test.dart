@@ -184,32 +184,31 @@ void main() {
     expect(find.text('Notifications'), findsNothing);
   });
 
-  testWidgets('BlockedUsersScreen renders and shows unblock dialog', (tester) async {
+  testWidgets('BlockedUsersScreen renders empty state and opens block sheet cleanly', (tester) async {
     await tester.pumpWidget(_wrap(const BlockedUsersScreen()));
     await tester.pump();
 
     expect(find.text('Blocked Users'), findsOneWidget);
     expect(find.text('Blocked People'), findsOneWidget);
+    expect(find.text('No blocked users'), findsOneWidget);
     expect(find.text('Block Someone'), findsOneWidget);
 
-    // Tap unblock on first user
-    expect(find.text('Unblock'), findsWidgets);
-    await tester.tap(find.text('Unblock').first);
-    await tester.pump();
+    await tester.tap(find.text('Block Someone'));
+    await tester.pumpAndSettle();
 
-    expect(find.text('Cancel'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
-    await tester.pump();
+    expect(find.text('Search by name or username'), findsOneWidget);
   });
 
-  testWidgets('PostReachScreen renders Overview chart, 12,450 stat, and tabs', (tester) async {
+  testWidgets('PostReachScreen renders dynamic metrics with 0 fabricated defaults', (tester) async {
     await tester.pumpWidget(_wrap(const PostReachScreen()));
     await tester.pump();
 
     expect(find.text('Post Reach'), findsOneWidget);
     expect(find.text('Total Reach'), findsOneWidget);
-    expect(find.text('12,450'), findsOneWidget);
-    expect(find.text('+21% last 7 days'), findsOneWidget);
+    expect(find.text('12,450'), findsNothing);
+    expect(find.text('+21% last 7 days'), findsNothing);
+    expect(find.text('0'), findsWidgets);
+    expect(find.text('Last 7 days'), findsOneWidget);
     expect(find.text('Top Posts'), findsWidgets);
     expect(find.text('Audience'), findsOneWidget);
   });

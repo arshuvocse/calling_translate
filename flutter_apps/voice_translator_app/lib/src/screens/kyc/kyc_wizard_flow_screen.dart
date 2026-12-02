@@ -34,15 +34,15 @@ class _KycWizardFlowScreenState extends State<KycWizardFlowScreen> {
   bool _isCheckingCaptcha = false;
 
   // Step 2: Personal Information
-  final TextEditingController _fullNameController = TextEditingController(text: 'John Smith');
+  final TextEditingController _fullNameController = TextEditingController();
   DateTime _dob = DateTime(1995, 1, 12);
   String _gender = 'Male';
   String _nationality = 'United States';
 
   // Step 3: Document Upload
   String _documentType = 'Passport'; // Passport, National ID, Driver's License
-  String _frontImageUrl = 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=400';
-  String _backImageUrl = 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=400';
+  String _frontImageUrl = '';
+  String _backImageUrl = '';
 
   // Step 4: Passkey Verification
   bool _passkeyVerified = false;
@@ -758,7 +758,7 @@ class _KycWizardFlowScreenState extends State<KycWizardFlowScreen> {
         TextField(
           controller: _fullNameController,
           decoration: InputDecoration(
-            hintText: 'John Smith',
+            hintText: 'Enter your full legal name',
             prefixIcon: const Icon(Icons.person_outline, color: Color(0xFF64748B)),
             filled: true,
             fillColor: Colors.white,

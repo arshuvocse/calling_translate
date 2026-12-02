@@ -1687,50 +1687,74 @@ class ApiClient {
 
   // ── MeshConnect API ────────────────────────────────────────────────────────
 
-  Future<List<Map<String, dynamic>>> fetchNearbyMeshDevices() async {
+  Future<List<Map<String, dynamic>>> fetchNearbyMeshDevices({String? token}) async {
     try {
-      final response = await http.get(AppConfig.api('/api/mesh/devices'));
+      final response = await http.get(
+        AppConfig.api('/api/mesh/devices'),
+        headers: {
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
+      );
       if (response.statusCode < 400) {
         final list = jsonDecode(response.body) as List<dynamic>;
         return list.map((x) => x as Map<String, dynamic>).toList();
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('fetchNearbyMeshDevices error: $e');
+    }
     return [];
   }
 
-  Future<bool> rescanMeshDevices() async {
+  Future<bool> rescanMeshDevices({String? token}) async {
     try {
       final response = await http.post(
         AppConfig.api('/api/mesh/devices/rescan'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
       );
       return response.statusCode < 400;
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('rescanMeshDevices error: $e');
+    }
     return false;
   }
 
-  Future<List<Map<String, dynamic>>> fetchMeshConversations({String? category}) async {
+  Future<List<Map<String, dynamic>>> fetchMeshConversations({String? category, String? token}) async {
     try {
       final uri = AppConfig.api('/api/mesh/conversations${category != null ? "?category=$category" : ""}');
-      final response = await http.get(uri);
-      if (response.statusCode < 400) {
-        final list = jsonDecode(response.body) as List<dynamic>;
-        return list.map((x) => x as Map<String, dynamic>).toList();
-      }
-    } catch (_) {}
-    return [];
-  }
-
-  Future<List<Map<String, dynamic>>> fetchMeshMessages(String conversationId) async {
-    try {
       final response = await http.get(
-        AppConfig.api('/api/mesh/conversations/$conversationId/messages'),
+        uri,
+        headers: {
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
       );
       if (response.statusCode < 400) {
         final list = jsonDecode(response.body) as List<dynamic>;
         return list.map((x) => x as Map<String, dynamic>).toList();
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('fetchMeshConversations error: $e');
+    }
+    return [];
+  }
+
+  Future<List<Map<String, dynamic>>> fetchMeshMessages(String conversationId, {String? token}) async {
+    try {
+      final response = await http.get(
+        AppConfig.api('/api/mesh/conversations/$conversationId/messages'),
+        headers: {
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
+      );
+      if (response.statusCode < 400) {
+        final list = jsonDecode(response.body) as List<dynamic>;
+        return list.map((x) => x as Map<String, dynamic>).toList();
+      }
+    } catch (e) {
+      debugPrint('fetchMeshMessages error: $e');
+    }
     return [];
   }
 
@@ -1740,11 +1764,15 @@ class ApiClient {
     required String senderName,
     required String content,
     bool isEncrypted = true,
+    String? token,
   }) async {
     try {
       final response = await http.post(
         AppConfig.api('/api/mesh/conversations/$conversationId/messages'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
         body: jsonEncode({
           'senderDeviceId': senderDeviceId,
           'senderName': senderName,
@@ -1753,7 +1781,9 @@ class ApiClient {
         }),
       );
       return response.statusCode < 400;
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('sendMeshMessage error: $e');
+    }
     return false;
   }
 
@@ -1765,12 +1795,16 @@ class ApiClient {
     required double latitude,
     required double longitude,
     double altitudeMeters = 12.0,
-    String locationAddress = 'Mirpur, Dhaka, Bangladesh',
+    String locationAddress = 'Local Mesh Range',
+    String? token,
   }) async {
     try {
       final response = await http.post(
         AppConfig.api('/api/mesh/sos'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
         body: jsonEncode({
           'alertId': alertId,
           'senderDeviceId': senderDeviceId,
@@ -1783,7 +1817,9 @@ class ApiClient {
         }),
       );
       return response.statusCode < 400;
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('sendMeshSosAlert error: $e');
+    }
     return false;
   }
 
@@ -1807,52 +1843,9 @@ class ApiClient {
         _cachedBoostWallet = wallet;
         return wallet;
       }
-    } catch (_) {}
-
-    // Resilient fallback to dynamic cache or default seed
-    _cachedBoostWallet ??= BoostWalletModel(
-      userId: 'demo-creator-1',
-      balanceUsd: 12.50,
-      balanceBdt: 1500.00,
-      totalDepositedUsd: 25.00,
-      totalSpentUsd: 12.50,
-      currency: 'USD',
-      transactions: [
-        BoostTransactionModel(
-          id: 'txn-1',
-          userId: 'demo-creator-1',
-          transactionType: 'TopUp',
-          amountUsd: 10.00,
-          paymentMethod: 'PayPal',
-          referenceId: 'TXN-PAYPAL-1024',
-          status: 'Completed',
-          description: 'Added via PayPal',
-          createdAt: DateTime.now().subtract(const Duration(hours: 2)),
-        ),
-        BoostTransactionModel(
-          id: 'txn-2',
-          userId: 'demo-creator-1',
-          transactionType: 'AdSpend',
-          amountUsd: 5.00,
-          paymentMethod: 'Wallet',
-          referenceId: 'BOOST-AD-7701',
-          status: 'Completed',
-          description: 'Ad Spend - Dhaka Campaign',
-          createdAt: DateTime.now().subtract(const Duration(minutes: 45)),
-        ),
-        BoostTransactionModel(
-          id: 'txn-3',
-          userId: 'demo-creator-1',
-          transactionType: 'AdSpend',
-          amountUsd: 5.00,
-          paymentMethod: 'Wallet',
-          referenceId: 'BOOST-AD-7702',
-          status: 'Completed',
-          description: 'Ad Spend - Video Boost',
-          createdAt: DateTime.now().subtract(const Duration(days: 4)),
-        ),
-      ],
-    );
+    } catch (e) {
+      debugPrint('fetchBoostWallet error: $e');
+    }
     return _cachedBoostWallet;
   }
 
@@ -1996,72 +1989,10 @@ class ApiClient {
         _cachedBoostCampaigns.insert(0, campaign);
         return campaign;
       }
-    } catch (_) {}
-
-    // Resilient local campaign creation
-    final estMin = budgetUsd >= 10 ? 5000 : 2000;
-    final estMax = budgetUsd >= 10 ? 15000 : 6000;
-    final campaignId = 'camp-${DateTime.now().millisecondsSinceEpoch}';
-
-    final campaign = BoostCampaignModel(
-      id: campaignId,
-      postId: postId,
-      userId: 'demo-creator-1',
-      budgetUsd: budgetUsd,
-      durationDays: durationDays,
-      estimatedReachMin: estMin,
-      estimatedReachMax: estMax,
-      targetLocation: targetLocation,
-      targetRadiusKm: targetRadiusKm,
-      targetAgeMin: targetAgeMin,
-      targetAgeMax: targetAgeMax,
-      targetGender: targetGender,
-      targetLanguages: targetLanguages,
-      targetInterests: targetInterests,
-      paymentMethod: paymentMethod,
-      paymentStatus: 'Completed',
-      campaignStatus: 'Active',
-      currentReach: (estMin * 0.45).round(),
-      currentImpressions: (estMin * 1.2).round(),
-      currentEngagement: (estMin * 0.12).round(),
-      currentClicks: (estMin * 0.04).round(),
-      spentUsd: budgetUsd * 0.35,
-      postTitle: postTitle,
-      postImageUrl: postImageUrl,
-      createdAt: DateTime.now(),
-      approvedAt: DateTime.now(),
-      expiresAt: DateTime.now().add(Duration(days: durationDays)),
-    );
-
-    _cachedBoostCampaigns.insert(0, campaign);
-
-    // Update wallet deduction & transaction
-    final currentWallet = await fetchBoostWallet(token: token);
-    if (currentWallet != null) {
-      final newTx = BoostTransactionModel(
-        id: 'txn-boost-${DateTime.now().millisecondsSinceEpoch}',
-        userId: currentWallet.userId,
-        transactionType: 'AdSpend',
-        amountUsd: budgetUsd,
-        paymentMethod: paymentMethod,
-        referenceId: 'BOOST-${campaignId.substring(campaignId.length - 8).toUpperCase()}',
-        status: 'Completed',
-        description: 'Ad Spend - Boost on $targetLocation',
-        createdAt: DateTime.now(),
-      );
-      final newBal = (currentWallet.balanceUsd >= budgetUsd) ? (currentWallet.balanceUsd - budgetUsd) : 0.0;
-      _cachedBoostWallet = BoostWalletModel(
-        userId: currentWallet.userId,
-        balanceUsd: newBal,
-        balanceBdt: newBal * 120.0,
-        totalDepositedUsd: currentWallet.totalDepositedUsd,
-        totalSpentUsd: currentWallet.totalSpentUsd + budgetUsd,
-        currency: currentWallet.currency,
-        transactions: [newTx, ...currentWallet.transactions],
-      );
+    } catch (e) {
+      debugPrint('createBoostCampaign error: $e');
     }
-
-    return campaign;
+    return null;
   }
 
   Future<List<BoostCampaignModel>> fetchUserBoostCampaigns({String? token}) async {
@@ -2099,64 +2030,10 @@ class ApiClient {
       if (response.statusCode < 400) {
         return BoostAnalyticsModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
       }
-    } catch (_) {}
-
-    final c = _cachedBoostCampaigns.firstWhere(
-      (x) => x.id == campaignId,
-      orElse: () => BoostCampaignModel(
-        id: campaignId,
-        postId: '',
-        userId: '',
-        budgetUsd: 0.0,
-        durationDays: 0,
-        estimatedReachMin: 0,
-        estimatedReachMax: 0,
-        targetLocation: '',
-        targetRadiusKm: 10,
-        targetAgeMin: 18,
-        targetAgeMax: 45,
-        targetGender: 'All',
-        targetLanguages: '',
-        paymentMethod: '',
-        paymentStatus: 'Pending',
-        campaignStatus: 'Draft',
-        currentReach: 0,
-        currentImpressions: 0,
-        currentEngagement: 0,
-        currentClicks: 0,
-        spentUsd: 0.0,
-        postTitle: '',
-        createdAt: DateTime.now(),
-      ),
-    );
-
-    final ctr = c.currentImpressions > 0 ? (c.currentClicks / c.currentImpressions) * 100.0 : 0.0;
-    final costPerResult = c.currentEngagement > 0 ? c.spentUsd / c.currentEngagement : 0.0;
-
-    return BoostAnalyticsModel(
-      campaignId: c.id,
-      postId: c.postId,
-      postTitle: c.postTitle ?? '',
-      campaignStatus: c.campaignStatus,
-      budgetUsd: c.budgetUsd,
-      spentUsd: c.spentUsd,
-      reach: c.currentReach,
-      impressions: c.currentImpressions,
-      engagement: c.currentEngagement,
-      clicks: c.currentClicks,
-      ctrPercent: double.parse(ctr.toStringAsFixed(2)),
-      costPerResultUsd: double.parse(costPerResult.toStringAsFixed(4)),
-      targetLocation: c.targetLocation,
-      targetRadiusKm: c.targetRadiusKm,
-      targetGender: c.targetGender,
-      targetAgeRange: '${c.targetAgeMin} - ${c.targetAgeMax}',
-      algorithmStatus: 'Real-Time Delivery & Bidding Optimized',
-      dailyTrends: [
-        BoostDailyMetricModel(date: 'Day 1', reach: (c.currentReach * 0.25).round(), impressions: (c.currentImpressions * 0.25).round(), engagement: (c.currentEngagement * 0.25).round(), clicks: (c.currentClicks * 0.25).round()),
-        BoostDailyMetricModel(date: 'Day 2', reach: (c.currentReach * 0.35).round(), impressions: (c.currentImpressions * 0.35).round(), engagement: (c.currentEngagement * 0.35).round(), clicks: (c.currentClicks * 0.35).round()),
-        BoostDailyMetricModel(date: 'Day 3', reach: (c.currentReach * 0.40).round(), impressions: (c.currentImpressions * 0.40).round(), engagement: (c.currentEngagement * 0.40).round(), clicks: (c.currentClicks * 0.40).round()),
-      ],
-    );
+    } catch (e) {
+      debugPrint('fetchBoostAnalytics error: $e');
+    }
+    return null;
   }
 
   Future<bool> checkPostIsBoosted(String postId) async {
@@ -2192,82 +2069,9 @@ class ApiClient {
         _cachedKycStatus = data;
         return data;
       }
-    } catch (_) {}
-
-    // Dynamic fallback cache
-    _cachedKycStatus ??= {
-      'id': 'kyc-default-101',
-      'userId': 'usr-active-01',
-      'fullName': 'John Smith',
-      'email': 'john.smith@example.com',
-      'dateOfBirth': '1995-01-12T00:00:00.000Z',
-      'gender': 'Male',
-      'nationality': 'United States',
-      'documentType': 'Passport',
-      'documentNumber': 'USA-98421045',
-      'documentFrontUrl': 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=400',
-      'documentBackUrl': 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=400',
-      'faceSelfieUrl': 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=400',
-      'hasPasskey': true,
-      'phoneVerified': true,
-      'emailVerified': true,
-      'isHumanVerified': true,
-      'verificationStatus': 'Verified',
-      'verificationLevel': 'Full KYC',
-      'validUntil': DateTime.now().add(const Duration(days: 1825)).toIso8601String(),
-      'submittedAt': DateTime.now().subtract(const Duration(days: 10)).toIso8601String(),
-      'reviewedAt': DateTime.now().subtract(const Duration(days: 10)).toIso8601String(),
-      'securityBenefits': [
-        'Higher transaction limits',
-        'Access to global P2P & escrow services',
-        'More trusted verified profile badge',
-      ],
-      'verificationHistory': [
-        {
-          'id': 'log-1',
-          'stepName': 'Profile Information',
-          'status': 'Completed',
-          'details': 'Legal name, DOB, and nationality recorded',
-          'completedAt': DateTime.now().subtract(const Duration(days: 10)).toIso8601String(),
-        },
-        {
-          'id': 'log-2',
-          'stepName': 'ID Document Verification',
-          'status': 'Completed',
-          'details': 'Passport front and back verified with authenticity check',
-          'completedAt': DateTime.now().subtract(const Duration(days: 10)).toIso8601String(),
-        },
-        {
-          'id': 'log-3',
-          'stepName': 'Face Verification',
-          'status': 'Completed',
-          'details': 'Biometric 3D liveness check passed',
-          'completedAt': DateTime.now().subtract(const Duration(days: 10)).toIso8601String(),
-        },
-        {
-          'id': 'log-4',
-          'stepName': 'Passkey Verification',
-          'status': 'Completed',
-          'details': 'Device biometric passkey linked via WebAuthn/FIDO2',
-          'completedAt': DateTime.now().subtract(const Duration(days: 10)).toIso8601String(),
-        },
-        {
-          'id': 'log-5',
-          'stepName': 'Phone OTP Verification',
-          'status': 'Completed',
-          'details': '+880 1712 345678 verified via SMS 6-digit code',
-          'completedAt': DateTime.now().subtract(const Duration(days: 10)).toIso8601String(),
-        },
-        {
-          'id': 'log-6',
-          'stepName': 'Email OTP Verification',
-          'status': 'Completed',
-          'details': 'you@example.com confirmed via email code',
-          'completedAt': DateTime.now().subtract(const Duration(days: 10)).toIso8601String(),
-        },
-      ],
-    };
-
+    } catch (e) {
+      debugPrint('getKycStatus error: $e');
+    }
     return _cachedKycStatus;
   }
 
@@ -2348,86 +2152,14 @@ class ApiClient {
         }),
       ).timeout(const Duration(seconds: 4));
       if (response.statusCode < 400) {
-        // Success
+        _cachedKycStatus = await getKycStatus(token: token);
+        return true;
       }
-    } catch (_) {}
-
-    // Update dynamic cache
-    final status = autoVerify ? 'Verified' : 'InReview';
-    _cachedKycStatus = {
-      'id': 'kyc-${DateTime.now().millisecondsSinceEpoch}',
-      'userId': 'usr-active-01',
-      'fullName': fullName,
-      'email': 'john.smith@example.com',
-      'dateOfBirth': dateOfBirth.toIso8601String(),
-      'gender': gender,
-      'nationality': nationality,
-      'documentType': documentType,
-      'documentNumber': documentNumber ?? 'DOC-${DateTime.now().millisecondsSinceEpoch % 1000000}',
-      'documentFrontUrl': documentFrontUrl ?? 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=400',
-      'documentBackUrl': documentBackUrl ?? 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=400',
-      'faceSelfieUrl': faceSelfieUrl ?? 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=400',
-      'hasPasskey': hasPasskey,
-      'phoneVerified': true,
-      'emailVerified': true,
-      'isHumanVerified': true,
-      'verificationStatus': status,
-      'verificationLevel': 'Full KYC',
-      'validUntil': DateTime.now().add(const Duration(days: 1825)).toIso8601String(),
-      'submittedAt': DateTime.now().toIso8601String(),
-      'reviewedAt': autoVerify ? DateTime.now().toIso8601String() : null,
-      'securityBenefits': [
-        'Higher transaction limits',
-        'Access to global P2P & escrow services',
-        'More trusted verified profile badge',
-      ],
-      'verificationHistory': [
-        {
-          'id': 'log-1',
-          'stepName': 'Profile Information',
-          'status': 'Completed',
-          'details': 'Legal name: $fullName, Nationality: $nationality',
-          'completedAt': DateTime.now().toIso8601String(),
-        },
-        {
-          'id': 'log-2',
-          'stepName': 'ID Document Verification',
-          'status': 'Completed',
-          'details': '$documentType front and back verified with authenticity check',
-          'completedAt': DateTime.now().toIso8601String(),
-        },
-        {
-          'id': 'log-3',
-          'stepName': 'Face Verification',
-          'status': 'Completed',
-          'details': 'Biometric 3D liveness check passed',
-          'completedAt': DateTime.now().toIso8601String(),
-        },
-        {
-          'id': 'log-4',
-          'stepName': 'Passkey Verification',
-          'status': hasPasskey ? 'Completed' : 'Pending',
-          'details': hasPasskey ? 'Device biometric passkey linked via WebAuthn/FIDO2' : 'Pending passkey setup',
-          'completedAt': DateTime.now().toIso8601String(),
-        },
-        {
-          'id': 'log-5',
-          'stepName': 'Phone OTP Verification',
-          'status': 'Completed',
-          'details': 'Phone number authenticated via SMS OTP code',
-          'completedAt': DateTime.now().toIso8601String(),
-        },
-        {
-          'id': 'log-6',
-          'stepName': 'Email OTP Verification',
-          'status': 'Completed',
-          'details': 'Email address verified via 6-digit OTP code',
-          'completedAt': DateTime.now().toIso8601String(),
-        },
-      ],
-    };
-
-    return true;
+      return false;
+    } catch (e) {
+      debugPrint('submitKycVerification error: $e');
+      return false;
+    }
   }
 
   Future<bool> registerPasskey({String? token}) async {
@@ -2440,14 +2172,16 @@ class ApiClient {
         },
       ).timeout(const Duration(seconds: 4));
       if (response.statusCode < 400) {
-        // Success
+        if (_cachedKycStatus != null) {
+          _cachedKycStatus!['hasPasskey'] = true;
+        }
+        return true;
       }
-    } catch (_) {}
-
-    if (_cachedKycStatus != null) {
-      _cachedKycStatus!['hasPasskey'] = true;
+      return false;
+    } catch (e) {
+      debugPrint('registerPasskey error: $e');
+      return false;
     }
-    return true;
   }
 
   // --- Dynamic Stories & Short Notes ---
@@ -2665,24 +2399,10 @@ class ApiClient {
         _cachedCommunities.addAll(items);
         return items;
       }
-    } catch (_) {}
-
-    if (_cachedCommunities.isEmpty) {
-      _cachedCommunities.add(CommunitySummaryModel(
-        id: 'AAAAAAAA-1111-2222-3333-444444444444',
-        name: 'Travelers United',
-        description: 'Explore the world together. Share your travel stories, photos and tips.',
-        coverImageUrl: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1200&q=80',
-        iconUrl: 'https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=300&q=80',
-        groupLimit: 12,
-        currentGroupsCount: 12,
-        totalMembersCount: 8420,
-        creatorName: 'Rafiqul Hasan',
-        isMember: true,
-        createdAt: DateTime.now().subtract(const Duration(days: 45)),
-      ));
+    } catch (e) {
+      debugPrint('fetchCommunities error: $e');
     }
-    return _cachedCommunities;
+    return List.unmodifiable(_cachedCommunities);
   }
 
   Future<CommunitySummaryModel?> createCommunity({
@@ -2724,41 +2444,10 @@ class ApiClient {
         _cachedCommunities.insert(0, created);
         return created;
       }
-    } catch (_) {}
-
-    final id = 'comm-${DateTime.now().millisecondsSinceEpoch}';
-    final model = CommunitySummaryModel(
-      id: id,
-      name: name,
-      description: description,
-      coverImageUrl: coverImageUrl ?? 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1200&q=80',
-      iconUrl: iconUrl,
-      groupLimit: sanitizedLimit,
-      currentGroupsCount: firstGroupName != null ? 1 : 0,
-      totalMembersCount: 1,
-      creatorName: creatorName ?? 'Rafiqul Hasan',
-      creatorAvatar: creatorAvatar,
-      isMember: true,
-      createdAt: DateTime.now(),
-    );
-    _cachedCommunities.insert(0, model);
-
-    if (firstGroupName != null && firstGroupName.isNotEmpty) {
-      _cachedCommunityGroups[id] = [
-        CommunityGroupModel(
-          id: 'grp-${DateTime.now().millisecondsSinceEpoch}',
-          communityId: id,
-          groupName: firstGroupName,
-          description: firstGroupDescription,
-          isPublic: firstGroupIsPublic,
-          orderIndex: 1,
-          membersCount: 1,
-          createdAt: DateTime.now(),
-        )
-      ];
+    } catch (e) {
+      debugPrint('createCommunity error: $e');
     }
-
-    return model;
+    return null;
   }
 
   Future<CommunityDetailModel?> fetchCommunityDetails(String communityId, {String? token}) async {
@@ -2773,40 +2462,10 @@ class ApiClient {
       if (response.statusCode < 400) {
         return CommunityDetailModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
       }
-    } catch (_) {}
-
-    final existing = _cachedCommunities.firstWhere(
-      (c) => c.id == communityId,
-      orElse: () => CommunitySummaryModel(
-        id: communityId,
-        name: 'Travelers United',
-        description: 'Explore the world together. Share your travel stories, photos and tips.',
-        coverImageUrl: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1200&q=80',
-        groupLimit: 12,
-        currentGroupsCount: 12,
-        totalMembersCount: 8420,
-        creatorName: 'Rafiqul Hasan',
-        isMember: true,
-        createdAt: DateTime.now().subtract(const Duration(days: 45)),
-      ),
-    );
-
-    return CommunityDetailModel(
-      id: existing.id,
-      name: existing.name,
-      description: existing.description,
-      coverImageUrl: existing.coverImageUrl,
-      iconUrl: existing.iconUrl,
-      groupLimit: existing.groupLimit,
-      currentGroupsCount: existing.currentGroupsCount,
-      adminsCount: 5,
-      totalMembersCount: existing.totalMembersCount,
-      creatorName: existing.creatorName,
-      creatorAvatar: existing.creatorAvatar,
-      isMember: existing.isMember,
-      userRole: 'Creator',
-      createdAt: existing.createdAt,
-    );
+    } catch (e) {
+      debugPrint('fetchCommunityDetails error: $e');
+    }
+    return null;
   }
 
   Future<List<CommunityGroupModel>> fetchCommunityGroups(String communityId, {String? token}) async {
@@ -2824,28 +2483,10 @@ class ApiClient {
         _cachedCommunityGroups[communityId] = items;
         return items;
       }
-    } catch (_) {}
-
-    if (_cachedCommunityGroups.containsKey(communityId) && _cachedCommunityGroups[communityId]!.isNotEmpty) {
-      return _cachedCommunityGroups[communityId]!;
+    } catch (e) {
+      debugPrint('fetchCommunityGroups error: $e');
     }
-
-    final defaultGroups = [
-      CommunityGroupModel(id: 'g-1', communityId: communityId, groupName: 'General Chat', description: 'General community conversations', iconUrl: 'https://images.unsplash.com/photo-1517486808906-6ca8b3f04846?w=200', isPublic: true, orderIndex: 1, membersCount: 2300, createdAt: DateTime.now()),
-      CommunityGroupModel(id: 'g-2', communityId: communityId, groupName: 'Travel Photos', description: 'Share amazing travel photos', iconUrl: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=200', isPublic: true, orderIndex: 2, membersCount: 1800, createdAt: DateTime.now()),
-      CommunityGroupModel(id: 'g-3', communityId: communityId, groupName: 'Trip Planning', description: 'Itinerary suggestions and advice', iconUrl: 'https://images.unsplash.com/photo-1488646953014-85cb44e25828?w=200', isPublic: true, orderIndex: 3, membersCount: 1200, createdAt: DateTime.now()),
-      CommunityGroupModel(id: 'g-4', communityId: communityId, groupName: 'Bangladesh Travel', description: 'Explore Sajek, Cox Bazar, Sylhet', iconUrl: 'https://images.unsplash.com/photo-1608958435020-e8a7109ba809?w=200', isPublic: true, orderIndex: 4, membersCount: 980, createdAt: DateTime.now()),
-      CommunityGroupModel(id: 'g-5', communityId: communityId, groupName: 'International Travel', description: 'Visa advice and flight hacks', iconUrl: 'https://images.unsplash.com/photo-1502602898657-3e91760cbb34?w=200', isPublic: true, orderIndex: 5, membersCount: 1400, createdAt: DateTime.now()),
-      CommunityGroupModel(id: 'g-6', communityId: communityId, groupName: 'Solo Travelers', description: 'Safety tips for solo wanderers', iconUrl: 'https://images.unsplash.com/photo-1501555088652-021faa106b9b?w=200', isPublic: true, orderIndex: 6, membersCount: 760, createdAt: DateTime.now()),
-      CommunityGroupModel(id: 'g-7', communityId: communityId, groupName: 'Travel Tips & Guide', description: 'Packing checklists and budgeting', iconUrl: 'https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?w=200', isPublic: true, orderIndex: 7, membersCount: 1100, createdAt: DateTime.now()),
-      CommunityGroupModel(id: 'g-8', communityId: communityId, groupName: 'Hotel & Stay', description: 'Resort reviews and discount codes', iconUrl: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=200', isPublic: true, orderIndex: 8, membersCount: 640, createdAt: DateTime.now()),
-      CommunityGroupModel(id: 'g-9', communityId: communityId, groupName: 'Food & Culture', description: 'Local delicacies and night markets', iconUrl: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=200', isPublic: true, orderIndex: 9, membersCount: 920, createdAt: DateTime.now()),
-      CommunityGroupModel(id: 'g-10', communityId: communityId, groupName: 'Backpacking', description: 'Trekking and wilderness gear', iconUrl: 'https://images.unsplash.com/photo-1551632811-561732d1e306?w=200', isPublic: true, orderIndex: 10, membersCount: 530, createdAt: DateTime.now()),
-      CommunityGroupModel(id: 'g-11', communityId: communityId, groupName: 'Travel Photography', description: 'DSLR, Drone and Mobile photography', iconUrl: 'https://images.unsplash.com/photo-1512453979798-5ea266f8880c?w=200', isPublic: true, orderIndex: 11, membersCount: 890, createdAt: DateTime.now()),
-      CommunityGroupModel(id: 'g-12', communityId: communityId, groupName: 'Adventure Gear', description: 'Rucksacks, hiking boots and jackets', iconUrl: 'https://images.unsplash.com/photo-1522199755839-a2bacb67c546?w=200', isPublic: true, orderIndex: 12, membersCount: 610, createdAt: DateTime.now()),
-    ];
-    _cachedCommunityGroups[communityId] = defaultGroups;
-    return defaultGroups;
+    return _cachedCommunityGroups[communityId] ?? const [];
   }
 
   Future<CommunityGroupModel?> addGroupToCommunity({
@@ -2875,24 +2516,10 @@ class ApiClient {
         _cachedCommunityGroups.putIfAbsent(communityId, () => []).add(grp);
         return grp;
       }
-    } catch (_) {}
-
-    final currentGroups = _cachedCommunityGroups.putIfAbsent(communityId, () => []);
-    if (currentGroups.length >= 15) return null;
-
-    final newGroup = CommunityGroupModel(
-      id: 'grp-${DateTime.now().millisecondsSinceEpoch}',
-      communityId: communityId,
-      groupName: groupName,
-      description: description,
-      iconUrl: iconUrl,
-      isPublic: isPublic,
-      orderIndex: currentGroups.length + 1,
-      membersCount: 150,
-      createdAt: DateTime.now(),
-    );
-    currentGroups.add(newGroup);
-    return newGroup;
+    } catch (e) {
+      debugPrint('addGroupToCommunity error: $e');
+    }
+    return null;
   }
 
   Future<List<CommunityMemberModel>> fetchCommunityMembers(String communityId, {String? roleFilter, String? token}) async {
@@ -2909,23 +2536,10 @@ class ApiClient {
         final list = jsonDecode(response.body) as List<dynamic>;
         return list.map((x) => CommunityMemberModel.fromJson(x as Map<String, dynamic>)).toList();
       }
-    } catch (_) {}
-
-    final defaultMembers = [
-      CommunityMemberModel(id: 'm-1', communityId: communityId, userId: 'u-1', displayName: 'Rafiqul Hasan', avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200', role: 'Creator', isOnline: true, joinedAt: DateTime.now().subtract(const Duration(days: 45))),
-      CommunityMemberModel(id: 'm-2', communityId: communityId, userId: 'u-2', displayName: 'Sadia Rahman', avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200', role: 'Admin', isOnline: true, joinedAt: DateTime.now().subtract(const Duration(days: 30))),
-      CommunityMemberModel(id: 'm-3', communityId: communityId, userId: 'u-3', displayName: 'Tanvir Ahmed', avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200', role: 'Admin', isOnline: true, joinedAt: DateTime.now().subtract(const Duration(days: 28))),
-      CommunityMemberModel(id: 'm-4', communityId: communityId, userId: 'u-4', displayName: 'Nusrat Jahan', avatarUrl: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=200', role: 'Admin', isOnline: false, joinedAt: DateTime.now().subtract(const Duration(days: 20))),
-      CommunityMemberModel(id: 'm-5', communityId: communityId, userId: 'u-5', displayName: 'Arif Khan', avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200', role: 'Admin', isOnline: true, joinedAt: DateTime.now().subtract(const Duration(days: 15))),
-      CommunityMemberModel(id: 'm-6', communityId: communityId, userId: 'u-6', displayName: 'Mim Akter', avatarUrl: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=200', role: 'Member', isOnline: false, joinedAt: DateTime.now().subtract(const Duration(days: 10))),
-    ];
-
-    if (roleFilter == 'Admins') {
-      return defaultMembers.where((m) => m.role == 'Creator' || m.role == 'Admin').toList();
-    } else if (roleFilter == 'Moderators') {
-      return defaultMembers.where((m) => m.role == 'Moderator').toList();
+    } catch (e) {
+      debugPrint('fetchCommunityMembers error: $e');
     }
-    return defaultMembers;
+    return const [];
   }
 
   Future<bool> toggleCommunityAdmin({
@@ -2943,8 +2557,10 @@ class ApiClient {
         },
       );
       return response.statusCode < 400;
-    } catch (_) {}
-    return true;
+    } catch (e) {
+      debugPrint('toggleCommunityAdmin error: $e');
+    }
+    return false;
   }
 
   Future<List<CommunityAnnouncementModel>> fetchCommunityAnnouncements(String communityId, {String? token}) async {
@@ -2960,25 +2576,10 @@ class ApiClient {
         final list = jsonDecode(response.body) as List<dynamic>;
         return list.map((x) => CommunityAnnouncementModel.fromJson(x as Map<String, dynamic>)).toList();
       }
-    } catch (_) {}
-
-    return [
-      CommunityAnnouncementModel(
-        id: 'ann-1',
-        communityId: communityId,
-        authorUserId: 'u-1',
-        authorName: 'Rafiqul Hasan',
-        authorAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200',
-        authorRole: 'Community Creator',
-        title: 'Welcome to Travelers United!',
-        content: 'Welcome to Travelers United! Please follow the group rules and be respectful with everyone. Happy travels!',
-        imageUrl: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80',
-        likesCount: 12,
-        heartsCount: 245,
-        commentsCount: 8,
-        createdAt: DateTime.now().subtract(const Duration(hours: 2)),
-      ),
-    ];
+    } catch (e) {
+      debugPrint('fetchCommunityAnnouncements error: $e');
+    }
+    return const [];
   }
 
   Future<CommunityAnnouncementModel?> postCommunityAnnouncement({
@@ -3103,6 +2704,227 @@ class ApiClient {
       ).timeout(const Duration(seconds: 10));
       return response.statusCode < 400;
     } catch (_) {
+      return false;
+    }
+  }
+
+  // -------------------------------------------------------------
+  // Admin, Social Relations & User Settings API
+  // -------------------------------------------------------------
+  Future<Map<String, dynamic>?> fetchAdminDashboard(String token) async {
+    try {
+      final response = await http.get(
+        AppConfig.api('/api/admin/dashboard'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      }
+      debugPrint('fetchAdminDashboard failed: ${response.statusCode}');
+    } catch (e) {
+      debugPrint('fetchAdminDashboard error: $e');
+    }
+    return null;
+  }
+
+  Future<bool> resolveAdminReport(
+    String token,
+    String reportId, {
+    String resolution = 'Dismissed',
+    String? adminNotes,
+    bool takeAction = false,
+  }) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/admin/reports/$reportId/resolve'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'resolution': resolution,
+          'adminNotes': adminNotes,
+          'takeAction': takeAction,
+        }),
+      ).timeout(const Duration(seconds: 10));
+      return response.statusCode < 400;
+    } catch (e) {
+      debugPrint('resolveAdminReport error: $e');
+      return false;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchBlockedUsers(String token) async {
+    try {
+      final response = await http.get(
+        AppConfig.api('/api/socialrelations/blocked'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        final list = jsonDecode(response.body) as List<dynamic>;
+        return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (e) {
+      debugPrint('fetchBlockedUsers error: $e');
+    }
+    return const [];
+  }
+
+  Future<bool> toggleBlockUser(String token, String targetUserId) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/socialrelations/block/$targetUserId'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      return response.statusCode < 400;
+    } catch (e) {
+      debugPrint('toggleBlockUser error: $e');
+      return false;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchFollowers(String token, {String? userId}) async {
+    try {
+      final uri = AppConfig.api('/api/socialrelations/followers${userId != null ? "?userId=$userId" : ""}');
+      final response = await http.get(
+        uri,
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        final list = jsonDecode(response.body) as List<dynamic>;
+        return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (e) {
+      debugPrint('fetchFollowers error: $e');
+    }
+    return const [];
+  }
+
+  Future<List<Map<String, dynamic>>> fetchFollowing(String token, {String? userId}) async {
+    try {
+      final uri = AppConfig.api('/api/socialrelations/following${userId != null ? "?userId=$userId" : ""}');
+      final response = await http.get(
+        uri,
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        final list = jsonDecode(response.body) as List<dynamic>;
+        return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (e) {
+      debugPrint('fetchFollowing error: $e');
+    }
+    return const [];
+  }
+
+  Future<bool> toggleFollowUser(String token, String userId) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/socialrelations/follow/$userId'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      return response.statusCode < 400;
+    } catch (e) {
+      debugPrint('toggleFollowUser error: $e');
+      return false;
+    }
+  }
+
+  Future<Map<String, dynamic>?> fetchUserSettings(String token) async {
+    try {
+      final response = await http.get(
+        AppConfig.api('/api/users/settings'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      }
+    } catch (e) {
+      debugPrint('fetchUserSettings error: $e');
+    }
+    return null;
+  }
+
+  Future<bool> updateUserSettings(String token, Map<String, dynamic> payload) async {
+    try {
+      final response = await http.put(
+        AppConfig.api('/api/users/settings'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode(payload),
+      ).timeout(const Duration(seconds: 10));
+      return response.statusCode < 400;
+    } catch (e) {
+      debugPrint('updateUserSettings error: $e');
+      return false;
+    }
+  }
+
+  Future<String?> changePassword(String token, String currentPassword, String newPassword) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/users/change-password'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'currentPassword': currentPassword,
+          'newPassword': newPassword,
+        }),
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) return null;
+      return response.body.isNotEmpty ? response.body : 'Failed to update password.';
+    } catch (e) {
+      debugPrint('changePassword error: $e');
+      return 'Network error while updating password.';
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchActivityLog(String token, {int limit = 30}) async {
+    try {
+      final response = await http.get(
+        AppConfig.api('/api/users/activity-log?limit=$limit'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        final list = jsonDecode(response.body) as List<dynamic>;
+        return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (e) {
+      debugPrint('fetchActivityLog error: $e');
+    }
+    return const [];
+  }
+
+  Future<bool> deactivateAccount(String token, {String? reason}) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/users/deactivate'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({'reason': reason}),
+      ).timeout(const Duration(seconds: 10));
+      return response.statusCode < 400;
+    } catch (e) {
+      debugPrint('deactivateAccount error: $e');
+      return false;
+    }
+  }
+
+  Future<bool> deleteMyAccount(String token) async {
+    try {
+      final response = await http.delete(
+        AppConfig.api('/api/users/me'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      return response.statusCode < 400;
+    } catch (e) {
+      debugPrint('deleteMyAccount error: $e');
       return false;
     }
   }

@@ -512,7 +512,38 @@ class _WalletIncomeScreenState extends State<WalletIncomeScreen> {
                   style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
                 ),
                 TextButton(
-                  onPressed: () {},
+                  onPressed: () {
+                    showModalBottomSheet(
+                      context: context,
+                      backgroundColor: AppTheme.cosmicCardBg,
+                      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+                      builder: (ctx) => Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('All Transactions (${_transactions.length})', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              height: 260,
+                              child: ListView.builder(
+                                itemCount: _transactions.length,
+                                itemBuilder: (_, i) {
+                                  final tx = _transactions[i];
+                                  return ListTile(
+                                    title: Text(tx['title']?.toString() ?? '', style: const TextStyle(color: Colors.white, fontSize: 13)),
+                                    subtitle: Text(tx['date']?.toString() ?? '', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                                    trailing: Text(tx['amount']?.toString() ?? '', style: const TextStyle(color: AppTheme.cosmicAccentCyan, fontWeight: FontWeight.bold)),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
                   child: const Text('View All', style: TextStyle(color: AppTheme.cosmicAccentCyan, fontSize: 12)),
                 ),
               ],

@@ -18,6 +18,7 @@ using VoiceTranslator.Application.Services;
 using VoiceTranslator.Domain.Entities;
 using VoiceTranslator.Infrastructure.Ai;
 using VoiceTranslator.Infrastructure.Persistence;
+using VoiceTranslator.Infrastructure.Security;
 using Xunit;
 
 namespace VoiceTranslator.Tests;
@@ -269,5 +270,86 @@ public class SecurityAndGapRegressionTests
         Assert.Single(board.CountryLeaderboard);
         Assert.Equal("Verified Creator BD", board.CountryLeaderboard[0].Name);
         Assert.True(board.CountryLeaderboard[0].IsCurrentUser);
+    }
+
+    [Fact]
+    public async Task AdminController_EnforcesAdminRole_And_MeshControllerRequiresAuthorize()
+    {
+        Assert.NotNull(typeof(MeshConnectController).GetCustomAttribute<AuthorizeAttribute>());
+
+        await using var db = CreateInMemoryDb(nameof(AdminController_EnforcesAdminRole_And_MeshControllerRequiresAuthorize));
+        var regularId = Guid.NewGuid();
+        var adminId = Guid.NewGuid();
+        db.Users.AddRange(
+            new AppUser { Id = regularId, DisplayName = "Regular", Email = "reg@test.com", PasswordHash = "h", Role = "User" },
+            new AppUser { Id = adminId, DisplayName = "Admin", Email = "admin@test.com", PasswordHash = "h", Role = "Admin" }
+        );
+        await db.SaveChangesAsync();
+
+        var controller = new AdminController(db);
+        AttachUser(controller, regularId);
+        Assert.IsType<ForbidResult>(await controller.GetDashboardMetrics());
+
+        AttachUser(controller, adminId);
+        Assert.IsType<OkObjectResult>(await controller.GetDashboardMetrics());
+    }
+
+    [Fact]
+    public async Task LiveStreamChatController_PersistsAndIsolatesByStreamId()
+    {
+        await using var db = CreateInMemoryDb(nameof(LiveStreamChatController_PersistsAndIsolatesByStreamId));
+        var userId = Guid.NewGuid();
+        var streamA = Guid.NewGuid();
+        var streamB = Guid.NewGuid();
+        db.Users.Add(new AppUser { Id = userId, DisplayName = "Chat Host", Email = "host@test.com", PasswordHash = "h" });
+        db.LiveStreams.AddRange(
+            new LiveStream { Id = streamA, HostUserId = userId, Title = "Stream A", StreamKey = "kA" },
+            new LiveStream { Id = streamB, HostUserId = userId, Title = "Stream B", StreamKey = "kB" }
+        );
+        await db.SaveChangesAsync();
+
+        var controller = new LiveStreamChatController(db);
+        AttachUser(controller, userId);
+
+        Assert.IsType<OkObjectResult>(await controller.SendLiveChat(streamA, new SendLiveChatRequest("Hello Stream A")));
+
+        var chatsA = Assert.IsType<OkObjectResult>(await controller.GetLiveChats(streamA));
+        var listA = Assert.IsAssignableFrom<IEnumerable<LiveStreamChatMessageDto>>(chatsA.Value);
+        Assert.Single(listA);
+
+        var chatsB = Assert.IsType<OkObjectResult>(await controller.GetLiveChats(streamB));
+        var listB = Assert.IsAssignableFrom<IEnumerable<LiveStreamChatMessageDto>>(chatsB.Value);
+        Assert.Empty(listB);
+    }
+
+    [Fact]
+    public async Task UsersAndSocialControllers_SupportSettingsBlockFollowersAndDeactivation()
+    {
+        await using var db = CreateInMemoryDb(nameof(UsersAndSocialControllers_SupportSettingsBlockFollowersAndDeactivation));
+        var user1 = Guid.NewGuid();
+        var user2 = Guid.NewGuid();
+        var hasher = new Pbkdf2PasswordHasher();
+        db.Users.AddRange(
+            new AppUser { Id = user1, DisplayName = "User One", Email = "u1@test.com", PasswordHash = hasher.Hash("oldpass1") },
+            new AppUser { Id = user2, DisplayName = "User Two", Email = "u2@test.com", PasswordHash = hasher.Hash("pass222") }
+        );
+        await db.SaveChangesAsync();
+
+        var social = new SocialRelationsController(db);
+        AttachUser(social, user1);
+        await social.ToggleBlock(user2);
+        var blockedRes = Assert.IsType<OkObjectResult>(await social.GetBlockedUsers());
+        var blockedList = Assert.IsAssignableFrom<IEnumerable<object>>(blockedRes.Value);
+        Assert.Single(blockedList);
+
+        var usersCtrl = new UsersController(db, new UsernameValidator(), hasher);
+        AttachUser(usersCtrl, user1);
+        Assert.IsType<OkObjectResult>(await usersCtrl.UpdateSettings(new UpdateUserSettingsRequest(IsPrivateProfile: true, TwoFactorEnabled: true), CancellationToken.None));
+        Assert.IsType<OkObjectResult>(await usersCtrl.ChangePassword(new ChangePasswordRequest("oldpass1", "newpass2"), CancellationToken.None));
+        Assert.IsType<OkObjectResult>(await usersCtrl.DeactivateAccount(new DeactivateAccountRequest("break"), CancellationToken.None));
+
+        var auth = new AuthController(db, hasher, new JwtTokenService(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Jwt:Key"] = "super_secret_test_key_with_32_plus_chars!!" }).Build()), new UsernameValidator());
+        var loginRes = await auth.Login(new LoginRequest("u1@test.com", "newpass2", null), CancellationToken.None);
+        Assert.IsType<UnauthorizedObjectResult>(loginRes.Result);
     }
 }

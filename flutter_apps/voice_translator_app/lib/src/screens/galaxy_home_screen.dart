@@ -6,6 +6,8 @@ import '../theme/app_theme.dart';
 import '../widgets/orbital_wheel_widget.dart';
 import 'mesh/mesh_nearby_radar_screen.dart';
 import 'active_rooms_screen.dart';
+import 'notifications_screen.dart';
+import 'app_settings_screen.dart';
 
 class GalaxyHomeScreen extends StatelessWidget {
   final Function(String route, {dynamic args})? onNavigate;
@@ -60,7 +62,7 @@ class GalaxyHomeScreen extends StatelessWidget {
                     ],
                   ),
                   IconButton(
-                    onPressed: () {},
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen())),
                     icon: const Icon(Icons.notifications_outlined, color: Colors.white70),
                   ),
                 ],
@@ -126,7 +128,7 @@ class GalaxyHomeScreen extends StatelessWidget {
                     ),
                   ),
                   TextButton(
-                    onPressed: () {},
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AppSettingsScreen())),
                     child: const Text('Edit', style: TextStyle(color: AppTheme.cosmicAccentPurple)),
                   ),
                 ],

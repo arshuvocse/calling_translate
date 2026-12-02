@@ -279,7 +279,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           ),
         );
       },
-    );
+    ).whenComplete(() => controller.dispose());
   }
 
   void _showSelectionDialog({

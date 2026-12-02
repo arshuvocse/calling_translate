@@ -22,6 +22,7 @@ class MeshNetworkManager extends ChangeNotifier {
   String _myUserId = 'MC-LOCAL';
   String _myUserName = 'Local Node';
   String _myAvatarUrl = '';
+  String? _authToken;
   double myLatitude = 23.8103;
   double myLongitude = 90.4125;
   int myAltitudeMeters = 12;
@@ -72,7 +73,11 @@ class MeshNetworkManager extends ChangeNotifier {
     required String userId,
     required String displayName,
     String? avatarUrl,
+    String? authToken,
   }) {
+    if (authToken != null && authToken.trim().isNotEmpty && !authToken.startsWith('demo-')) {
+      _authToken = authToken.trim();
+    }
     final cleanId = userId.trim();
     final cleanName = displayName.trim();
     if (cleanId.isNotEmpty) {
@@ -369,7 +374,7 @@ class MeshNetworkManager extends ChangeNotifier {
 
     final api = ApiClient();
     try {
-      final meshDevices = await api.fetchNearbyMeshDevices();
+      final meshDevices = await api.fetchNearbyMeshDevices(token: _authToken);
       if (meshDevices.isNotEmpty) {
         _devices = meshDevices.map((d) {
           final dist = (d['distanceMeters'] as num?)?.toInt() ?? 12;
@@ -386,7 +391,7 @@ class MeshNetworkManager extends ChangeNotifier {
         }).toList();
       }
 
-      final convData = await api.fetchMeshConversations();
+      final convData = await api.fetchMeshConversations(token: _authToken);
       if (convData.isNotEmpty) {
         for (final c in convData) {
           final cid = c['conversationId']?.toString() ?? c['id']?.toString() ?? '';
@@ -463,14 +468,17 @@ class MeshNetworkManager extends ChangeNotifier {
     notifyListeners();
 
     // Best-effort cloud sync if connection is available
-    unawaited(
-      ApiClient().sendMeshMessage(
-        conversationId: conversationId,
-        senderDeviceId: _myUserId,
-        senderName: _myUserName,
-        content: clean,
-      ).catchError((_) => false),
-    );
+    if (_authToken != null && _authToken!.isNotEmpty) {
+      unawaited(
+        ApiClient().sendMeshMessage(
+          conversationId: conversationId,
+          senderDeviceId: _myUserId,
+          senderName: _myUserName,
+          content: clean,
+          token: _authToken,
+        ).catchError((_) => false),
+      );
+    }
   }
 
   void sendSosAlert(String alertMessage) {
@@ -497,18 +505,21 @@ class MeshNetworkManager extends ChangeNotifier {
       conversationType: 'broadcast',
     );
 
-    unawaited(
-      ApiClient().sendMeshSosAlert(
-        alertId: alertId,
-        senderDeviceId: _myUserId,
-        senderName: _myUserName,
-        emergencyMessage: cleanAlert,
-        latitude: myLatitude,
-        longitude: myLongitude,
-        altitudeMeters: myAltitudeMeters.toDouble(),
-        locationAddress: myAddress,
-      ).catchError((_) => false),
-    );
+    if (_authToken != null && _authToken!.isNotEmpty) {
+      unawaited(
+        ApiClient().sendMeshSosAlert(
+          alertId: alertId,
+          senderDeviceId: _myUserId,
+          senderName: _myUserName,
+          emergencyMessage: cleanAlert,
+          latitude: myLatitude,
+          longitude: myLongitude,
+          altitudeMeters: myAltitudeMeters.toDouble(),
+          locationAddress: myAddress,
+          token: _authToken,
+        ).catchError((_) => false),
+      );
+    }
   }
 
   void toggleMeshNetwork(bool active) {

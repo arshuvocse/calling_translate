@@ -8,15 +8,16 @@ namespace VoiceTranslator.Infrastructure.Ai;
 /// </summary>
 internal static class GeminiModelResolver
 {
-    public const string DefaultAudioModel = "gemini-3-flash-preview";
-    public const string DefaultTextModel = "gemini-3.1-flash-lite";
+    public const string DefaultAudioModel = "gemini-2.5-flash";
+    public const string DefaultTextModel = "gemini-2.5-flash-lite";
+    public const string PreviewFallbackModel = "gemini-3-flash-preview";
 
     private static readonly HashSet<string> LegacyOrDeprecatedModels = new(StringComparer.OrdinalIgnoreCase)
     {
+        "gemini-1.0-pro",
+        "gemini-1.5-flash",
+        "gemini-1.5-pro",
         "gemini-2.0-flash",
-        "gemini-2.5-flash",
-        "gemini-2.5-flash-lite",
-        "gemini-flash-lite-latest",
         "gemini-3.8-flash"
     };
 
@@ -26,21 +27,19 @@ internal static class GeminiModelResolver
         var primaryFallback = preferTextFast ? DefaultTextModel : DefaultAudioModel;
         var secondaryFallback = preferTextFast ? DefaultAudioModel : DefaultTextModel;
 
-        var candidates = new List<string>(3);
+        var candidates = new List<string>(4);
 
         if (!string.IsNullOrWhiteSpace(configured) && !LegacyOrDeprecatedModels.Contains(configured))
         {
             candidates.Add(configured);
         }
 
-        if (!candidates.Contains(primaryFallback, StringComparer.OrdinalIgnoreCase))
+        foreach (var fallback in new[] { primaryFallback, secondaryFallback, PreviewFallbackModel })
         {
-            candidates.Add(primaryFallback);
-        }
-
-        if (!candidates.Contains(secondaryFallback, StringComparer.OrdinalIgnoreCase))
-        {
-            candidates.Add(secondaryFallback);
+            if (!candidates.Contains(fallback, StringComparer.OrdinalIgnoreCase))
+            {
+                candidates.Add(fallback);
+            }
         }
 
         return candidates;

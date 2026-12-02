@@ -25,6 +25,10 @@ public sealed class AppUser
     public string AllowDirectMessages { get; set; } = "Everyone";
     public bool ShowOnlineStatus { get; set; } = true;
     public bool ShowLastSeen { get; set; } = true;
+    public string Role { get; set; } = "User";
+    public bool IsDeactivated { get; set; } = false;
+    public bool TwoFactorEnabled { get; set; } = false;
+    public string? NotificationSettingsJson { get; set; }
     public DateTimeOffset? LastLoginAt { get; set; }
     public int FollowersCount { get; set; } = 0;
     public int FollowingCount { get; set; } = 0;

@@ -22,40 +22,40 @@ class _CreatorEscrowFlowScreenState extends State<CreatorEscrowFlowScreen> {
   bool _isLoading = false;
 
   // Wallet Balances (Step 1) - Loaded dynamically from live Database API
-  double _totalBalance = 128.50;
-  double _totalBalanceBdt = 15420.00;
-  double _availableEarnings = 98.40;
-  double _pendingEarnings = 18.30;
-  double _rewardEarnings = 11.80;
-  double _totalLifetime = 2485.60;
-  String _exchangeId = 'EX-9KDBP2';
+  double _totalBalance = 0.0;
+  double _totalBalanceBdt = 0.0;
+  double _availableEarnings = 0.0;
+  double _pendingEarnings = 0.0;
+  double _rewardEarnings = 0.0;
+  double _totalLifetime = 0.0;
+  String _exchangeId = '--';
 
   // Fee Preview Settings (Step 3)
-  double _sendAmountUsd = 50.00;
-  double _exchangeRate = 110.20;
-  double _agentFeeFixedBdt = 50.00;
-  double _apiGrossAmountBdt = 5510.00;
-  double _apiCompanyFeeBdt = 82.65;
-  double _apiTotalFeesBdt = 132.65;
-  double _apiNetPayoutBdt = 5377.35;
+  double _sendAmountUsd = 0.0;
+  double _exchangeRate = 0.0;
+  double _agentFeeFixedBdt = 0.0;
+  double _apiGrossAmountBdt = 0.0;
+  double _apiCompanyFeeBdt = 0.0;
+  double _apiTotalFeesBdt = 0.0;
+  double _apiNetPayoutBdt = 0.0;
 
   // Selected Agent (Step 4) - Loaded dynamically from live Database API
   bool _autoMatchEnabled = true;
-  String _selectedAgentId = 'AG-BD-1028';
-  String _selectedAgentName = 'RedWolf_ExchangeR';
-  String _selectedAgentTier = 'Verified Elite';
-  double _selectedAgentRating = 5.0;
-  int _selectedAgentReviews = 215;
+  String _selectedAgentId = '';
+  String _selectedAgentName = '';
+  String _selectedAgentTier = '';
+  double _selectedAgentRating = 0.0;
+  int _selectedAgentReviews = 0;
   List<ExchangeAgentModel> _liveAgents = [];
   List<EscrowOrderModel> _myRecentOrders = [];
 
   // Payment Details (Step 6)
   String _selectedPayoutMethod = 'bKash';
-  final TextEditingController _payoutNumberCtrl = TextEditingController(text: '01712345678');
-  String _agentTrxId = '8F7A2K3L9M';
-  String _currentOrderId = 'ORD-20250523-001245';
-  final bool _escrowLocked = true;
-  final bool _agentHasPaid = true;
+  final TextEditingController _payoutNumberCtrl = TextEditingController();
+  String _agentTrxId = '';
+  String _currentOrderId = '';
+  final bool _escrowLocked = false;
+  final bool _agentHasPaid = false;
 
   @override
   void initState() {
@@ -633,7 +633,7 @@ class _CreatorEscrowFlowScreenState extends State<CreatorEscrowFlowScreen> {
           children: [
             const Text('Recent Earnings', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
             TextButton(
-              onPressed: () {},
+              onPressed: () => setState(() => _currentStep = 3),
               child: const Text('View All', style: TextStyle(color: AppTheme.cosmicAccentCyan, fontSize: 12)),
             ),
           ],

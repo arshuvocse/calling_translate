@@ -96,7 +96,10 @@ void main() {
     expect(find.text('12:40'), findsOneWidget);
     expect(find.text('Detailed walkthrough of real-time speech pipeline.'), findsOneWidget);
 
-    // Toggle play state
+    // Toggle play/pause state (starts playing -> pauses -> plays)
+    await tester.tap(find.byIcon(Icons.pause_rounded));
+    await tester.pump();
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
     await tester.tap(find.byIcon(Icons.play_arrow_rounded));
     await tester.pump();
     expect(find.byIcon(Icons.pause_rounded), findsOneWidget);

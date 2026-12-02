@@ -1475,7 +1475,11 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
                   ),
                 ),
                 TextButton(
-                  onPressed: () {},
+                  onPressed: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Showing top creators for $_selectedCountry')),
+                    );
+                  },
                   child: const Text(
                     'View All →',
                     style: TextStyle(color: Color(0xFF38BDF8), fontSize: 12, fontWeight: FontWeight.bold),

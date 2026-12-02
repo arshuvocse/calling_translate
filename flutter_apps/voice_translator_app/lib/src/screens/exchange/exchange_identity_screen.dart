@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../theme/app_theme.dart';
+import '../kyc/kyc_settings_screen.dart';
+import '../settings/account_security_screen.dart';
 
 class ExchangeIdentityScreen extends StatelessWidget {
   final String exchangeId;
@@ -127,7 +129,7 @@ class ExchangeIdentityScreen extends StatelessWidget {
               title: 'Verification Level',
               subtitle: 'Level 2 (Identity & Mobile Verified)',
               trailing: 'Level 2 >',
-              onTap: () {},
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const KycSettingsScreen())),
             ),
             const SizedBox(height: 12),
             _buildNavTile(
@@ -135,7 +137,22 @@ class ExchangeIdentityScreen extends StatelessWidget {
               title: 'Limits & Permissions',
               subtitle: 'Daily Withdrawal Limit: \$5,000.00 USD',
               trailing: '>',
-              onTap: () {},
+              onTap: () {
+                showDialog(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    backgroundColor: AppTheme.cosmicCardBg,
+                    title: const Text('Exchange Limits', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    content: const Text(
+                      'Level 2 Verified Limits:\n• Daily Withdrawal: \$5,000.00 USD\n• Single Escrow Order: \$2,500.00 USD\n• P2P Monthly Volume: \$50,000.00 USD',
+                      style: TextStyle(color: Colors.white70, height: 1.5),
+                    ),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+                    ],
+                  ),
+                );
+              },
             ),
             const SizedBox(height: 12),
             _buildNavTile(
@@ -143,7 +160,7 @@ class ExchangeIdentityScreen extends StatelessWidget {
               title: 'Security Settings',
               subtitle: '2FA Authenticator & Anti-Phishing Code',
               trailing: '>',
-              onTap: () {},
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountSecurityScreen())),
             ),
           ],
         ),

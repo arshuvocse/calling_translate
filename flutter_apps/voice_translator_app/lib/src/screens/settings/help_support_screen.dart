@@ -191,7 +191,7 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
           },
         );
       },
-    );
+    ).whenComplete(descriptionController.dispose);
   }
 
   void _openGuidelinesDialog() {
@@ -313,7 +313,14 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                   bg: const Color(0xFFEFF6FF),
                   title: 'Help Center',
                   subtitle: 'FAQs & Guides',
-                  onTap: () {},
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Browse the Frequently Asked Questions below or submit a support ticket.'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  },
                 ),
               ),
               const SizedBox(width: 12),

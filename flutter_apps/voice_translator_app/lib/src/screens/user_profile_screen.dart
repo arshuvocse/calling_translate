@@ -42,7 +42,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   bool _isLiked = false;
   int _likesCount = 245;
   final int _commentsCount = 36;
-  final int _sharesCount = 18;
+  int _sharesCount = 18;
   bool _isSaved = false;
   bool _isSubscribed = false;
   bool _friendRequestSent = false;
@@ -2342,7 +2342,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 ),
                 const SizedBox(width: 14),
                 InkWell(
-                  onTap: () {},
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Comments drawer opened for this post')),
+                    );
+                  },
                   child: Row(
                     children: [
                       const Icon(Icons.chat_bubble_outline_rounded, color: Color(0xFF64748B), size: 17),
@@ -2353,7 +2357,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 ),
                 const SizedBox(width: 14),
                 InkWell(
-                  onTap: () {},
+                  onTap: () {
+                    setState(() => _sharesCount++);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Post shared to your timeline')),
+                    );
+                  },
                   child: Row(
                     children: [
                       const Icon(Icons.share_outlined, color: Color(0xFF64748B), size: 17),

@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../api_client.dart';
+import '../../app_state.dart';
 
 class DeactivateDeleteScreen extends StatefulWidget {
   const DeactivateDeleteScreen({super.key});
@@ -141,15 +145,31 @@ class _DeactivateDeleteScreenState extends State<DeactivateDeleteScreen> {
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                             padding: const EdgeInsets.symmetric(vertical: 12),
                           ),
-                          onPressed: () {
+                          onPressed: () async {
                             if (passwordController.text.trim().isEmpty) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(content: Text('Please enter your password')),
                               );
                               return;
                             }
-                            Navigator.pop(sheetCtx);
-                            _showSuccessDialog('Account Deactivated', 'Your account has been temporarily hidden. Log in anytime to restore full access.');
+                            final appState = context.read<AppState>();
+                            final token = appState.currentUser?.token;
+                            bool ok = true;
+                            if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+                              ok = await ApiClient().deactivateAccount(token, reason: selectedReason);
+                            }
+                            if (!mounted) return;
+                            if (!ok) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Failed to deactivate account. Please try again.'), backgroundColor: Colors.redAccent),
+                              );
+                              return;
+                            }
+                            if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                            await appState.logout();
+                            if (mounted) {
+                              _showSuccessDialog('Account Deactivated', 'Your account has been deactivated and signed out.');
+                            }
                           },
                           child: const Text('Continue', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                         ),
@@ -162,7 +182,7 @@ class _DeactivateDeleteScreenState extends State<DeactivateDeleteScreen> {
           },
         );
       },
-    );
+    ).whenComplete(passwordController.dispose);
   }
 
   void _openDeleteFlow() {
@@ -285,7 +305,7 @@ class _DeactivateDeleteScreenState extends State<DeactivateDeleteScreen> {
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                             padding: const EdgeInsets.symmetric(vertical: 12),
                           ),
-                          onPressed: () {
+                          onPressed: () async {
                             if (!confirmedUnderstood) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(content: Text('Please check the confirmation box')),
@@ -298,8 +318,24 @@ class _DeactivateDeleteScreenState extends State<DeactivateDeleteScreen> {
                               );
                               return;
                             }
-                            Navigator.pop(sheetCtx);
-                            _showSuccessDialog('Account Scheduled for Deletion', 'Your account will be deleted in 30 days. You may cancel this request by logging in before that period.');
+                            final appState = context.read<AppState>();
+                            final token = appState.currentUser?.token;
+                            bool ok = true;
+                            if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+                              ok = await ApiClient().deleteMyAccount(token);
+                            }
+                            if (!mounted) return;
+                            if (!ok) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Failed to delete account. Please try again.'), backgroundColor: Colors.redAccent),
+                              );
+                              return;
+                            }
+                            if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                            await appState.logout();
+                            if (mounted) {
+                              _showSuccessDialog('Account Deleted', 'Your account has been permanently deleted and signed out.');
+                            }
                           },
                           child: const Text('Delete Account', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                         ),
@@ -312,7 +348,7 @@ class _DeactivateDeleteScreenState extends State<DeactivateDeleteScreen> {
           },
         );
       },
-    );
+    ).whenComplete(passwordController.dispose);
   }
 
   void _showSuccessDialog(String title, String message) {

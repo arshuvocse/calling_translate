@@ -163,7 +163,8 @@ void main() {
 
     expect(find.text('Personal Information'), findsWidgets);
     expect(find.text('Full Name'), findsOneWidget);
-    expect(find.text('John Smith'), findsWidgets);
+    expect(find.text('John Smith'), findsNothing);
+    expect(find.text('Enter your full legal name'), findsOneWidget);
     expect(find.text('Date of Birth'), findsOneWidget);
     expect(find.text('Nationality'), findsOneWidget);
 

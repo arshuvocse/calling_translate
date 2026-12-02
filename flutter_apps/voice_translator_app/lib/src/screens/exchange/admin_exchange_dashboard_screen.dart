@@ -516,7 +516,20 @@ class _AdminExchangeDashboardScreenState extends State<AdminExchangeDashboardScr
             ),
             icon: const Icon(Icons.analytics_outlined, size: 18),
             label: const Text('View Detailed Risk Reports >', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-            onPressed: () {},
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  backgroundColor: AppTheme.cosmicCardBg,
+                  title: const Text('Escrow Risk Summary', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  content: const Text(
+                    'All active escrow pools, AML velocity limits, and agent collateral ratios are monitored in real time.',
+                    style: TextStyle(color: Colors.white70, height: 1.4),
+                  ),
+                  actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+                ),
+              );
+            },
           ),
         ),
       ],

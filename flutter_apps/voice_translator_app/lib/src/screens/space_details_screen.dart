@@ -5,6 +5,8 @@ import '../app_state.dart';
 import '../theme/app_theme.dart';
 import 'voice_room_screen.dart';
 import 'video_room_screen.dart';
+import 'user_profile_screen.dart';
+import 'app_settings_screen.dart';
 
 class SpaceDetailsScreen extends StatelessWidget {
   final Function(String route)? onNavigate;
@@ -146,23 +148,23 @@ class SpaceDetailsScreen extends StatelessWidget {
                   _buildFeatureCard(
                     icon: Icons.folder_rounded,
                     title: 'Files & Media',
-                    subtext: '',
+                    subtext: 'Shared files',
                     color: const Color(0xFFF59E0B),
-                    onTap: () {},
+                    onTap: () => _showInfoSheet(context, 'Space Files & Media', 'Shared documents, voice recordings, and translated transcripts from this space appear here.'),
                   ),
                   _buildFeatureCard(
                     icon: Icons.assignment_rounded,
                     title: 'Tasks',
-                    subtext: '',
+                    subtext: 'Action items',
                     color: const Color(0xFFEC4899),
-                    onTap: () {},
+                    onTap: () => _showInfoSheet(context, 'Space Tasks', 'Assign collaborative follow-up tasks and translation milestones for members of this space.'),
                   ),
                   _buildFeatureCard(
                     icon: Icons.calendar_today_rounded,
                     title: 'Events',
-                    subtext: '',
+                    subtext: 'Schedule',
                     color: const Color(0xFFEF4444),
-                    onTap: () {},
+                    onTap: () => _showInfoSheet(context, 'Upcoming Space Events', 'Schedule recurring multilingual meetings and voice rooms with calendar reminders.'),
                   ),
                 ],
               ),
@@ -175,7 +177,7 @@ class SpaceDetailsScreen extends StatelessWidget {
                     child: _buildWideActionButton(
                       icon: Icons.people_alt_rounded,
                       label: 'Members',
-                      onTap: () {},
+                      onTap: () => _showMembersSheet(context, appState),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -183,7 +185,7 @@ class SpaceDetailsScreen extends StatelessWidget {
                     child: _buildWideActionButton(
                       icon: Icons.settings_rounded,
                       label: 'Settings',
-                      onTap: () {},
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AppSettingsScreen())),
                     ),
                   ),
                 ],
@@ -284,13 +286,13 @@ class SpaceDetailsScreen extends StatelessWidget {
               icon: Icons.donut_large_rounded,
               label: 'Orbit',
               isSelected: true,
-              onTap: () {},
+              onTap: () => _showJoinSpaceModal(context),
             ),
             _buildSpaceNavItem(
               icon: Icons.person_outline_rounded,
               label: 'Profile',
               isSelected: false,
-              onTap: () {},
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UserProfileScreen())),
             ),
           ],
         ),
@@ -463,6 +465,71 @@ class SpaceDetailsScreen extends StatelessWidget {
         ],
       ),
     ).whenComplete(() => controller.dispose());
+  }
+
+  void _showInfoSheet(BuildContext context, String title, String message) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppTheme.signalTextPrimary)),
+            const SizedBox(height: 8),
+            Text(message, style: const TextStyle(fontSize: 13.5, color: AppTheme.signalTextSecondary, height: 1.4)),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showMembersSheet(BuildContext context, AppState appState) {
+    final members = appState.users;
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Space Members (${members.length})', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
+            if (members.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Text('No members synced yet.', style: TextStyle(color: AppTheme.signalTextSecondary)),
+              )
+            else
+              SizedBox(
+                height: 220,
+                child: ListView.builder(
+                  itemCount: members.length,
+                  itemBuilder: (_, i) {
+                    final u = members[i];
+                    return ListTile(
+                      leading: CircleAvatar(child: Text(u.displayName.isNotEmpty ? u.displayName[0].toUpperCase() : 'U')),
+                      title: Text(u.displayName),
+                      subtitle: Text('${u.preferredSourceLanguage} → ${u.preferredTargetLanguage}'),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
 }

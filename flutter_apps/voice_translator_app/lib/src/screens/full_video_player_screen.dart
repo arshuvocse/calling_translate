@@ -6,6 +6,7 @@ import '../app_state.dart';
 import '../models.dart';
 import '../services/floating_video_manager.dart';
 import '../theme/app_theme.dart';
+import '../widgets/real_video_player_surface.dart';
 import 'user_profile_screen.dart';
 
 class FullVideoPlayerScreen extends StatefulWidget {
@@ -35,6 +36,19 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
   String _selectedSpeed = '1.0x';
   List<PostCommentModel> _comments = [];
   List<VideoResolutionModel> _availableResolutions = [];
+  Duration _position = Duration.zero;
+  Duration _duration = Duration.zero;
+  String? _activeStreamUrl;
+
+  String _formatDuration(Duration d) {
+    final mins = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final secs = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$mins:$secs';
+  }
+
+  double get _speedMultiplier {
+    return double.tryParse(_selectedSpeed.replaceAll('x', '')) ?? 1.0;
+  }
 
   @override
   void initState() {
@@ -169,10 +183,18 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                       fit: StackFit.expand,
                       children: [
                         if (!_isAudioOnly)
-                          Image.network(
-                            _currentVideo.thumbnailUrl,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => Container(color: Colors.black),
+                          RealVideoPlayerSurface(
+                            videoUrl: _activeStreamUrl ?? _currentVideo.videoUrl,
+                            thumbnailUrl: _currentVideo.thumbnailUrl,
+                            isPlaying: _isPlaying,
+                            playbackSpeed: _speedMultiplier,
+                            onProgress: (pos, dur, initialized) {
+                              if (!mounted || !initialized) return;
+                              setState(() {
+                                _position = pos;
+                                _duration = dur;
+                              });
+                            },
                           )
                         else
                           Container(
@@ -189,7 +211,7 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                             ),
                           ),
                         Container(
-                          color: Colors.black.withValues(alpha: 0.3),
+                          color: Colors.black.withValues(alpha: 0.25),
                         ),
                         Center(
                           child: IconButton(
@@ -205,7 +227,10 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text('04:15 / ${_currentVideo.duration}', style: const TextStyle(color: Colors.white, fontSize: 11)),
+                              Text(
+                                '${_formatDuration(_position)} / ${_duration.inSeconds > 0 ? _formatDuration(_duration) : _currentVideo.duration}',
+                                style: const TextStyle(color: Colors.white, fontSize: 11),
+                              ),
                               Row(
                                 children: [
                                   // Audio-only mode switch
@@ -225,7 +250,15 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                                             : ['1080p', '720p', '480p', 'Auto'])
                                         .map((q) => DropdownMenuItem(value: q, child: Text(q)))
                                         .toList(),
-                                    onChanged: (val) => setState(() => _selectedQuality = val ?? '1080p'),
+                                    onChanged: (val) {
+                                      setState(() {
+                                        _selectedQuality = val ?? '1080p';
+                                        final matched = _availableResolutions.where((r) => r.quality == _selectedQuality).toList();
+                                        if (matched.isNotEmpty && matched.first.url.isNotEmpty) {
+                                          _activeStreamUrl = matched.first.url;
+                                        }
+                                      });
+                                    },
                                   ),
                                   const SizedBox(width: 6),
                                   DropdownButton<String>(

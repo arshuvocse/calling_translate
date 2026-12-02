@@ -73,15 +73,7 @@ public sealed class CommunitiesController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error getting communities from database");
-            // Fallback default
-            list.Add(new CommunitySummaryDto(
-                Guid.Parse("AAAAAAAA-1111-2222-3333-444444444444"),
-                "Travelers United",
-                "Explore the world together. Share your travel stories, photos and tips.",
-                "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1200&q=80",
-                "https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=300&q=80",
-                12, 12, 8420, "Rafiqul Hasan", null, true, DateTimeOffset.UtcNow
-            ));
+            return StatusCode(500, new { Message = "Failed to load communities.", Error = ex.Message });
         }
 
         return Ok(list);
@@ -112,8 +104,11 @@ public sealed class CommunitiesController : ControllerBase
             cmd.Parameters.AddWithValue("@CoverImageUrl", (object?)request.CoverImageUrl ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@IconUrl", (object?)request.IconUrl ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@GroupLimit", limit);
+            var resolvedCreatorName = !string.IsNullOrWhiteSpace(request.CreatorName)
+                ? request.CreatorName.Trim()
+                : (User.FindFirstValue("displayName") ?? User.FindFirstValue(ClaimTypes.Name) ?? "Member");
             cmd.Parameters.AddWithValue("@CreatedByUserId", userId);
-            cmd.Parameters.AddWithValue("@CreatorName", request.CreatorName ?? "Rafiqul Hasan");
+            cmd.Parameters.AddWithValue("@CreatorName", resolvedCreatorName);
             cmd.Parameters.AddWithValue("@CreatorAvatar", (object?)request.CreatorAvatar ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@FirstGroupName", (object?)request.FirstGroupName ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@FirstGroupDescription", (object?)request.FirstGroupDescription ?? DBNull.Value);
@@ -192,13 +187,10 @@ public sealed class CommunitiesController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error loading community details for {Id}", id);
+            return StatusCode(500, new { Message = "Failed to load community details." });
         }
 
-        return Ok(new CommunityDetailDto(
-            id, "Travelers United", "Explore the world together. Share your travel stories, photos and tips.",
-            "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1200&q=80",
-            null, 12, 12, 5, 8420, "Rafiqul Hasan", null, true, "Creator", DateTimeOffset.UtcNow
-        ));
+        return NotFound(new { Message = "Community not found." });
     }
 
     // ── 4. GET COMMUNITY GROUPS ───────────────────────────────────────────────
@@ -285,10 +277,7 @@ public sealed class CommunitiesController : ControllerBase
             return BadRequest(new { Message = ex.Message });
         }
 
-        return Ok(new CommunityGroupDto(
-            Guid.NewGuid(), id, request.GroupName, request.Description, request.IconUrl,
-            request.IsPublic, 1, 150, DateTimeOffset.UtcNow
-        ));
+        return StatusCode(500, new { Message = "Failed to add group to community." });
     }
 
     // ── 6. GET COMMUNITY MEMBERS ──────────────────────────────────────────────
@@ -420,8 +409,11 @@ public sealed class CommunitiesController : ControllerBase
                 CommandType = CommandType.StoredProcedure
             };
             cmd.Parameters.AddWithValue("@CommunityId", id);
+            var resolvedAuthorName = !string.IsNullOrWhiteSpace(request.AuthorName)
+                ? request.AuthorName.Trim()
+                : (User.FindFirstValue("displayName") ?? User.FindFirstValue(ClaimTypes.Name) ?? "Member");
             cmd.Parameters.AddWithValue("@AuthorUserId", userId);
-            cmd.Parameters.AddWithValue("@AuthorName", request.AuthorName ?? "Rafiqul Hasan");
+            cmd.Parameters.AddWithValue("@AuthorName", resolvedAuthorName);
             cmd.Parameters.AddWithValue("@AuthorAvatar", (object?)request.AuthorAvatar ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@AuthorRole", request.AuthorRole ?? "Community Creator");
             cmd.Parameters.AddWithValue("@Title", (object?)request.Title ?? DBNull.Value);

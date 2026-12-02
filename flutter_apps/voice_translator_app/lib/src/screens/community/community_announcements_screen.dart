@@ -148,6 +148,33 @@ class _CommunityAnnouncementsScreenState extends State<CommunityAnnouncementsScr
                   ),
                 ),
               ),
+              const SizedBox(height: 16),
+              Text(
+                'Image URL (Optional)',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? AppTheme.textSecondaryDark : const Color(0xFF475569),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: isDark ? AppTheme.cosmicSurfaceElevated : const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: isDark ? AppTheme.cosmicCardBorder : const Color(0xFFCBD5E1)),
+                ),
+                child: TextField(
+                  controller: imageUrlCtrl,
+                  style: TextStyle(color: isDark ? Colors.white : Colors.black87),
+                  decoration: InputDecoration(
+                    hintText: 'https://example.com/banner.jpg',
+                    hintStyle: TextStyle(color: isDark ? AppTheme.textMutedDark : const Color(0xFF94A3B8), fontSize: 13.5),
+                    border: InputBorder.none,
+                  ),
+                ),
+              ),
               const SizedBox(height: 24),
               SizedBox(
                 width: double.infinity,
@@ -213,7 +240,11 @@ class _CommunityAnnouncementsScreenState extends State<CommunityAnnouncementsScr
           ),
         );
       },
-    );
+    ).whenComplete(() {
+      titleCtrl.dispose();
+      contentCtrl.dispose();
+      imageUrlCtrl.dispose();
+    });
   }
 
   @override

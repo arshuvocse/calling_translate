@@ -1,0 +1,384 @@
+{
+  "target": "http://127.0.0.1:8088/",
+  "timestamp": "2026-12-02T17:04:18Z",
+  "viewports": [
+    {
+      "viewport": "mobile",
+      "resolution": "375x812",
+      "http_status": 200,
+      "load_ms": 649.1,
+      "flutter_rendered": true,
+      "semantics_enabled": true,
+      "console_errors": [],
+      "page_errors": [],
+      "http_5xx_errors": [],
+      "screenshot": "QA/screenshots/web_mobile_auth.png"
+    },
+    {
+      "viewport": "tablet",
+      "resolution": "768x1024",
+      "http_status": 200,
+      "load_ms": 533.7,
+      "flutter_rendered": true,
+      "semantics_enabled": true,
+      "console_errors": [],
+      "page_errors": [],
+      "http_5xx_errors": [],
+      "screenshot": "QA/screenshots/web_tablet_auth.png"
+    },
+    {
+      "viewport": "desktop",
+      "resolution": "1440x900",
+      "http_status": 200,
+      "load_ms": 665.4,
+      "flutter_rendered": true,
+      "semantics_enabled": true,
+      "console_errors": [],
+      "page_errors": [],
+      "http_5xx_errors": [],
+      "screenshot": "QA/screenshots/web_desktop_auth.png"
+    }
+  ],
+  "e2e_flow": [
+    {
+      "step": "Register User on Live API",
+      "pass": true,
+      "api_200": true
+    },
+    {
+      "step": "Rail AI Translate Tab 2 of 4",
+      "pass": true,
+      "nodes": 14,
+      "screenshot": "QA/screenshots/web_rail_ai.png"
+    },
+    {
+      "step": "Rail Shorts Tab 3 of 4",
+      "pass": true,
+      "nodes": 9,
+      "screenshot": "QA/screenshots/web_rail_shorts.png"
+    },
+    {
+      "step": "Rail Profile Tab 4 of 4",
+      "pass": true,
+      "nodes": 62,
+      "screenshot": "QA/screenshots/web_rail_profile.png"
+    },
+    {
+      "step": "Rail Home Tab 1 of 4",
+      "pass": true,
+      "nodes": 25,
+      "screenshot": "QA/screenshots/web_rail_home.png"
+    },
+    {
+      "step": "Create Live Post in Web Composer",
+      "pass": true
+    },
+    {
+      "step": "Open Live",
+      "pass": true,
+      "nodes": 30,
+      "screenshot": "QA/screenshots/web_sub_live.png"
+    },
+    {
+      "step": "Open Friends",
+      "pass": false,
+      "nodes": 29,
+      "screenshot": "QA/screenshots/web_sub_friends.png"
+    },
+    {
+      "step": "Open Video",
+      "pass": true,
+      "nodes": 32,
+      "screenshot": "QA/screenshots/web_sub_video.png"
+    },
+    {
+      "step": "Open Market",
+      "pass": false,
+      "nodes": 32,
+      "screenshot": "QA/screenshots/web_sub_market.png"
+    },
+    {
+      "step": "Open Deal",
+      "pass": false,
+      "nodes": 32,
+      "screenshot": "QA/screenshots/web_sub_deal.png"
+    },
+    {
+      "step": "Open Messages",
+      "pass": false,
+      "nodes": 32,
+      "screenshot": "QA/screenshots/web_sub_messages.png"
+    },
+    {
+      "step": "Open Settings Screen",
+      "pass": false
+    },
+    {
+      "step": "Toggle Theme in Settings",
+      "pass": false
+    },
+    {
+      "step": "Open Settings Subscreen",
+      "pass": false
+    },
+    {
+      "step": "Session Survived Page Reload",
+      "pass": true
+    }
+  ],
+  "console_errors": [],
+  "page_errors": [],
+  "http_errors": [],
+  "api_calls_observed": [
+    {
+      "url": "http://127.0.0.1:5055/api/auth/register",
+      "status": 200,
+      "method": "POST"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/livestreams?status=Live",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/rooms",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/posts?page=1",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/spaces",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/users/me",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/channels/me",
+      "status": 204,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/users",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/dashboard/summary",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/hubs/calls/negotiate?negotiateVersion=1",
+      "status": 200,
+      "method": "POST"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/videos/shorts?page=1",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/users",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/feed/home",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/users/me",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/livestreams?status=Live",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/users",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/posts?page=1",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/dashboard/summary",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/rooms",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/spaces",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/channels/me",
+      "status": 204,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/users",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/videos/shorts?page=1",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/users/me",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/hubs/calls/negotiate?negotiateVersion=1",
+      "status": 200,
+      "method": "POST"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/users/me",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/feed/home",
+      "status": 200,
+      "method": "GET"
+    },
+    {
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200,
+      "method": "GET"
+    }
+  ]
+}

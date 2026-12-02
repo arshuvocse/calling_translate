@@ -1,0 +1,171 @@
+{
+  "results": [
+    {
+      "route": "Live",
+      "pass": true,
+      "sample": [
+        "Go Live",
+        "Friends",
+        "Following",
+        "Nearby",
+        "Worldwide",
+        "Friends Currently Live See who from your friend list is live right now.",
+        "No active live streams right now Tap Go Live above to start your own broadcast.",
+        "Home",
+        "Friends",
+        "LIVE Live",
+        "Marketplace",
+        "3 Notifications"
+      ],
+      "screenshot": "QA/screenshots/web_route_live.png"
+    },
+    {
+      "route": "Friends",
+      "pass": true,
+      "sample": [
+        "Friends",
+        "1 active",
+        "Your friends",
+        "Suggestions",
+        "Friend Near By NEW",
+        "Friend requests (0) Suggestions",
+        "No pending friend requests"
+      ],
+      "screenshot": "QA/screenshots/web_route_friends.png"
+    },
+    {
+      "route": "Video",
+      "pass": true,
+      "sample": [
+        "Back",
+        "Video Notifications",
+        "Upload / Post Video",
+        "R",
+        "Search videos, creators & channels...",
+        "Switch to Full Feed View",
+        "Filter Group",
+        "\u26a1 All",
+        "\ud83d\udd25 Trending",
+        "\ud83c\udfad Drama",
+        "\ud83d\udcfa Series",
+        "\ud83c\udfb5 Music"
+      ],
+      "screenshot": "QA/screenshots/web_route_video.png"
+    },
+    {
+      "route": "Market",
+      "pass": true,
+      "sample": [
+        "Search for products, brands, or categories...",
+        "Best Deals",
+        "Shop Now",
+        "Smartphones, electronics & more",
+        "All Categories",
+        "Buy",
+        "Sell",
+        "My Ads",
+        "Secure Deal & Escrow Protection \ud83d\udee1\ufe0f Verify physical items before releasing funds",
+        "Popular Categories",
+        "See all",
+        "Mobiles & Tablets"
+      ],
+      "screenshot": "QA/screenshots/web_route_market.png"
+    },
+    {
+      "route": "Deal",
+      "pass": true,
+      "sample": [
+        "P2P Escrow Agent Profile",
+        "Connect Deal Code",
+        "100% Escrow Protection Active",
+        "3 Active Deals",
+        "Total Escrow Locked Balance",
+        "\u09f318.30",
+        "New Deal",
+        "Connect Code",
+        "All",
+        "In Progress",
+        "Delivered",
+        "Completed"
+      ],
+      "screenshot": "QA/screenshots/web_route_deal.png"
+    },
+    {
+      "route": "Messages",
+      "pass": true,
+      "sample": [
+        "Back",
+        "Direct Chat by Number",
+        "Offline Messaging (MeshConnect)",
+        "Set Mood",
+        "Locked Chats (WhatsApp Chat Lock)",
+        "Filter",
+        "Settings",
+        "Search contacts, phone numbers or chats...",
+        "All",
+        "Locked \ud83d\udd12",
+        "Groups",
+        "Unread"
+      ],
+      "screenshot": "QA/screenshots/web_route_messages.png"
+    },
+    {
+      "route": "Settings",
+      "pass": true,
+      "sample": [
+        "R Routes QA 1796209317 View your profile",
+        "Identity Verification (KYC) Safe \u2022 Secure \u2022 Global (Full KYC Verified)",
+        "Appearance\nSwitch between System, Dark & Light UI",
+        "Auto",
+        "Light",
+        "Dark",
+        "Language & 193 Countries Change speaking & target translation dialect",
+        "Account & Security Password, 2FA, security",
+        "Privacy Who can see your info",
+        "Notifications Push, email, SMS",
+        "Blocked Users Manage blocked accounts",
+        "Followers & Following Manage your connections"
+      ],
+      "screenshot": "QA/screenshots/web_route_settings.png"
+    },
+    {
+      "route": "Settings Theme Toggle",
+      "pass": true,
+      "clicked": {
+        "tag": "FLT-SEMANTICS",
+        "role": "radio",
+        "label": "Dark",
+        "text": "",
+        "x": 1179,
+        "y": 330
+      }
+    },
+    {
+      "route": "Settings -> Blocked Users",
+      "pass": true,
+      "sample": [
+        "Blocked People",
+        "Once you block someone, that person can no longer see things you post on your ti",
+        "No blocked users You haven't blocked anyone yet.",
+        "Block Someone"
+      ]
+    },
+    {
+      "route": "Settings -> Post Reach",
+      "pass": true,
+      "sample": [
+        "Overview",
+        "Top Posts",
+        "Audience",
+        "Total Reach Last 7 days 0",
+        "0 Impressions 0 Engagement",
+        "0 Subscribers 0 Followers",
+        "Top Posts",
+        "No posts published yet."
+      ]
+    }
+  ],
+  "console_errors": [],
+  "page_errors": [],
+  "http_5xx": []
+}

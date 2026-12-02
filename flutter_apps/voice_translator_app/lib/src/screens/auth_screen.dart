@@ -461,7 +461,7 @@ class _AuthScreenState extends State<AuthScreen> {
                               onPressed: () => context.read<AppState>().loginAsDemo(),
                               icon: const Icon(Icons.bolt, color: Color(0xFF38BDF8), size: 18),
                               label: const Text(
-                                '⚡ Quick Demo Login (Tester Mode)',
+                                'Quick Demo Login (Tester Mode)',
                                 style: TextStyle(
                                   color: Color(0xFF38BDF8),
                                   fontSize: 13,

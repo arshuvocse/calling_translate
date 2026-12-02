@@ -2080,7 +2080,7 @@ BEGIN
         Location NVARCHAR(120) NOT NULL DEFAULT 'Dhaka',
         Description NVARCHAR(4000) NOT NULL DEFAULT '',
         ImagesJson NVARCHAR(MAX) NOT NULL DEFAULT '[]',
-        SpecsJson NVARCHAR(MAX) NOT NULL DEFAULT '{}',
+        SpecsJson NVARCHAR(MAX) NOT NULL DEFAULT '{{}}',
         ViewsCount INT NOT NULL DEFAULT 0,
         LikesCount INT NOT NULL DEFAULT 0,
         IsFeatured BIT NOT NULL DEFAULT 0,
@@ -2109,6 +2109,308 @@ BEGIN
     );
     CREATE NONCLUSTERED INDEX IX_tbltrans_LiveStreamChats_StreamSent
         ON dbo.tbltrans_LiveStreamChats (LiveStreamId, SentAt ASC);
+END
+""", cancellationToken);
+
+        // ── Community Group System Tables & Stored Procedures ───────────────────
+        await dbContext.Database.ExecuteSqlRawAsync("""
+IF OBJECT_ID('dbo.tbltrans_Communities', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbltrans_Communities (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_Communities PRIMARY KEY DEFAULT NEWID(),
+        Name NVARCHAR(200) NOT NULL,
+        Description NVARCHAR(1000) NULL,
+        CoverImageUrl NVARCHAR(MAX) NULL,
+        IconUrl NVARCHAR(MAX) NULL,
+        GroupLimit INT NOT NULL DEFAULT 12,
+        CreatedByUserId UNIQUEIDENTIFIER NOT NULL,
+        CreatorName NVARCHAR(100) NOT NULL DEFAULT 'Community Creator',
+        CreatorAvatar NVARCHAR(MAX) NULL,
+        TotalMembersCount INT NOT NULL DEFAULT 1,
+        Status NVARCHAR(30) NOT NULL DEFAULT 'Active',
+        CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
+        UpdatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME()
+    );
+    CREATE NONCLUSTERED INDEX IX_tbltrans_Communities_CreatedBy
+        ON dbo.tbltrans_Communities (CreatedByUserId, CreatedAt DESC);
+END
+
+IF OBJECT_ID('dbo.tbltrans_CommunityGroups', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbltrans_CommunityGroups (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_CommunityGroups PRIMARY KEY DEFAULT NEWID(),
+        CommunityId UNIQUEIDENTIFIER NOT NULL CONSTRAINT FK_tbltrans_CommunityGroups_Community REFERENCES dbo.tbltrans_Communities(Id) ON DELETE CASCADE,
+        GroupName NVARCHAR(200) NOT NULL,
+        Description NVARCHAR(500) NULL,
+        IconUrl NVARCHAR(MAX) NULL,
+        IsPublic BIT NOT NULL DEFAULT 1,
+        OrderIndex INT NOT NULL DEFAULT 1,
+        MembersCount INT NOT NULL DEFAULT 1,
+        CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME()
+    );
+    CREATE NONCLUSTERED INDEX IX_tbltrans_CommunityGroups_Community
+        ON dbo.tbltrans_CommunityGroups (CommunityId, OrderIndex ASC);
+END
+
+IF OBJECT_ID('dbo.tbltrans_CommunityMembers', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbltrans_CommunityMembers (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_CommunityMembers PRIMARY KEY DEFAULT NEWID(),
+        CommunityId UNIQUEIDENTIFIER NOT NULL CONSTRAINT FK_tbltrans_CommunityMembers_Community REFERENCES dbo.tbltrans_Communities(Id) ON DELETE CASCADE,
+        UserId UNIQUEIDENTIFIER NOT NULL,
+        DisplayName NVARCHAR(100) NOT NULL,
+        AvatarUrl NVARCHAR(MAX) NULL,
+        Role NVARCHAR(30) NOT NULL DEFAULT 'Member',
+        IsOnline BIT NOT NULL DEFAULT 1,
+        JoinedAt DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME()
+    );
+    CREATE NONCLUSTERED INDEX IX_tbltrans_CommunityMembers_Community_User
+        ON dbo.tbltrans_CommunityMembers (CommunityId, UserId);
+END
+
+IF OBJECT_ID('dbo.tbltrans_CommunityAnnouncements', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbltrans_CommunityAnnouncements (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_CommunityAnnouncements PRIMARY KEY DEFAULT NEWID(),
+        CommunityId UNIQUEIDENTIFIER NOT NULL CONSTRAINT FK_tbltrans_CommunityAnnouncements_Community REFERENCES dbo.tbltrans_Communities(Id) ON DELETE CASCADE,
+        AuthorUserId UNIQUEIDENTIFIER NOT NULL,
+        AuthorName NVARCHAR(100) NOT NULL,
+        AuthorAvatar NVARCHAR(MAX) NULL,
+        AuthorRole NVARCHAR(30) NOT NULL DEFAULT 'Community Creator',
+        Title NVARCHAR(200) NULL,
+        Content NVARCHAR(MAX) NOT NULL,
+        ImageUrl NVARCHAR(MAX) NULL,
+        LikesCount INT NOT NULL DEFAULT 0,
+        HeartsCount INT NOT NULL DEFAULT 0,
+        CommentsCount INT NOT NULL DEFAULT 0,
+        CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME()
+    );
+    CREATE NONCLUSTERED INDEX IX_tbltrans_CommunityAnnouncements_Community
+        ON dbo.tbltrans_CommunityAnnouncements (CommunityId, CreatedAt DESC);
+END
+""", cancellationToken);
+
+        await dbContext.Database.ExecuteSqlRawAsync("""
+CREATE OR ALTER PROCEDURE dbo.sp_trans_GetDiscoverCommunities
+    @UserId UNIQUEIDENTIFIER = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT
+        c.Id, c.Name, c.Description, c.CoverImageUrl, c.IconUrl, c.GroupLimit,
+        c.CreatedByUserId, c.CreatorName, c.CreatorAvatar, c.TotalMembersCount, c.Status, c.CreatedAt,
+        (SELECT COUNT(1) FROM dbo.tbltrans_CommunityGroups g WHERE g.CommunityId = c.Id) AS CurrentGroupsCount,
+        CASE WHEN @UserId IS NOT NULL AND EXISTS (
+            SELECT 1 FROM dbo.tbltrans_CommunityMembers m WHERE m.CommunityId = c.Id AND m.UserId = @UserId
+        ) THEN 1 ELSE 0 END AS IsMember
+    FROM dbo.tbltrans_Communities c
+    WHERE c.Status = 'Active'
+    ORDER BY c.TotalMembersCount DESC, c.CreatedAt DESC;
+END
+""", cancellationToken);
+
+        await dbContext.Database.ExecuteSqlRawAsync("""
+CREATE OR ALTER PROCEDURE dbo.sp_trans_CreateCommunity
+    @Name NVARCHAR(200),
+    @Description NVARCHAR(1000) = NULL,
+    @CoverImageUrl NVARCHAR(MAX) = NULL,
+    @IconUrl NVARCHAR(MAX) = NULL,
+    @GroupLimit INT = 12,
+    @CreatedByUserId UNIQUEIDENTIFIER,
+    @CreatorName NVARCHAR(100) = 'Community Creator',
+    @CreatorAvatar NVARCHAR(MAX) = NULL,
+    @FirstGroupName NVARCHAR(200) = NULL,
+    @FirstGroupDescription NVARCHAR(500) = NULL,
+    @FirstGroupIsPublic BIT = 1
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF @GroupLimit < 10 SET @GroupLimit = 10;
+    IF @GroupLimit > 15 SET @GroupLimit = 15;
+
+    DECLARE @CommunityId UNIQUEIDENTIFIER = NEWID();
+    INSERT INTO dbo.tbltrans_Communities (
+        Id, Name, Description, CoverImageUrl, IconUrl, GroupLimit,
+        CreatedByUserId, CreatorName, CreatorAvatar, TotalMembersCount, Status, CreatedAt, UpdatedAt
+    ) VALUES (
+        @CommunityId, @Name, @Description, @CoverImageUrl, @IconUrl, @GroupLimit,
+        @CreatedByUserId, @CreatorName, @CreatorAvatar, 1, 'Active', SYSUTCDATETIME(), SYSUTCDATETIME()
+    );
+
+    INSERT INTO dbo.tbltrans_CommunityMembers (
+        Id, CommunityId, UserId, DisplayName, AvatarUrl, Role, IsOnline, JoinedAt
+    ) VALUES (
+        NEWID(), @CommunityId, @CreatedByUserId, @CreatorName, @CreatorAvatar, 'Creator', 1, SYSUTCDATETIME()
+    );
+
+    IF @FirstGroupName IS NOT NULL AND LEN(LTRIM(RTRIM(@FirstGroupName))) > 0
+    BEGIN
+        INSERT INTO dbo.tbltrans_CommunityGroups (
+            Id, CommunityId, GroupName, Description, IconUrl, IsPublic, OrderIndex, MembersCount, CreatedAt
+        ) VALUES (
+            NEWID(), @CommunityId, @FirstGroupName, @FirstGroupDescription, NULL, @FirstGroupIsPublic, 1, 1, SYSUTCDATETIME()
+        );
+    END
+
+    SELECT
+        c.Id, c.Name, c.Description, c.CoverImageUrl, c.IconUrl, c.GroupLimit,
+        c.CreatedByUserId, c.CreatorName, c.CreatorAvatar, c.TotalMembersCount, c.Status, c.CreatedAt,
+        (SELECT COUNT(1) FROM dbo.tbltrans_CommunityGroups g WHERE g.CommunityId = c.Id) AS CurrentGroupsCount,
+        1 AS IsMember
+    FROM dbo.tbltrans_Communities c
+    WHERE c.Id = @CommunityId;
+END
+""", cancellationToken);
+
+        await dbContext.Database.ExecuteSqlRawAsync("""
+CREATE OR ALTER PROCEDURE dbo.sp_trans_GetCommunityDetails
+    @CommunityId UNIQUEIDENTIFIER,
+    @UserId UNIQUEIDENTIFIER = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT
+        c.Id, c.Name, c.Description, c.CoverImageUrl, c.IconUrl, c.GroupLimit,
+        c.CreatedByUserId, c.CreatorName, c.CreatorAvatar, c.TotalMembersCount, c.Status, c.CreatedAt,
+        (SELECT COUNT(1) FROM dbo.tbltrans_CommunityGroups g WHERE g.CommunityId = c.Id) AS CurrentGroupsCount,
+        (SELECT COUNT(1) FROM dbo.tbltrans_CommunityMembers m WHERE m.CommunityId = c.Id AND (m.Role = 'Creator' OR m.Role = 'Admin')) AS AdminsCount,
+        CASE WHEN @UserId IS NOT NULL AND EXISTS (
+            SELECT 1 FROM dbo.tbltrans_CommunityMembers m WHERE m.CommunityId = c.Id AND m.UserId = @UserId
+        ) THEN 1 ELSE 0 END AS IsMember,
+        ISNULL((
+            SELECT TOP 1 m.Role FROM dbo.tbltrans_CommunityMembers m WHERE m.CommunityId = c.Id AND m.UserId = @UserId
+        ), 'None') AS UserRole
+    FROM dbo.tbltrans_Communities c
+    WHERE c.Id = @CommunityId;
+END
+""", cancellationToken);
+
+        await dbContext.Database.ExecuteSqlRawAsync("""
+CREATE OR ALTER PROCEDURE dbo.sp_trans_GetCommunityGroups
+    @CommunityId UNIQUEIDENTIFIER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT g.Id, g.CommunityId, g.GroupName, g.Description, g.IconUrl, g.IsPublic, g.OrderIndex, g.MembersCount, g.CreatedAt
+    FROM dbo.tbltrans_CommunityGroups g
+    WHERE g.CommunityId = @CommunityId
+    ORDER BY g.OrderIndex ASC, g.CreatedAt ASC;
+END
+""", cancellationToken);
+
+        await dbContext.Database.ExecuteSqlRawAsync("""
+CREATE OR ALTER PROCEDURE dbo.sp_trans_AddGroupToCommunity
+    @CommunityId UNIQUEIDENTIFIER,
+    @GroupName NVARCHAR(200),
+    @Description NVARCHAR(500) = NULL,
+    @IconUrl NVARCHAR(MAX) = NULL,
+    @IsPublic BIT = 1
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @MaxLimit INT = 15;
+    DECLARE @CurrentCount INT = 0;
+
+    SELECT @CurrentCount = COUNT(1) FROM dbo.tbltrans_CommunityGroups WHERE CommunityId = @CommunityId;
+    SELECT @MaxLimit = GroupLimit FROM dbo.tbltrans_Communities WHERE Id = @CommunityId;
+
+    IF @CurrentCount >= @MaxLimit
+    BEGIN
+        RAISERROR('Cannot exceed maximum groups limit for this community (max 15).', 16, 1);
+        RETURN;
+    END
+
+    DECLARE @NextOrder INT = @CurrentCount + 1;
+    DECLARE @GroupId UNIQUEIDENTIFIER = NEWID();
+    INSERT INTO dbo.tbltrans_CommunityGroups (
+        Id, CommunityId, GroupName, Description, IconUrl, IsPublic, OrderIndex, MembersCount, CreatedAt
+    ) VALUES (
+        @GroupId, @CommunityId, @GroupName, @Description, @IconUrl, @IsPublic, @NextOrder, 1, SYSUTCDATETIME()
+    );
+
+    SELECT * FROM dbo.tbltrans_CommunityGroups WHERE Id = @GroupId;
+END
+""", cancellationToken);
+
+        await dbContext.Database.ExecuteSqlRawAsync("""
+CREATE OR ALTER PROCEDURE dbo.sp_trans_GetCommunityMembers
+    @CommunityId UNIQUEIDENTIFIER,
+    @RoleFilter NVARCHAR(30) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT m.Id, m.CommunityId, m.UserId, m.DisplayName, m.AvatarUrl, m.Role, m.IsOnline, m.JoinedAt
+    FROM dbo.tbltrans_CommunityMembers m
+    WHERE m.CommunityId = @CommunityId
+      AND (
+          @RoleFilter IS NULL
+          OR @RoleFilter = 'All'
+          OR (@RoleFilter = 'Admins' AND (m.Role = 'Creator' OR m.Role = 'Admin'))
+          OR (@RoleFilter = 'Moderators' AND m.Role = 'Moderator')
+      )
+    ORDER BY
+        CASE WHEN m.Role = 'Creator' THEN 1
+             WHEN m.Role = 'Admin' THEN 2
+             WHEN m.Role = 'Moderator' THEN 3
+             ELSE 4 END,
+        m.IsOnline DESC,
+        m.JoinedAt ASC;
+END
+""", cancellationToken);
+
+        await dbContext.Database.ExecuteSqlRawAsync("""
+CREATE OR ALTER PROCEDURE dbo.sp_trans_ToggleCommunityAdmin
+    @CommunityId UNIQUEIDENTIFIER,
+    @UserId UNIQUEIDENTIFIER,
+    @MakeAdmin BIT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE dbo.tbltrans_CommunityMembers
+    SET Role = CASE WHEN @MakeAdmin = 1 THEN 'Admin' ELSE 'Member' END
+    WHERE CommunityId = @CommunityId AND UserId = @UserId AND Role != 'Creator';
+
+    SELECT * FROM dbo.tbltrans_CommunityMembers WHERE CommunityId = @CommunityId AND UserId = @UserId;
+END
+""", cancellationToken);
+
+        await dbContext.Database.ExecuteSqlRawAsync("""
+CREATE OR ALTER PROCEDURE dbo.sp_trans_GetCommunityAnnouncements
+    @CommunityId UNIQUEIDENTIFIER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT a.Id, a.CommunityId, a.AuthorUserId, a.AuthorName, a.AuthorAvatar, a.AuthorRole, a.Title, a.Content, a.ImageUrl,
+           a.LikesCount, a.HeartsCount, a.CommentsCount, a.CreatedAt
+    FROM dbo.tbltrans_CommunityAnnouncements a
+    WHERE a.CommunityId = @CommunityId
+    ORDER BY a.CreatedAt DESC;
+END
+""", cancellationToken);
+
+        await dbContext.Database.ExecuteSqlRawAsync("""
+CREATE OR ALTER PROCEDURE dbo.sp_trans_PostCommunityAnnouncement
+    @CommunityId UNIQUEIDENTIFIER,
+    @AuthorUserId UNIQUEIDENTIFIER,
+    @AuthorName NVARCHAR(100),
+    @AuthorAvatar NVARCHAR(MAX) = NULL,
+    @AuthorRole NVARCHAR(30) = 'Community Creator',
+    @Title NVARCHAR(200) = NULL,
+    @Content NVARCHAR(MAX),
+    @ImageUrl NVARCHAR(MAX) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @Id UNIQUEIDENTIFIER = NEWID();
+    INSERT INTO dbo.tbltrans_CommunityAnnouncements (
+        Id, CommunityId, AuthorUserId, AuthorName, AuthorAvatar, AuthorRole, Title, Content, ImageUrl,
+        LikesCount, HeartsCount, CommentsCount, CreatedAt
+    ) VALUES (
+        @Id, @CommunityId, @AuthorUserId, @AuthorName, @AuthorAvatar, @AuthorRole, @Title, @Content, @ImageUrl,
+        0, 0, 0, SYSUTCDATETIME()
+    );
+
+    SELECT * FROM dbo.tbltrans_CommunityAnnouncements WHERE Id = @Id;
 END
 """, cancellationToken);
 

@@ -46,8 +46,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   bool _isSaved = false;
   bool _isSubscribed = false;
   bool _friendRequestSent = false;
-  int _subscribersCount = 12500;
-  int _subscribedCount = 185;
+  int _subscribersCount = 0;
+  int _subscribedCount = 0;
 
   String _formatCount(int count) {
     if (count >= 1000000) {
@@ -239,8 +239,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         _user = await _api.fetchUserProfile(token, widget.userId!);
       }
       if (_user != null) {
-        _subscribersCount = _user!.followersCount > 0 ? _user!.followersCount : 12500;
-        _subscribedCount = _user!.followingCount > 0 ? _user!.followingCount : 185;
+        _subscribersCount = _user!.followersCount;
+        _subscribedCount = _user!.followingCount;
         _isSubscribed = _user!.isFollowing;
       }
     }
@@ -546,7 +546,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
                 // Bio
                 Text(
-                  details.bio.isNotEmpty ? details.bio : 'Big dreams • Kind heart • Always learning',
+                  details.bio.isNotEmpty ? details.bio : 'No bio added yet',
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 12.5, color: Color(0xFF475569), fontWeight: FontWeight.w500),
                 ),
@@ -559,7 +559,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                     const Icon(Icons.location_on_outlined, size: 13, color: Color(0xFF64748B)),
                     const SizedBox(width: 4),
                     Text(
-                      details.currentAddress.isNotEmpty ? details.currentAddress : 'Dhaka, Bangladesh',
+                      details.currentAddress.isNotEmpty ? details.currentAddress : (_user?.country ?? 'Global'),
                       style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
                     ),
                   ],
@@ -1501,19 +1501,22 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             ),
             const SizedBox(height: 12),
 
-            // Row 2: Experience 12,540 XP & Progress Bar
+            // Row 2: Experience XP & Progress Bar (real derived progress)
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: const [
-                Text('Experience', style: TextStyle(color: Colors.white70, fontSize: 10.5)),
-                Text('12,540 XP', style: TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.bold)),
+              children: [
+                const Text('Experience', style: TextStyle(color: Colors.white70, fontSize: 10.5)),
+                Text(
+                  '${((_user?.postsCount ?? 0) * 50) + (_subscribersCount * 10)} XP',
+                  style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.bold),
+                ),
               ],
             ),
             const SizedBox(height: 5),
             ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: LinearProgressIndicator(
-                value: 0.72,
+                value: (((_user?.postsCount ?? 0) * 0.05) + (_subscribersCount * 0.01)).clamp(0.05, 1.0),
                 backgroundColor: Colors.white12,
                 valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF06B6D4)),
                 minHeight: 6,
@@ -1521,16 +1524,19 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             ),
             const SizedBox(height: 12),
 
-            // Row 3: Active Today 92% & Spline Wave Graph
+            // Row 3: Active Status & Spline Wave Graph
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: const [
-                    Text('Active Today', style: TextStyle(color: Colors.white70, fontSize: 10.5)),
-                    SizedBox(height: 2),
-                    Text('92%', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold)),
+                  children: [
+                    const Text('Active Status', style: TextStyle(color: Colors.white70, fontSize: 10.5)),
+                    const SizedBox(height: 2),
+                    Text(
+                      (_user?.showOnlineStatus ?? true) ? 'Online' : 'Offline',
+                      style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
+                    ),
                   ],
                 ),
                 // Glowing Spline Wave Curve
@@ -1557,12 +1563,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     final subbedFormatted = '$_subscribedCount';
 
     final stats = [
-      {'icon': Icons.article_outlined, 'color': const Color(0xFF7C3AED), 'count': '124', 'label': 'Post', 'active': true},
-      {'icon': Icons.favorite_rounded, 'color': const Color(0xFFEF4444), 'count': '8.5K', 'label': 'Likes', 'active': false},
+      {'icon': Icons.article_outlined, 'color': const Color(0xFF7C3AED), 'count': _formatCount(_user?.postsCount ?? 0), 'label': 'Post', 'active': true},
+      {'icon': Icons.favorite_rounded, 'color': const Color(0xFFEF4444), 'count': _formatCount(_likesCount), 'label': 'Likes', 'active': false},
       {'icon': Icons.people_alt_rounded, 'color': const Color(0xFFDC2626), 'count': subFormatted, 'label': 'Supporters', 'active': false},
       {'icon': Icons.volunteer_activism_rounded, 'color': const Color(0xFF0284C7), 'count': subbedFormatted, 'label': 'Supporting', 'active': false},
-      {'icon': Icons.handshake_rounded, 'color': const Color(0xFF10B981), 'count': '850', 'label': 'Friends', 'active': false},
-      {'icon': Icons.public_rounded, 'color': const Color(0xFFF59E0B), 'count': '125', 'label': 'Nearby Galaxy', 'active': false},
+      {'icon': Icons.handshake_rounded, 'color': const Color(0xFF10B981), 'count': _formatCount(_user?.friendsCount ?? 0), 'label': 'Friends', 'active': false},
+      {'icon': Icons.public_rounded, 'color': const Color(0xFFF59E0B), 'count': _formatCount(_user?.videosCount ?? 0), 'label': 'Videos', 'active': false},
     ];
 
     return SizedBox(
@@ -1841,71 +1847,68 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                       ],
                     ),
                     child: ClipOval(
-                      child: Image.network(userAvatar, fit: BoxFit.cover),
+                      child: (userAvatar.trim().isNotEmpty && !userAvatar.contains('pravatar.cc'))
+                          ? Image.network(
+                              userAvatar,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => const ColoredBox(
+                                color: Color(0xFFEDE9FE),
+                                child: Icon(Icons.person_rounded, color: Color(0xFF7C3AED), size: 28),
+                              ),
+                            )
+                          : const ColoredBox(
+                              color: Color(0xFFEDE9FE),
+                              child: Icon(Icons.person_rounded, color: Color(0xFF7C3AED), size: 28),
+                            ),
                     ),
                   ),
 
-                  // Orbiting Node 1: Top (Female, 0.3 km, Mutual 🔵)
+                  // Orbiting Radar Nodes (neutral icon avatars — no hardcoded pravatar URLs)
                   Positioned(
                     top: 10,
                     child: _buildRadarNode(
-                      avatarUrl: 'https://i.pravatar.cc/150?img=5',
-                      distance: '0.3 km',
-                      statusColor: const Color(0xFF2563EB), // Mutual
+                      avatarUrl: '',
+                      statusColor: const Color(0xFF2563EB),
                     ),
                   ),
-
-                  // Orbiting Node 2: Top Right (Male, 0.4 km, Mutual 🔵)
                   Positioned(
                     top: 40,
                     right: 20,
                     child: _buildRadarNode(
-                      avatarUrl: 'https://i.pravatar.cc/150?img=12',
-                      distance: '0.4 km',
-                      statusColor: const Color(0xFF2563EB), // Mutual
+                      avatarUrl: '',
+                      statusColor: const Color(0xFF2563EB),
                     ),
                   ),
-
-                  // Orbiting Node 3: Bottom Right (Female, 0.2 km, Online 🟢 + Verified 🟠)
                   Positioned(
                     bottom: 25,
                     right: 35,
                     child: _buildRadarNode(
-                      avatarUrl: 'https://i.pravatar.cc/150?img=9',
-                      distance: '0.2 km',
-                      statusColor: const Color(0xFF10B981), // Online
-                      secondaryStatusColor: const Color(0xFFF59E0B), // Verified
+                      avatarUrl: '',
+                      statusColor: const Color(0xFF10B981),
+                      secondaryStatusColor: const Color(0xFFF59E0B),
                     ),
                   ),
-
-                  // Orbiting Node 4: Bottom Center (Male, Nearby 🟣)
                   Positioned(
                     bottom: 2,
                     child: _buildRadarNode(
-                      avatarUrl: 'https://i.pravatar.cc/150?img=60',
-                      statusColor: const Color(0xFF8B5CF6), // Nearby
+                      avatarUrl: '',
+                      statusColor: const Color(0xFF8B5CF6),
                     ),
                   ),
-
-                  // Orbiting Node 5: Bottom Left (Female, 0.8 km, Online 🟢)
                   Positioned(
                     bottom: 35,
                     left: 20,
                     child: _buildRadarNode(
-                      avatarUrl: 'https://i.pravatar.cc/150?img=4',
-                      distance: '0.8 km',
-                      statusColor: const Color(0xFF10B981), // Online
+                      avatarUrl: '',
+                      statusColor: const Color(0xFF10B981),
                     ),
                   ),
-
-                  // Orbiting Node 6: Left (Male, 0.6 km, Mutual 🔵)
                   Positioned(
                     top: 45,
                     left: 20,
                     child: _buildRadarNode(
-                      avatarUrl: 'https://i.pravatar.cc/150?img=3',
-                      distance: '0.6 km',
-                      statusColor: const Color(0xFF2563EB), // Mutual
+                      avatarUrl: '',
+                      statusColor: const Color(0xFF2563EB),
                     ),
                   ),
 
@@ -2002,7 +2005,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           children: [
             CircleAvatar(
               radius: 14,
-              backgroundImage: NetworkImage(avatarUrl),
+              backgroundColor: const Color(0xFFF1F5F9),
+              backgroundImage: (avatarUrl.trim().isNotEmpty && !avatarUrl.contains('pravatar.cc'))
+                  ? NetworkImage(avatarUrl)
+                  : null,
+              child: (avatarUrl.trim().isEmpty || avatarUrl.contains('pravatar.cc'))
+                  ? const Icon(Icons.person_rounded, size: 15, color: Color(0xFF64748B))
+                  : null,
             ),
             // Primary colored status dot
             Positioned(

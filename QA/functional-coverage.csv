@@ -1,0 +1,30 @@
+id,area,workflow,layer,status,evidence,notes
+API-01,OpenAPI,Local Swagger 192 paths GET,api,PASS,QA/api_db_qa_results.json,HTTP 200 paths=192
+API-02,Health,Production Read-Only Swagger GET,api,PASS,QA/api_db_qa_results.json,HTTP 200 read-only check
+API-03,Auth,Register Alpha and Beta users in SQL Server,api_db,PASS,QA/api_db_qa_results.json,HTTP 200 userIds persisted
+API-04,Security,Unauthenticated /api/mesh/stats rejected,api,PASS,QA/api_db_qa_results.json,HTTP 401
+API-05,Mesh,Authenticated /api/mesh/stats returns real user displayName,api,PASS,QA/api_db_qa_results.json,HTTP 200 no mocks
+API-06,Security,Standard user RBAC /api/Admin/dashboard rejected,api,PASS,QA/api_db_qa_results.json,HTTP 403
+API-07,Security,Invalid JWT rejected on /api/rooms,api,PASS,QA/api_db_qa_results.json,HTTP 401
+API-08,Users,Settings PUT/GET and Activity Log persistence,api_db,PASS,QA/api_db_qa_results.json,HTTP 200 persisted
+API-09,Users,Change password and re-login with new password,api_db,PASS,QA/api_db_qa_results.json,HTTP 200
+API-10,Social,Follow and Block flows + followers/following/blocked,api_db,PASS,QA/api_db_qa_results.json,HTTP 200 following=1
+API-11,LiveChat,LiveStreamChat SQL persistence and stream isolation,api_db,PASS,QA/api_db_qa_results.json,HTTP 200 s1_chats=1 s2_chats=0
+API-12,Marketplace,Listings GET endpoint,api,PASS,QA/api_db_qa_results.json,HTTP 200
+API-13,Communities,GET and POST /api/Communities via initialized SPs,api_db,PASS,QA/api_db_qa_results.json,HTTP 200 after SP migration fix
+API-14,SignalR,Rooms API and /hubs/calls negotiate,api,PASS,QA/api_db_qa_results.json,HTTP 200
+AI-01,Translation,Empty input boundary safe handling,ai_api,PASS,QA/api_db_qa_results.json,HTTP 200 returns empty string
+AI-02,Translation,Live Gemini translation EN->BN/BN->EN/ES->EN/HI->EN/AR->EN,ai_api,PASS,QA/api_db_qa_results.json,All 5 pairs HTTP 200 with real translated text
+PERF-01,Performance,15 concurrent authenticated API requests p95 < 200ms,api,PASS,QA/api_db_qa_results.json,15/15 OK p50=5.7ms p95=66.9ms
+SEC-02,Auth,Deactivated account login blocked -> 401,api_db,PASS,QA/api_db_qa_results.json,HTTP 401 account deactivated
+DB-01,SQLServer,Direct sqlcmd persistence query + cleanup DELETE /api/Users/me,db,PASS,QA/api_db_qa_results.json,Rows confirmed and cleaned up
+WEB-01,Responsive,Auth screen Mobile 375x812 Tablet 768x1024 Desktop 1440x900,web_e2e,PASS,QA/web_e2e_results.json,load <=665.4ms sem=True errs=0
+WEB-02,AuthWeb,Web registration + Home feed post + reload persistence,web_e2e,PASS,QA/web_e2e_results.json,SESSION SURVIVED RELOAD True 50 API calls
+WEB-03,RailTabs,Home / AI Translate / Shorts / Profile rail tabs,web_e2e,PASS,QA/web_e2e_results.json,All 4 rail tabs rendered with 0 errors
+WEB-04,TopRoutes,Live / Friends / Video / Market / Deal / Messages / Settings,web_e2e,PASS,QA/web_routes_results.json,10/10 passed consoleErr=0 pageErr=0 http>=400=0
+WEB-05,SettingsUI,Dark mode toggle / Blocked Users / Post Reach subscreens,web_e2e,PASS,QA/web_routes_results.json,All 3 subflows rendered cleanly
+UNIT-01,Backend,dotnet build + VoiceTranslator.Tests,unit,PASS,task-1107,0 warnings 0 errors 65/65 tests passed
+UNIT-02,Flutter,flutter analyze + flutter test,unit,PASS,task-1090,0 issues 164/164 tests passed
+BUILD-01,FlutterWeb,flutter build web release bundle,build,PASS,task-1108,Built build/web in 71.5s
+BUILD-02,AndroidAPK,flutter build apk --debug,build,PASS,task-1149,Built build/app/outputs/flutter-apk/app-debug.apk in 51.5s
+AND-01,AndroidE2E,Live Android AVD / LDPlayer 9 UI automation,mobile_e2e,BLOCKED,emulator/adb output,Hypervisor driver missing on host and LDPlayer stopped; Paperclip server inactive

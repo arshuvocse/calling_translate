@@ -32,8 +32,8 @@ public sealed class ChannelsController(IApplicationDbContext dbContext) : Contro
                 c.Name,
                 c.Handle,
                 c.Description,
-                c.AvatarUrl ?? "https://i.pravatar.cc/150?img=12",
-                c.CoverPhotoUrl ?? "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=80",
+                c.AvatarUrl ?? string.Empty,
+                c.CoverPhotoUrl ?? string.Empty,
                 c.Category,
                 c.WebsiteUrl,
                 c.SocialLinksJson,
@@ -59,7 +59,7 @@ public sealed class ChannelsController(IApplicationDbContext dbContext) : Contro
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.UserId == userId, cancellationToken);
 
-        if (channel is null) return NotFound(new { message = "User does not have a channel yet." });
+        if (channel is null) return NoContent();
 
         var videosCount = await dbContext.VideoItems.CountAsync(v => v.ChannelId == channel.Id && v.VideoType == "Full", cancellationToken);
         var shortsCount = await dbContext.VideoItems.CountAsync(v => v.ChannelId == channel.Id && v.VideoType == "Quick", cancellationToken);
@@ -72,8 +72,8 @@ public sealed class ChannelsController(IApplicationDbContext dbContext) : Contro
             channel.Name,
             channel.Handle,
             channel.Description,
-            channel.AvatarUrl ?? "https://i.pravatar.cc/150?img=12",
-            channel.CoverPhotoUrl ?? "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=80",
+            channel.AvatarUrl ?? string.Empty,
+            channel.CoverPhotoUrl ?? string.Empty,
             channel.Category,
             channel.WebsiteUrl,
             channel.SocialLinksJson,

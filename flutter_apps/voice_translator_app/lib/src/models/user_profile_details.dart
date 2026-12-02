@@ -29,51 +29,45 @@ class UserProfileDetails {
 
   UserProfileDetails({
     required this.name,
-    this.bio = 'Big dreams • Kind heart • Always learning',
+    this.bio = '',
     this.gender = 'Female',
-    this.birthday = '12 Jan 2000',
+    this.birthday = '',
     this.relationshipStatus = 'Single',
     this.profileCategory = 'Student',
-    this.work = 'Not working',
-    this.workNote = 'But always open to new opportunities and learning experiences.',
+    this.work = '',
+    this.workNote = '',
     this.education = 'Dhaka University',
-    this.educationDegree = 'Bachelor of Science in Computer Science (2020 - Present)',
-    this.phone = '+880 1XXX XXXXX',
-    this.email = 'youremail@example.com',
-    this.website = 'www.yourwebsite.com',
-    this.currentAddress = 'Mirpur 11, Dhaka, Bangladesh',
-    this.permanentAddress = 'House 12, Road 8, Block A, Mirpur, Dhaka, Bangladesh',
-    this.forumLive = 'Dhaka, Bangladesh',
-    this.aboutMeStory = "I love to explore new things and meet new people. Let's create something beautiful together!",
+    this.educationDegree = '',
+    this.phone = '',
+    this.email = '',
+    this.website = '',
+    this.currentAddress = '',
+    this.permanentAddress = '',
+    this.forumLive = '',
+    this.aboutMeStory = '',
     Map<String, String>? socialLinks,
-    this.avatarUrl = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
-    this.coverPhotoUrl = 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1200&q=80',
-    this.subscribedCount = 12500,
-    this.subscribersCount = 1800,
-    this.friendsCount = 850,
+    this.avatarUrl = '',
+    this.coverPhotoUrl = '',
+    this.subscribedCount = 0,
+    this.subscribersCount = 0,
+    this.friendsCount = 0,
   }) : socialLinks = socialLinks ?? {
-          'facebook': 'facebook.com/yourname',
-          'instagram': 'instagram.com/yourname',
-          'youtube': 'youtube.com/@yourname',
-          'tiktok': 'tiktok.com/@yourname',
-          'linkedin': 'linkedin.com/in/yourname',
-          'twitter': 'x.com/yourname',
-          'pinterest': 'pinterest.com/yourname',
-          'telegram': 't.me/yourname',
-          'whatsapp': 'wa.me/yournumber',
-          'website': 'www.yourwebsite.com',
+          'facebook': '',
+          'instagram': '',
+          'youtube': '',
+          'twitter': '',
         };
 
   static const String _prefKeyPrefix = 'fb_profile_details_';
 
   static UserProfileDetails fromAuthUser(AuthUser? authUser) {
     if (authUser == null) {
-      return UserProfileDetails(name: 'Your Name');
+      return UserProfileDetails(name: 'Member');
     }
     return UserProfileDetails(
-      name: authUser.displayName.isNotEmpty ? authUser.displayName : 'Your Name',
-      email: authUser.email.isNotEmpty ? authUser.email : 'youremail@example.com',
-      avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
+      name: authUser.displayName.isNotEmpty ? authUser.displayName : 'Member',
+      email: authUser.email,
+      avatarUrl: authUser.avatarUrl ?? '',
     );
   }
 
@@ -105,48 +99,33 @@ class UserProfileDetails {
     }
 
     return UserProfileDetails(
-      name: user.displayName.isNotEmpty ? user.displayName : 'Your Name',
-      bio: (user.bio != null && user.bio!.isNotEmpty)
-          ? user.bio!
-          : 'Big dreams • Kind heart • Always learning',
-      gender: extraData['gender']?.toString() ?? 'Female',
-      birthday: extraData['birthday']?.toString() ?? '12 Jan 2000',
-      relationshipStatus: extraData['relationshipStatus']?.toString() ?? 'Single',
+      name: user.displayName.isNotEmpty ? user.displayName : 'Member',
+      bio: user.bio ?? '',
+      gender: extraData['gender']?.toString() ?? '',
+      birthday: extraData['birthday']?.toString() ?? '',
+      relationshipStatus: extraData['relationshipStatus']?.toString() ?? '',
       profileCategory: user.profession?.isNotEmpty == true
           ? user.profession!
-          : (extraData['profileCategory']?.toString() ?? 'Student'),
+          : (extraData['profileCategory']?.toString() ?? ''),
       work: user.company?.isNotEmpty == true
           ? user.company!
-          : (extraData['work']?.toString() ?? 'Not working'),
-      workNote: extraData['workNote']?.toString() ??
-          'But always open to new opportunities and learning experiences.',
-      education: extraData['education']?.toString() ?? 'Dhaka University',
-      educationDegree: extraData['educationDegree']?.toString() ??
-          'Bachelor of Science in Computer Science (2020 - Present)',
-      phone: extraData['phone']?.toString() ?? '+880 1XXX XXXXX',
-      email: user.email.isNotEmpty ? user.email : 'youremail@example.com',
-      website: user.websiteUrl?.isNotEmpty == true
-          ? user.websiteUrl!
-          : 'www.yourwebsite.com',
-      currentAddress: extraData['currentAddress']?.toString() ??
-          (user.country?.isNotEmpty == true
-              ? user.country!
-              : 'Mirpur 11, Dhaka, Bangladesh'),
-      permanentAddress: extraData['permanentAddress']?.toString() ??
-          'House 12, Road 8, Block A, Mirpur, Dhaka, Bangladesh',
-      forumLive: extraData['forumLive']?.toString() ?? 'Dhaka, Bangladesh',
-      aboutMeStory: extraData['aboutMeStory']?.toString() ??
-          "I love to explore new things and meet new people. Let's create something beautiful together!",
+          : (extraData['work']?.toString() ?? ''),
+      workNote: extraData['workNote']?.toString() ?? '',
+      education: extraData['education']?.toString() ?? '',
+      educationDegree: extraData['educationDegree']?.toString() ?? '',
+      phone: extraData['phone']?.toString() ?? '',
+      email: user.email,
+      website: user.websiteUrl ?? '',
+      currentAddress: extraData['currentAddress']?.toString() ?? (user.country ?? ''),
+      permanentAddress: extraData['permanentAddress']?.toString() ?? '',
+      forumLive: extraData['forumLive']?.toString() ?? (user.country ?? ''),
+      aboutMeStory: extraData['aboutMeStory']?.toString() ?? '',
       socialLinks: links.isNotEmpty ? links : null,
-      avatarUrl: (user.avatarUrl != null && user.avatarUrl!.isNotEmpty)
-          ? user.avatarUrl!
-          : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
-      coverPhotoUrl: (user.coverPhotoUrl != null && user.coverPhotoUrl!.isNotEmpty)
-          ? user.coverPhotoUrl!
-          : 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1200&q=80',
-      subscribedCount: user.followingCount > 0 ? user.followingCount : 12500,
-      subscribersCount: user.followersCount > 0 ? user.followersCount : 1800,
-      friendsCount: user.friendsCount > 0 ? user.friendsCount : 850,
+      avatarUrl: user.avatarUrl ?? '',
+      coverPhotoUrl: user.coverPhotoUrl ?? '',
+      subscribedCount: user.followingCount,
+      subscribersCount: user.followersCount,
+      friendsCount: user.friendsCount,
     );
   }
 

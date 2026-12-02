@@ -238,6 +238,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
 
           _buildCircleIconButton(
             icon: Icons.settings_outlined,
+            tooltip: 'Settings',
             buttonSize: buttonSize,
             onTap: () {
               Navigator.of(context).push(
@@ -249,6 +250,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
 
           _buildCircleIconButton(
             icon: Icons.more_horiz_rounded,
+            tooltip: 'More Menu',
             buttonSize: buttonSize,
             onTap: () => _showAppMenuSheet(context),
           ),
@@ -329,11 +331,12 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
 
   Widget _buildCircleIconButton({
     required IconData icon,
+    String? tooltip,
     int? badgeCount,
     double buttonSize = 38,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
+    final btn = GestureDetector(
       onTap: onTap,
       child: Stack(
         clipBehavior: Clip.none,
@@ -378,6 +381,12 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
             ),
         ],
       ),
+    );
+    if (tooltip == null) return btn;
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: Tooltip(message: tooltip, child: btn),
     );
   }
 
@@ -465,7 +474,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
               index: 4,
               icon: Icons.storefront_outlined,
               activeIcon: Icons.storefront_rounded,
-              label: 'Market\nPlace',
+              label: 'Market',
               badge: null,
               isActive: _activeCategoryIndex == 4,
               onTap: () {

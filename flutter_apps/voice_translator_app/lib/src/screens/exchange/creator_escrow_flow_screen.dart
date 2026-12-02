@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
 import '../../api_client.dart';
+import '../../app_state.dart';
 import '../../models.dart';
 import '../../theme/app_theme.dart';
 import 'agent_identity_screen.dart';
@@ -73,7 +75,13 @@ class _CreatorEscrowFlowScreenState extends State<CreatorEscrowFlowScreen> {
   Future<void> _loadFromLiveDatabaseApi() async {
     setState(() => _isLoading = true);
     try {
-      final wallet = await _apiClient.fetchExchangeWallet();
+      String? token;
+      try {
+        token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+      } catch (_) {}
+      final wallet = (token != null && token.trim().isNotEmpty && !token.startsWith('demo-'))
+          ? await _apiClient.fetchExchangeWallet(token: token)
+          : null;
       if (wallet != null) {
         setState(() {
           _totalBalance = wallet.totalBalance;

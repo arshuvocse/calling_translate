@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../app_state.dart';
 import '../../models/deal_models.dart';
 import '../../services/deal_manager_service.dart';
 import '../../theme/app_theme.dart';
@@ -26,7 +28,14 @@ class _SecureDealShellScreenState extends State<SecureDealShellScreen> {
     _selectedTab = widget.initialTab;
     _dealService.addListener(_onServiceUpdate);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _dealService.syncWithBackend();
+      if (!mounted) return;
+      String? token;
+      try {
+        token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+      } catch (_) {}
+      if (token != null && token.trim().isNotEmpty && !token.startsWith('demo-')) {
+        _dealService.syncWithBackend(token: token);
+      }
     });
   }
 
@@ -393,7 +402,14 @@ class _SecureDealShellScreenState extends State<SecureDealShellScreen> {
             children: [
               CircleAvatar(
                 radius: 12,
-                backgroundImage: NetworkImage(deal.counterpartyAvatar),
+                backgroundColor: AppTheme.cosmicAccentPurple.withValues(alpha: 0.35),
+                backgroundImage: deal.counterpartyAvatar.trim().isNotEmpty ? NetworkImage(deal.counterpartyAvatar) : null,
+                child: deal.counterpartyAvatar.trim().isEmpty
+                    ? Text(
+                        deal.counterpartyName.isNotEmpty ? deal.counterpartyName[0].toUpperCase() : 'P',
+                        style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                      )
+                    : null,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -459,7 +475,17 @@ class _SecureDealShellScreenState extends State<SecureDealShellScreen> {
             children: [
               Row(
                 children: [
-                  CircleAvatar(radius: 16, backgroundImage: NetworkImage(p.authorAvatar)),
+                  CircleAvatar(
+                    radius: 16,
+                    backgroundColor: AppTheme.cosmicAccentPurple.withValues(alpha: 0.35),
+                    backgroundImage: p.authorAvatar.trim().isNotEmpty ? NetworkImage(p.authorAvatar) : null,
+                    child: p.authorAvatar.trim().isEmpty
+                        ? Text(
+                            p.authorName.isNotEmpty ? p.authorName[0].toUpperCase() : 'C',
+                            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                          )
+                        : null,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -1706,7 +1732,17 @@ class _DealDetailsScreenState extends State<_DealDetailsScreen> {
                   const Divider(color: Colors.white12, height: 24),
                   Row(
                     children: [
-                      CircleAvatar(radius: 16, backgroundImage: NetworkImage(_deal.counterpartyAvatar)),
+                      CircleAvatar(
+                        radius: 16,
+                        backgroundColor: AppTheme.cosmicAccentPurple.withValues(alpha: 0.35),
+                        backgroundImage: _deal.counterpartyAvatar.trim().isNotEmpty ? NetworkImage(_deal.counterpartyAvatar) : null,
+                        child: _deal.counterpartyAvatar.trim().isEmpty
+                            ? Text(
+                                _deal.counterpartyName.isNotEmpty ? _deal.counterpartyName[0].toUpperCase() : 'P',
+                                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                              )
+                            : null,
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(

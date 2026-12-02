@@ -45,196 +45,11 @@ class _LiveHubScreenState extends State<LiveHubScreen> {
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // 1. DATA STREAMS FOR EACH OF THE 4 CATEGORIES (Exact from design screenshots)
-  // ---------------------------------------------------------------------------
-  final List<Map<String, dynamic>> _friendsStreams = [
-    {
-      'id': 'friend-1',
-      'hostName': 'Rifat Hasan',
-      'hostAvatar': 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=400&q=80',
-      'isVerified': true,
-      'title': 'Exploring nature 🌿',
-      'timeAgo': '12 min ago',
-      'thumbnail': 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&w=400&q=80',
-      'location': 'Sajek, Bangladesh',
-      'layoutType': 'thumbnail',
-    },
-    {
-      'id': 'friend-2',
-      'hostName': 'Tania Akter',
-      'hostAvatar': 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
-      'isVerified': true,
-      'title': 'Evening vibes from Dhaka 🌆',
-      'timeAgo': '18 min ago',
-      'thumbnail': 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80',
-      'location': 'Dhanmondi, Dhaka',
-      'layoutType': 'thumbnail',
-    },
-    {
-      'id': 'friend-3',
-      'hostName': 'Siam Ahmed',
-      'hostAvatar': 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
-      'isVerified': true,
-      'title': 'Sunset view 🌅',
-      'timeAgo': '25 min ago',
-      'thumbnail': 'https://images.unsplash.com/photo-1495616811223-4d98c6e9c869?auto=format&fit=crop&w=600&q=80',
-      'location': 'Hatirjheel, Dhaka',
-      'layoutType': 'thumbnail',
-    },
-    {
-      'id': 'friend-4',
-      'hostName': 'Nusrat Jahan',
-      'hostAvatar': 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80',
-      'isVerified': true,
-      'title': 'Chilling with friends 🎧',
-      'timeAgo': '32 min ago',
-      'thumbnail': 'https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=600&q=80',
-      'location': 'Gulshan 2, Dhaka',
-      'layoutType': 'thumbnail',
-    },
-  ];
-
-  final List<Map<String, dynamic>> _followingStreams = [
-    {
-      'id': 'following-1',
-      'hostName': 'Sakib Al Hasan',
-      'hostAvatar': 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80',
-      'isVerified': true,
-      'title': 'Live Q&A | Ask me anything',
-      'timeAgo': '8 min ago',
-      'thumbnail': 'https://images.unsplash.com/photo-1475721027785-f74eccf877e2?auto=format&fit=crop&w=600&q=80',
-      'location': 'Dhaka, Bangladesh',
-      'layoutType': 'thumbnail',
-    },
-    {
-      'id': 'following-2',
-      'hostName': 'Travel With Me',
-      'hostAvatar': 'https://images.unsplash.com/photo-1492562080023-ab3db95bfbce?auto=format&fit=crop&w=200&q=80',
-      'isVerified': true,
-      'title': 'Beautiful places in Bangladesh',
-      'timeAgo': '20 min ago',
-      'thumbnail': 'https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&w=600&q=80',
-      'location': 'Sylhet, Bangladesh',
-      'layoutType': 'thumbnail',
-    },
-    {
-      'id': 'following-3',
-      'hostName': 'Tech World',
-      'hostAvatar': 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=200&q=80',
-      'isVerified': true,
-      'title': 'Latest Tech Updates & Reviews',
-      'timeAgo': '35 min ago',
-      'thumbnail': 'https://images.unsplash.com/photo-1531482615713-2afd69097998?auto=format&fit=crop&w=600&q=80',
-      'location': 'Tech Studio, Dhaka',
-      'layoutType': 'thumbnail',
-    },
-    {
-      'id': 'following-4',
-      'hostName': "Ruma's Kitchen",
-      'hostAvatar': 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&q=80',
-      'isVerified': true,
-      'title': 'Easy & Tasty Cooking at Home',
-      'timeAgo': '52 min ago',
-      'thumbnail': 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=600&q=80',
-      'location': 'Kitchen Studio, Dhaka',
-      'layoutType': 'thumbnail',
-    },
-  ];
-
-  final List<Map<String, dynamic>> _nearbyStreams = [
-    {
-      'id': 'nearby-1',
-      'hostName': 'Arif Hossain',
-      'hostAvatar': 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=200&q=80',
-      'isVerified': true,
-      'title': 'Street Food Vlog',
-      'location': 'Pallabi, Dhaka • 1.2 km',
-      'timeAgo': '10 min ago',
-      'thumbnail': 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=600&q=80',
-      'layoutType': 'thumbnail',
-    },
-    {
-      'id': 'nearby-2',
-      'hostName': 'Mahi Islam',
-      'hostAvatar': 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=200&q=80',
-      'isVerified': true,
-      'title': 'Evening walk at Mirpur 10',
-      'location': 'Mirpur, Dhaka • 2.5 km',
-      'timeAgo': '22 min ago',
-      'thumbnail': 'https://images.unsplash.com/photo-1517457373958-b7bdd4587205?auto=format&fit=crop&w=600&q=80',
-      'layoutType': 'thumbnail',
-    },
-    {
-      'id': 'nearby-3',
-      'hostName': 'Nadim Rahman',
-      'hostAvatar': 'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?auto=format&fit=crop&w=200&q=80',
-      'isVerified': true,
-      'title': 'Cricket with friends',
-      'location': 'Pallabi, Dhaka • 3.1 km',
-      'timeAgo': '36 min ago',
-      'thumbnail': 'https://images.unsplash.com/photo-1531415074968-036ba1b575da?auto=format&fit=crop&w=600&q=80',
-      'layoutType': 'thumbnail',
-    },
-    {
-      'id': 'nearby-4',
-      'hostName': 'Tanjila Akter',
-      'hostAvatar': 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=200&q=80',
-      'isVerified': true,
-      'title': 'Cooking time 🍲',
-      'location': 'Kafrul, Dhaka • 4.7 km',
-      'timeAgo': '48 min ago',
-      'thumbnail': 'https://images.unsplash.com/photo-1556910103-1c02745aae4d?auto=format&fit=crop&w=600&q=80',
-      'layoutType': 'thumbnail',
-    },
-  ];
-
-  final List<Map<String, dynamic>> _worldwideStreams = [
-    {
-      'id': 'world-1',
-      'hostName': '@AmazingNature',
-      'hostAvatar': 'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=200&q=80',
-      'isVerified': true,
-      'title': 'Nature is the best therapy 🌿',
-      'location': 'Swiss Alps, Switzerland',
-      'timeAgo': '5 min ago',
-      'thumbnail': 'https://images.unsplash.com/photo-1530122037265-a5f1f91d3b99?auto=format&fit=crop&w=600&q=80',
-      'layoutType': 'thumbnail',
-    },
-    {
-      'id': 'world-2',
-      'hostName': '@MusicVibes',
-      'hostAvatar': 'https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?auto=format&fit=crop&w=200&q=80',
-      'isVerified': true,
-      'title': 'Live Music Festival 🎵',
-      'location': 'New York, USA',
-      'timeAgo': '12 min ago',
-      'thumbnail': 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=600&q=80',
-      'layoutType': 'thumbnail',
-    },
-    {
-      'id': 'world-3',
-      'hostName': '@FoodLovers',
-      'hostAvatar': 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=200&q=80',
-      'isVerified': true,
-      'title': 'Japanese street food 🍱',
-      'location': 'Tokyo, Japan',
-      'timeAgo': '18 min ago',
-      'thumbnail': 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=600&q=80',
-      'layoutType': 'thumbnail',
-    },
-    {
-      'id': 'world-4',
-      'hostName': '@TravelWithUs',
-      'hostAvatar': 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=200&q=80',
-      'isVerified': true,
-      'title': 'Bali sunrise view 🌅',
-      'location': 'Bali, Indonesia',
-      'timeAgo': '28 min ago',
-      'thumbnail': 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=600&q=80',
-      'layoutType': 'thumbnail',
-    },
-  ];
+  // Dynamic streams loaded exclusively from live backend (no fabricated demo hosts)
+  final List<Map<String, dynamic>> _friendsStreams = const [];
+  final List<Map<String, dynamic>> _followingStreams = const [];
+  final List<Map<String, dynamic>> _nearbyStreams = const [];
+  final List<Map<String, dynamic>> _worldwideStreams = const [];
 
   @override
   Widget build(BuildContext context) {
@@ -325,7 +140,33 @@ class _LiveHubScreenState extends State<LiveHubScreen> {
                   const SizedBox(height: 14),
 
                   // Curated Live Streams for the selected category
-                  ..._getCurrentStreams().map((stream) => _buildLiveStreamCard(stream)),
+                  if (_remoteLiveStreams.isEmpty && _getCurrentStreams().isEmpty && !_isLoadingRemoteStreams)
+                    Container(
+                      margin: const EdgeInsets.only(top: 20),
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: const Column(
+                        children: [
+                          Icon(Icons.sensors_off_rounded, size: 42, color: Color(0xFF94A3B8)),
+                          SizedBox(height: 10),
+                          Text(
+                            'No active live streams right now',
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                          ),
+                          SizedBox(height: 4),
+                          Text(
+                            'Tap Go Live above to start your own broadcast.',
+                            style: TextStyle(fontSize: 12.5, color: Color(0xFF64748B)),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    ..._getCurrentStreams().map((stream) => _buildLiveStreamCard(stream)),
 
                   const SizedBox(height: 24),
                 ],
@@ -507,11 +348,13 @@ class _LiveHubScreenState extends State<LiveHubScreen> {
           children: [
             CircleAvatar(
               radius: 24,
-              backgroundImage: NetworkImage(
-                stream.hostAvatar.isNotEmpty
-                    ? stream.hostAvatar
-                    : 'https://i.pravatar.cc/150?u=${stream.hostUserId}',
-              ),
+              backgroundColor: const Color(0xFFF1F5F9),
+              backgroundImage: (stream.hostAvatar.isNotEmpty && !stream.hostAvatar.contains('pravatar.cc'))
+                  ? NetworkImage(stream.hostAvatar)
+                  : null,
+              child: (stream.hostAvatar.isEmpty || stream.hostAvatar.contains('pravatar.cc'))
+                  ? const Icon(Icons.person_rounded, color: Color(0xFF64748B))
+                  : null,
             ),
             const SizedBox(width: 12),
             Expanded(

@@ -1,0 +1,23 @@
+{
+  "run_date": "2026-12-02T17:07:00+06:00",
+  "scope": "Full-Process Backend API, SQL Server Persistence, AI Translation, Flutter Web E2E, Static Analysis, Unit/Widget Tests, Android APK Build",
+  "status": "COMPLETE_WITH_ENV_BLOCKERS",
+  "summary": {
+    "dotnet_build_warnings": 0,
+    "dotnet_build_errors": 0,
+    "dotnet_tests": { "passed": 65, "failed": 0, "skipped": 0, "total": 65 },
+    "flutter_analyze_issues": 0,
+    "flutter_tests": { "passed": 164, "failed": 0, "skipped": 0, "total": 164 },
+    "api_db_qa": { "passed": 28, "failed": 0, "total": 28, "perf_p95_ms": 66.9 },
+    "web_e2e_viewports": { "passed": 3, "total": 3, "console_errors": 0, "page_errors": 0, "http_4xx_5xx": 0 },
+    "web_routes_suite": { "passed": 10, "failed": 0, "total": 10, "console_errors": 0, "page_errors": 0, "http_4xx_5xx": 0 },
+    "flutter_web_build": "PASS",
+    "android_debug_apk_build": "PASS",
+    "android_live_emulator_e2e": "BLOCKED",
+    "paperclip_board_sync": "BLOCKED"
+  },
+  "blockers": [
+    "Android AVD emulator requires hardware hypervisor driver (Android Emulator hypervisor driver not installed in non-elevated Windows session) and LDPlayer 9 process exits after start (`isrunning -> stop`, ADB 127.0.0.1:5555 connection refused 10061).",
+    "Paperclip environment variables PAPERCLIP_API_URL / PAPERCLIP_COMPANY_ID unset and localhost:3100 inactive."
+  ]
+}

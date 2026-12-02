@@ -628,6 +628,9 @@ class ApiClient {
         AppConfig.api('/api/channels/$channelId'),
         headers: token != null ? {'Authorization': 'Bearer $token'} : {},
       );
+      if (response.statusCode == 204 || response.body.trim().isEmpty) {
+        return null;
+      }
       if (response.statusCode < 400) {
         return ChannelModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
       }
@@ -641,6 +644,9 @@ class ApiClient {
         AppConfig.api('/api/channels/me'),
         headers: {'Authorization': 'Bearer $token'},
       );
+      if (response.statusCode == 204 || response.body.trim().isEmpty) {
+        return null;
+      }
       if (response.statusCode < 400) {
         return ChannelModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
       }
@@ -673,6 +679,9 @@ class ApiClient {
           'contactEmail': contactEmail,
         }),
       );
+      if (response.statusCode == 204 || response.body.trim().isEmpty) {
+        return null;
+      }
       if (response.statusCode < 400) {
         return ChannelModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
       }
@@ -1518,12 +1527,15 @@ class ApiClient {
   // P2P Smart Agent & Secure Escrow API
   // -------------------------------------------------------------
   Future<ExchangeWalletModel?> fetchExchangeWallet({String? token}) async {
+    if (token != null && token.startsWith('demo-')) {
+      return null;
+    }
     try {
       final response = await http.get(
         AppConfig.api('/api/exchange/wallet'),
         headers: {
           'Content-Type': 'application/json',
-          if (token != null) 'Authorization': 'Bearer $token',
+          if (token != null && token.trim().isNotEmpty) 'Authorization': 'Bearer $token',
         },
       );
       if (response.statusCode < 400) {

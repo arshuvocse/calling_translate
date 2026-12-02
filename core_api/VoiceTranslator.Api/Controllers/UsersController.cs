@@ -22,6 +22,7 @@ public sealed class UsersController(
     {
         var currentUserId = GetUserId();
         var users = await dbContext.Users
+            .Where(x => !x.IsDeactivated && x.DisplayName != "Deleted User")
             .OrderBy(x => x.DisplayName)
             .Select(x => new SocialUserProfileDto(
                 x.Id,
@@ -68,6 +69,7 @@ public sealed class UsersController(
         CancellationToken cancellationToken = default)
     {
         var users = await dbContext.Users
+            .Where(x => !x.IsDeactivated && x.DisplayName != "Deleted User")
             .OrderBy(x => x.DisplayName)
             .Take(25)
             .Select(x => new

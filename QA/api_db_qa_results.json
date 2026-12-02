@@ -1,0 +1,204 @@
+{
+  "base_url": "http://127.0.0.1:5055",
+  "timestamp": "2026-12-02T17:01:56Z",
+  "passed": 28,
+  "total": 28,
+  "results": [
+    {
+      "name": "Local Swagger OpenAPI Spec",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 469.8,
+      "detail": "paths=192"
+    },
+    {
+      "name": "Production Read-Only Swagger Health",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 15287.6,
+      "detail": "read-only GET"
+    },
+    {
+      "name": "Auth Register Alpha",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 782.8,
+      "detail": "userId=00e764be-cd39-40ea-b816-722daab286e9"
+    },
+    {
+      "name": "Auth Register Beta",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 146.8,
+      "detail": "userId=b283aaf8-a90a-46ae-a4e6-9bc85fae76b6"
+    },
+    {
+      "name": "Security: Unauthenticated /api/mesh/stats -> 401",
+      "pass": true,
+      "status": 401,
+      "latency_ms": 9.3,
+      "detail": ""
+    },
+    {
+      "name": "Authenticated /api/mesh/stats (real user, no mocks)",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 93.1,
+      "detail": "{'deviceIdentifier': 'MC-00E764', 'displayName': 'QA Alpha 1796209291', 'isOfflineModeActive': True, 'totalConnections':"
+    },
+    {
+      "name": "Security RBAC: Standard user /api/Admin/dashboard -> 403",
+      "pass": true,
+      "status": 403,
+      "latency_ms": 37.4,
+      "detail": ""
+    },
+    {
+      "name": "Security: Invalid JWT rejected -> 401",
+      "pass": true,
+      "status": 401,
+      "latency_ms": 14.0,
+      "detail": ""
+    },
+    {
+      "name": "Users Settings PUT/GET Persistence",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 99.4,
+      "detail": "{'id': '00e764be-cd39-40ea-b816-722daab286e9', 'email': 'qa_alpha_1796209291@skayhigh.test', 'isPrivateProfile': False, "
+    },
+    {
+      "name": "Users Activity Log Endpoint",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 95.9,
+      "detail": ""
+    },
+    {
+      "name": "Change Password & Re-Login with New Password",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 308.4,
+      "detail": ""
+    },
+    {
+      "name": "Social Relations Follow -> Following/Followers",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 144.3,
+      "detail": "following=1"
+    },
+    {
+      "name": "Social Relations Block -> /blocked",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 30.4,
+      "detail": ""
+    },
+    {
+      "name": "LiveStream Chat SQL Persistence & Isolation",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 109.0,
+      "detail": "s1_chats=1, s2_chats=0"
+    },
+    {
+      "name": "Marketplace Listings Endpoint",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 26.6,
+      "detail": "count=0"
+    },
+    {
+      "name": "Communities Endpoint (GET /api/Communities)",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 12.8,
+      "detail": "count=0"
+    },
+    {
+      "name": "Communities Create (POST /api/Communities + SP)",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 21.5,
+      "detail": "id=ef2d420e-4fc9-4c44-bcf3-a3eb8315c482"
+    },
+    {
+      "name": "Rooms API & SignalR /hubs/calls Negotiate",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 91.0,
+      "detail": ""
+    },
+    {
+      "name": "AI Boundary: Empty Text Translation Safe Handling",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 13.8,
+      "detail": "{'translatedText': '', 'sourceLanguage': 'en-US', 'targetLanguage': 'bn-BD'}"
+    },
+    {
+      "name": "AI Translate EN->BN",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 1799.4,
+      "detail": "translated='SkayHigh গ্লোবাল লাইভ ভয়েস ট্রান্সলেটারে স্বাগতম।'"
+    },
+    {
+      "name": "AI Translate BN->EN",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 715.1,
+      "detail": "translated='How are you? I hope everything is fine.'"
+    },
+    {
+      "name": "AI Translate ES->EN",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 839.4,
+      "detail": "translated='Hi, friend. Nice to meet you.'"
+    },
+    {
+      "name": "AI Translate HI->EN",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 714.8,
+      "detail": "translated='Hi, friend. How are you?'"
+    },
+    {
+      "name": "AI Translate AR->EN",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 2206.9,
+      "detail": "translated='Welcome to the simultaneous translation app.'"
+    },
+    {
+      "name": "Performance SLA (15 concurrent reqs, p95 < 200ms)",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 66.9,
+      "detail": "ok=15/15, p50=5.7ms, p95=66.9ms"
+    },
+    {
+      "name": "Deactivated Account Blocked From Login -> 401",
+      "pass": true,
+      "status": 401,
+      "latency_ms": 98.9,
+      "detail": "This account has been deactivated."
+    },
+    {
+      "name": "SQL Server Direct Persistence Check (Users + LiveStreamChats)",
+      "pass": true,
+      "status": 0,
+      "latency_ms": 0.0,
+      "detail": "out='2\\n1' err=''"
+    },
+    {
+      "name": "Beta Account Self-Delete (DELETE /api/Users/me)",
+      "pass": true,
+      "status": 200,
+      "latency_ms": 14.1,
+      "detail": ""
+    }
+  ]
+}

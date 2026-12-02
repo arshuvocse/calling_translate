@@ -1,6 +1,6 @@
 {
-  "run_date": "2026-12-02T17:07:00+06:00",
-  "scope": "Full-Process Backend API, SQL Server Persistence, AI Translation, Flutter Web E2E, Static Analysis, Unit/Widget Tests, Android APK Build",
+  "run_date": "2026-12-02T22:51:09+06:00",
+  "scope": "Full-Process Web Browser E2E, Video Recording, Backend API, AI Translation, Static Analysis & Unit/Widget Tests",
   "status": "COMPLETE_WITH_ENV_BLOCKERS",
   "summary": {
     "dotnet_build_warnings": 0,
@@ -8,16 +8,25 @@
     "dotnet_tests": { "passed": 65, "failed": 0, "skipped": 0, "total": 65 },
     "flutter_analyze_issues": 0,
     "flutter_tests": { "passed": 164, "failed": 0, "skipped": 0, "total": 164 },
-    "api_db_qa": { "passed": 28, "failed": 0, "total": 28, "perf_p95_ms": 66.9 },
+    "agency_api_ai_suite": { "passed": 15, "failed": 0, "total": 15, "perf_p50_ms": 11.2, "perf_p95_ms": 41.1 },
     "web_e2e_viewports": { "passed": 3, "total": 3, "console_errors": 0, "page_errors": 0, "http_4xx_5xx": 0 },
-    "web_routes_suite": { "passed": 10, "failed": 0, "total": 10, "console_errors": 0, "page_errors": 0, "http_4xx_5xx": 0 },
+    "web_full_process_journey": {
+      "passed": 21,
+      "failed": 0,
+      "total": 21,
+      "console_errors": 0,
+      "page_errors": 0,
+      "http_4xx_5xx": 0,
+      "api_calls_observed": 61,
+      "video_path": "test_reports/SKAYHIGH_WEB_FULL_E2E_VIDEO.mp4",
+      "video_duration_sec": 99.4,
+      "video_size_mb": 2.27
+    },
     "flutter_web_build": "PASS",
-    "android_debug_apk_build": "PASS",
-    "android_live_emulator_e2e": "BLOCKED",
     "paperclip_board_sync": "BLOCKED"
   },
   "blockers": [
-    "Android AVD emulator requires hardware hypervisor driver (Android Emulator hypervisor driver not installed in non-elevated Windows session) and LDPlayer 9 process exits after start (`isrunning -> stop`, ADB 127.0.0.1:5555 connection refused 10061).",
-    "Paperclip environment variables PAPERCLIP_API_URL / PAPERCLIP_COMPANY_ID unset and localhost:3100 inactive."
+    "Paperclip environment variables PAPERCLIP_API_URL / PAPERCLIP_COMPANY_ID unset and localhost:3100 inactive.",
+    "Remote production health endpoint https://livetracking.amarthikanaa.com/health timed out during discovery; testing executed against isolated local API http://127.0.0.1:5055 and local SQL Server."
   ]
 }

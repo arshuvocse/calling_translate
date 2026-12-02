@@ -28,6 +28,10 @@
    - **Symptom:** `LiveHubScreen` showed 16 fabricated streams, `UserProfileScreen` / `UserProfileDetails` / `DealManagerService` contained fake XP/percentages/counts and `pravatar.cc` avatars, `auth_screen.dart` duplicated a `⚡` glyph next to `Icons.bolt`, and `home_feed_screen.dart` had wrapped `'Market\nPlace'` text and icon buttons without explicit Semantics/tooltips.
    - **Fix:** Removed fabricated stream/count/avatar defaults, added real empty states (`No active live streams right now`), added `Settings` & `More Menu` Semantics/tooltips, cleaned `'Market'` label, and verified visually + semantically in Playwright.
 
+7. **CORS Console Error on Menu Avatar (`facebook_style_menu_screen.dart:68`)**
+   - **Symptom:** Opening `FacebookStyleMenuScreen` (More Menu) in Flutter Web fired an `XMLHttpRequest` to `https://i.pravatar.cc/150?u=<userId>`, producing 2 browser console errors (`blocked by CORS policy` + `net::ERR_FAILED`).
+   - **Fix:** Replaced hardcoded `i.pravatar.cc` URL with sanitized `user?.avatarUrl` and a shared `_buildAvatarImage` helper rendering clean user initials/icon fallbacks when no avatar URL is set. Rebuilt `build/web` and verified `21/21` Playwright steps with `0` console errors.
+
 ## Open Environmental Blockers (Not Product Bugs)
 
 - **BLOCKED-ENV-01 — Android Emulator Hypervisor / LDPlayer Unavailable:**

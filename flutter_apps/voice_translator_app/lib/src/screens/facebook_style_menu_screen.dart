@@ -65,7 +65,8 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
     final appState = Provider.of<AppState>(context);
     final user = appState.currentUser;
     final displayName = user?.displayName.isNotEmpty == true ? user!.displayName : 'SkayHigh User';
-    final avatarUrl = 'https://i.pravatar.cc/150?u=${user?.userId ?? "me"}';
+    final rawAvatar = (user?.avatarUrl ?? '').trim();
+    final avatarUrl = rawAvatar.contains('pravatar.cc') ? '' : rawAvatar;
 
     // 14 Core Menu Items matching User's uploaded screenshot exactly
     final List<Map<String, dynamic>> coreItems = [
@@ -583,6 +584,35 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
   // PROFESSIONAL HEADER CARDS & SHORTCUTS CAROUSEL
   // ---------------------------------------------------------------------------
 
+  Widget _buildAvatarImage(String avatarUrl, String displayName, {double iconSize = 24, Color fallbackColor = Colors.blueAccent}) {
+    final trimmed = avatarUrl.trim();
+    if (trimmed.isNotEmpty && !trimmed.contains('pravatar.cc')) {
+      return Image.network(
+        trimmed,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => Center(
+          child: Icon(Icons.person, size: iconSize, color: fallbackColor),
+        ),
+      );
+    }
+    final letter = displayName.trim().isNotEmpty ? displayName.trim()[0].toUpperCase() : '';
+    if (letter.isNotEmpty) {
+      return Center(
+        child: Text(
+          letter,
+          style: TextStyle(
+            color: fallbackColor,
+            fontWeight: FontWeight.bold,
+            fontSize: iconSize * 0.72,
+          ),
+        ),
+      );
+    }
+    return Center(
+      child: Icon(Icons.person, size: iconSize, color: fallbackColor),
+    );
+  }
+
   Widget _buildUserProfileAndSwitchCard(BuildContext context, String displayName, String avatarUrl) {
     return Container(
       decoration: BoxDecoration(
@@ -618,13 +648,7 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
                           border: Border.all(color: const Color(0xFF2563EB), width: 2),
                         ),
                         child: ClipOval(
-                          child: Image.network(
-                            avatarUrl,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => const Center(
-                              child: Icon(Icons.person, size: 26, color: Colors.blueAccent),
-                            ),
-                          ),
+                          child: _buildAvatarImage(avatarUrl, displayName, iconSize: 26, fallbackColor: Colors.blueAccent),
                         ),
                       ),
                       Positioned(
@@ -709,13 +733,7 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
                               color: Color(0xFF2563EB),
                             ),
                             child: ClipOval(
-                              child: Image.network(
-                                avatarUrl,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => const Center(
-                                  child: Icon(Icons.person, size: 18, color: Colors.white),
-                                ),
-                              ),
+                              child: _buildAvatarImage(avatarUrl, displayName, iconSize: 18, fallbackColor: Colors.white),
                             ),
                           ),
                         ),
@@ -1476,13 +1494,7 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
                   height: 40,
                   decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF2563EB)),
                   child: ClipOval(
-                    child: Image.network(
-                      avatarUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const Center(
-                        child: Icon(Icons.person, color: Colors.white, size: 24),
-                      ),
-                    ),
+                    child: _buildAvatarImage(avatarUrl, displayName, iconSize: 24, fallbackColor: Colors.white),
                   ),
                 ),
                 title: Text(displayName, style: const TextStyle(fontWeight: FontWeight.bold)),

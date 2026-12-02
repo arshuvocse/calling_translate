@@ -1,3 +1,4 @@
+import os
 import time
 import json
 import urllib.request
@@ -5,7 +6,7 @@ import urllib.error
 import concurrent.futures
 from typing import Dict, Any, List
 
-BASE_URL = "https://livetracking.amarthikanaa.com"
+BASE_URL = os.environ.get("API_BASE_URL", "https://livetracking.amarthikanaa.com").rstrip("/")
 
 def request_json(url: str, method: str = "GET", payload: Dict = None, headers: Dict = None) -> (int, Any, float):
     hdr = {

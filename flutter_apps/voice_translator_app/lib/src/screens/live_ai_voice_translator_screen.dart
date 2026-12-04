@@ -7,6 +7,7 @@ import '../models.dart';
 import '../services/platform_audio_bridge.dart';
 import '../theme/app_theme.dart';
 import '../widgets/region_language_selector_dialog.dart';
+import 'active_rooms_screen.dart';
 import 'call_screen.dart';
 import 'chat_screen.dart';
 import 'voice_room_screen.dart';
@@ -631,6 +632,20 @@ class _LiveAiVoiceTranslatorScreenState
           onTap: () {
             Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const SpaceDetailsScreen()),
+            );
+          },
+        ),
+        const SizedBox(height: 14),
+        _buildRoomFeatureCard(
+          context,
+          icon: Icons.meeting_room_rounded,
+          iconColor: const Color(0xFF10B981),
+          title: '🌍 Active Voice & Video Rooms',
+          subtitle: 'Browse and join live multi-country translation rooms hosted by global speakers.',
+          badge: 'Public Rooms',
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ActiveRoomsScreen()),
             );
           },
         ),

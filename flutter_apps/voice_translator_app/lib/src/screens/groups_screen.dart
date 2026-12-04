@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
+import '../models.dart';
 import '../widgets/floating_mini_player_overlay.dart';
 import 'marketplace/marketplace_shell_screen.dart';
 import 'friends_screen.dart';
@@ -143,34 +144,162 @@ class _GroupsScreenState extends State<GroupsScreen> {
     try {
       final appState = Provider.of<AppState>(context, listen: false);
       final token = appState.currentUser?.token;
-      if (token != null) {
-        final apiGroups = await appState.api.fetchGroups(token);
-        if (apiGroups.isNotEmpty && mounted) {
-          setState(() {
-            for (final g in apiGroups) {
-              if (!_yourGroups.any((existing) => existing.id == g.id)) {
-                _yourGroups.insert(
-                  0,
-                  GroupItemModel(
-                    id: g.id,
-                    name: g.name,
-                    avatarUrl: g.avatarUrl ?? 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=300&q=80',
-                    membersCount: '${g.membersCount} members',
-                    isPublic: g.isPublic,
-                    isVerified: false,
-                    lastMessage: (g.description != null && g.description!.isNotEmpty)
-                        ? g.description!
-                        : 'Welcome to this group!',
-                    newPostsCount: 1,
-                    category: 'Community',
-                  ),
-                );
-              }
+      if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+        final results = await Future.wait([
+          appState.api.fetchGroups(token),
+          appState.api.discoverGroups(token),
+        ]);
+        final apiGroups = results[0] as List<ChatGroup>;
+        final discovered = results[1] as List<Map<String, dynamic>>;
+        if (!mounted) return;
+        setState(() {
+          for (final g in apiGroups) {
+            if (!_yourGroups.any((existing) => existing.id == g.id)) {
+              _yourGroups.insert(
+                0,
+                GroupItemModel(
+                  id: g.id,
+                  name: g.name,
+                  avatarUrl: g.avatarUrl ?? 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=300&q=80',
+                  membersCount: '${g.membersCount} members',
+                  isPublic: g.isPublic,
+                  isVerified: false,
+                  lastMessage: (g.description != null && g.description!.isNotEmpty)
+                      ? g.description!
+                      : 'Welcome to this group!',
+                  newPostsCount: 1,
+                  category: 'Community',
+                ),
+              );
             }
-          });
-        }
+          }
+          for (final d in discovered) {
+            final gid = d['id']?.toString() ?? '';
+            if (gid.isNotEmpty && !_discoverGroups.any((existing) => existing.id == gid)) {
+              _discoverGroups.insert(
+                0,
+                GroupItemModel(
+                  id: gid,
+                  name: d['name']?.toString() ?? 'Public Group',
+                  avatarUrl: d['avatarUrl']?.toString() ?? 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=300&q=80',
+                  membersCount: '${d['membersCount'] ?? 1} members',
+                  isPublic: d['isPublic'] != false,
+                  isVerified: false,
+                  lastMessage: d['description']?.toString() ?? 'Public community group',
+                  newPostsCount: 0,
+                  category: 'Discover',
+                ),
+              );
+            }
+          }
+        });
       }
     } catch (_) {}
+  }
+
+  Future<void> _openGroupAdminPanel(BuildContext context, GroupItemModel group) async {
+    final appState = Provider.of<AppState>(context, listen: false);
+    final token = appState.currentUser?.token ?? '';
+    Map<String, dynamic>? details;
+    if (token.isNotEmpty && !token.startsWith('demo-') && !group.id.startsWith('grp-')) {
+      details = await appState.api.fetchGroupDetails(token, group.id);
+    }
+    if (!context.mounted) return;
+    final members = ((details?['members'] as List<dynamic>?) ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    final nameCtrl = TextEditingController(text: group.name);
+    final descCtrl = TextEditingController(text: details?['description']?.toString() ?? group.lastMessage);
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (sCtx) => StatefulBuilder(
+        builder: (sCtx, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(sCtx).viewInsets.bottom + 20),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Group Admin Panel — ${group.name}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 12),
+                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Group Name', border: OutlineInputBorder())),
+                const SizedBox(height: 10),
+                TextField(controller: descCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'Description', border: OutlineInputBorder())),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: () async {
+                      if (token.isNotEmpty && !token.startsWith('demo-') && !group.id.startsWith('grp-')) {
+                        await appState.api.updateGroup(
+                          token,
+                          group.id,
+                          name: nameCtrl.text.trim(),
+                          description: descCtrl.text.trim(),
+                        );
+                        await _loadGroupsFromApi();
+                      }
+                      if (sCtx.mounted) Navigator.pop(sCtx);
+                    },
+                    child: const Text('Save Group Info'),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text('Members (${members.length})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                const SizedBox(height: 8),
+                if (members.isEmpty)
+                  const Text('No server members loaded yet.', style: TextStyle(color: Colors.grey))
+                else
+                  ...members.map((m) {
+                    final uid = m['userId']?.toString() ?? '';
+                    final role = m['role']?.toString() ?? 'Member';
+                    final isMuted = m['isMuted'] == true;
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(m['displayName']?.toString() ?? uid),
+                      subtitle: Text('Role: $role${isMuted ? ' • Muted' : ''}'),
+                      trailing: PopupMenuButton<String>(
+                        onSelected: (action) async {
+                          if (token.isEmpty || uid.isEmpty) return;
+                          if (action == 'promote') {
+                            await appState.api.updateGroupMemberRole(token, group.id, uid, role == 'Admin' ? 'Member' : 'Admin');
+                          } else if (action == 'mute') {
+                            await appState.api.toggleGroupMemberMute(token, group.id, uid, isMuted: !isMuted);
+                          } else if (action == 'remove') {
+                            await appState.api.removeGroupMember(token, group.id, uid);
+                          }
+                          final refreshed = await appState.api.fetchGroupDetails(token, group.id);
+                          final updatedMembers = ((refreshed?['members'] as List<dynamic>?) ?? const [])
+                              .whereType<Map>()
+                              .map((e) => Map<String, dynamic>.from(e))
+                              .toList();
+                          members
+                            ..clear()
+                            ..addAll(updatedMembers);
+                          setSheetState(() {});
+                        },
+                        itemBuilder: (_) => [
+                          PopupMenuItem(value: 'promote', child: Text(role == 'Admin' ? 'Demote to Member' : 'Make Admin')),
+                          PopupMenuItem(value: 'mute', child: Text(isMuted ? 'Unmute Member' : 'Mute Member')),
+                          const PopupMenuItem(value: 'remove', child: Text('Remove from Group', style: TextStyle(color: Colors.red))),
+                        ],
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ).whenComplete(() {
+      nameCtrl.dispose();
+      descCtrl.dispose();
+    });
   }
 
   @override
@@ -1402,10 +1531,15 @@ class _GroupsScreenState extends State<GroupsScreen> {
                               actions: [
                                 TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('Cancel')),
                                 ElevatedButton(
-                                  onPressed: () {
+                                  onPressed: () async {
                                     final text = postCtrl.text.trim();
                                     if (text.isEmpty) return;
                                     Navigator.pop(dCtx);
+                                    final appState = Provider.of<AppState>(rootCtx, listen: false);
+                                    final token = appState.currentUser?.token ?? '';
+                                    if (token.isNotEmpty && !token.startsWith('demo-') && !group.id.startsWith('grp-')) {
+                                      await appState.api.createGroupPost(token, group.id, content: text);
+                                    }
                                     if (mounted) {
                                       setState(() {
                                         final idx = _yourGroups.indexWhere((g) => g.id == group.id);
@@ -1437,6 +1571,20 @@ class _GroupsScreenState extends State<GroupsScreen> {
                       ),
                     ),
                     const SizedBox(width: 10),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.admin_panel_settings_outlined, color: Color(0xFF7C3AED), size: 18),
+                      label: const Text('Admin', style: TextStyle(color: Color(0xFF7C3AED))),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+                        side: const BorderSide(color: Color(0xFF7C3AED)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _openGroupAdminPanel(context, group);
+                      },
+                    ),
+                    const SizedBox(width: 8),
                     OutlinedButton.icon(
                       icon: const Icon(Icons.share, color: Color(0xFF2563EB), size: 18),
                       label: const Text('Invite', style: TextStyle(color: Color(0xFF2563EB))),

@@ -72,7 +72,47 @@ public sealed class MeshConnectController(ISqlDapperRepository dapperRepo, ILogg
     {
         try
         {
-            // Simulate dynamic distance slight variance on scan
+            var userId = GetUserId();
+            if (userId != Guid.Empty)
+            {
+                var deviceId = GetDefaultDeviceId(userId);
+                var displayName = GetUserDisplayName(null);
+
+                await dapperRepo.ExecuteSqlAsync(
+                    """
+                    IF EXISTS (SELECT 1 FROM dbo.tbltrans_MeshDevices WHERE DeviceIdentifier = @DeviceIdentifier)
+                    BEGIN
+                        UPDATE dbo.tbltrans_MeshDevices
+                        SET UserId = @UserId,
+                            DisplayName = @DisplayName,
+                            IsActive = 1,
+                            IsDirectPeer = 1,
+                            SignalBars = 5,
+                            LastSeenAt = SYSUTCDATETIME()
+                        WHERE DeviceIdentifier = @DeviceIdentifier;
+                    END
+                    ELSE
+                    BEGIN
+                        INSERT INTO dbo.tbltrans_MeshDevices (
+                            Id, UserId, DeviceIdentifier, DisplayName, DistanceMeters, SignalBars, BatteryPercent,
+                            IsActive, IsDirectPeer, HopCount, Latitude, Longitude, AltitudeMeters, LocationAddress,
+                            LastSeenAt, CreatedAt
+                        ) VALUES (
+                            NEWID(), @UserId, @DeviceIdentifier, @DisplayName, 0, 5, 100,
+                            1, 1, 0, 0, 0, 0, 'Local Mesh Range',
+                            SYSUTCDATETIME(), SYSUTCDATETIME()
+                        );
+                    END
+                    """,
+                    new
+                    {
+                        UserId = userId,
+                        DeviceIdentifier = deviceId,
+                        DisplayName = displayName
+                    },
+                    cancellationToken);
+            }
+
             var devices = await dapperRepo.QuerySqlAsync<MeshDeviceDto>(
                 """
                 SELECT 
@@ -110,16 +150,30 @@ public sealed class MeshConnectController(ISqlDapperRepository dapperRepo, ILogg
     {
         try
         {
+            var userId = GetUserId();
+            var deviceId = GetDefaultDeviceId(userId);
+
             var convs = await dapperRepo.QuerySqlAsync<MeshConversationDto>(
                 """
                 SELECT 
-                    Id, ConversationId, Title, Category, DistanceMeters,
-                    LastMessage, LastMessageTime, LastMessageAt, UnreadCount, IsEncrypted
-                FROM dbo.tbltrans_MeshConversations
-                WHERE (@Category IS NULL OR @Category = 'all' OR Category = @Category)
-                ORDER BY LastMessageAt DESC;
+                    c.Id, c.ConversationId, c.Title, c.Category, c.DistanceMeters,
+                    c.LastMessage, c.LastMessageTime, c.LastMessageAt, c.UnreadCount, c.IsEncrypted
+                FROM dbo.tbltrans_MeshConversations c
+                WHERE (@Category IS NULL OR @Category = 'all' OR c.Category = @Category)
+                  AND EXISTS (
+                      SELECT 1
+                      FROM dbo.tbltrans_MeshMessages m
+                      WHERE m.ConversationId = c.ConversationId
+                        AND ((@UserId IS NOT NULL AND m.SenderUserId = @UserId) OR m.SenderDeviceId = @DeviceId)
+                  )
+                ORDER BY c.LastMessageAt DESC;
                 """,
-                new { Category = category },
+                new
+                {
+                    Category = category,
+                    UserId = userId == Guid.Empty ? (Guid?)null : userId,
+                    DeviceId = deviceId
+                },
                 cancellationToken);
 
             return Ok(convs);
@@ -183,9 +237,36 @@ public sealed class MeshConnectController(ISqlDapperRepository dapperRepo, ILogg
             var userId = GetUserId();
             var senderDeviceId = string.IsNullOrWhiteSpace(request.SenderDeviceId) ? GetDefaultDeviceId(userId) : request.SenderDeviceId.Trim();
             var senderName = GetUserDisplayName(request.SenderName);
+            var convCategory = !string.IsNullOrWhiteSpace(request.Category)
+                ? request.Category.Trim().ToLowerInvariant()
+                : (targetConversationId.StartsWith("grp_", StringComparison.OrdinalIgnoreCase)
+                    ? "group"
+                    : (targetConversationId.Contains("broadcast", StringComparison.OrdinalIgnoreCase) ? "broadcast" : "direct"));
+            var convTitle = !string.IsNullOrWhiteSpace(request.Title)
+                ? request.Title.Trim()
+                : targetConversationId;
 
             await dapperRepo.ExecuteSqlAsync(
                 """
+                IF EXISTS (SELECT 1 FROM dbo.tbltrans_MeshConversations WHERE ConversationId = @ConversationId)
+                BEGIN
+                    UPDATE dbo.tbltrans_MeshConversations
+                    SET LastMessage = @Content,
+                        LastMessageTime = @TimeString,
+                        LastMessageAt = SYSUTCDATETIME()
+                    WHERE ConversationId = @ConversationId;
+                END
+                ELSE
+                BEGIN
+                    INSERT INTO dbo.tbltrans_MeshConversations (
+                        Id, ConversationId, Title, Category, DistanceMeters,
+                        LastMessage, LastMessageTime, LastMessageAt, UnreadCount, IsEncrypted, CreatedAt
+                    ) VALUES (
+                        NEWID(), @ConversationId, @ConversationTitle, @ConversationCategory, 0,
+                        @Content, @TimeString, SYSUTCDATETIME(), 0, @IsEncrypted, SYSUTCDATETIME()
+                    );
+                END
+
                 INSERT INTO dbo.tbltrans_MeshMessages (
                     Id, MessageId, ConversationId, SenderDeviceId, SenderName,
                     SenderUserId, Content, IsIncoming, IsEncrypted, HopCount,
@@ -195,17 +276,13 @@ public sealed class MeshConnectController(ISqlDapperRepository dapperRepo, ILogg
                     @SenderUserId, @Content, 0, @IsEncrypted, @HopCount,
                     @TimeString, @OfflineTimestamp, SYSUTCDATETIME()
                 );
-
-                UPDATE dbo.tbltrans_MeshConversations
-                SET LastMessage = @Content,
-                    LastMessageTime = @TimeString,
-                    LastMessageAt = SYSUTCDATETIME()
-                WHERE ConversationId = @ConversationId;
                 """,
                 new
                 {
                     MessageId = msgId,
                     ConversationId = targetConversationId,
+                    ConversationTitle = convTitle,
+                    ConversationCategory = convCategory,
                     SenderDeviceId = senderDeviceId,
                     SenderName = senderName,
                     SenderUserId = userId == Guid.Empty ? (Guid?)null : userId,
@@ -330,21 +407,46 @@ public sealed class MeshConnectController(ISqlDapperRepository dapperRepo, ILogg
         try
         {
             var userId = GetUserId();
+            var deviceId = GetDefaultDeviceId(userId);
+            var scopeParams = new
+            {
+                UserId = userId == Guid.Empty ? (Guid?)null : userId,
+                DeviceId = deviceId
+            };
+
             var devicesCount = (await dapperRepo.QuerySqlAsync<int>(
                 "SELECT COUNT(1) FROM dbo.tbltrans_MeshDevices WHERE IsActive = 1;",
                 null, cancellationToken)).FirstOrDefault();
 
             var groupsCount = (await dapperRepo.QuerySqlAsync<int>(
-                "SELECT COUNT(1) FROM dbo.tbltrans_MeshConversations WHERE Category = 'group';",
-                null, cancellationToken)).FirstOrDefault();
+                """
+                SELECT COUNT(1)
+                FROM dbo.tbltrans_MeshConversations c
+                WHERE c.Category = 'group'
+                  AND EXISTS (
+                      SELECT 1
+                      FROM dbo.tbltrans_MeshMessages m
+                      WHERE m.ConversationId = c.ConversationId
+                        AND ((@UserId IS NOT NULL AND m.SenderUserId = @UserId) OR m.SenderDeviceId = @DeviceId)
+                  );
+                """,
+                scopeParams, cancellationToken)).FirstOrDefault();
 
             var messagesCount = (await dapperRepo.QuerySqlAsync<int>(
-                "SELECT COUNT(1) FROM dbo.tbltrans_MeshMessages;",
-                null, cancellationToken)).FirstOrDefault();
+                """
+                SELECT COUNT(1)
+                FROM dbo.tbltrans_MeshMessages
+                WHERE (@UserId IS NOT NULL AND SenderUserId = @UserId) OR SenderDeviceId = @DeviceId;
+                """,
+                scopeParams, cancellationToken)).FirstOrDefault();
 
             var sosCount = (await dapperRepo.QuerySqlAsync<int>(
-                "SELECT COUNT(1) FROM dbo.tbltrans_MeshSosAlerts;",
-                null, cancellationToken)).FirstOrDefault();
+                """
+                SELECT COUNT(1)
+                FROM dbo.tbltrans_MeshSosAlerts
+                WHERE (@UserId IS NOT NULL AND SenderUserId = @UserId) OR SenderDeviceId = @DeviceId;
+                """,
+                scopeParams, cancellationToken)).FirstOrDefault();
 
             return Ok(new MeshUserStatsDto
             {
@@ -427,6 +529,8 @@ public sealed class SendMeshMessageRequest
 {
     public string? MessageId { get; set; }
     public string ConversationId { get; set; } = string.Empty;
+    public string? Title { get; set; }
+    public string? Category { get; set; }
     public string? SenderDeviceId { get; set; }
     public string? SenderName { get; set; }
     public string Content { get; set; } = string.Empty;

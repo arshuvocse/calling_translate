@@ -141,17 +141,17 @@ public class SecurityAndGapRegressionTests
         Assert.Equal("Real User", statusDto.FullName);
 
         // 2. Arbitrary 6-digit OTP must fail verification
-        var badVerify = controller.VerifyOtp(new VerifyKycOtpRequest { Target = "real@test.com", OtpCode = "123456" });
+        var badVerify = await controller.VerifyOtp(new VerifyKycOtpRequest { Target = "real@test.com", OtpCode = "123456" });
         Assert.IsType<BadRequestObjectResult>(badVerify);
 
         // 3. Production SendOtp does not expose otpCode, and Dev exposes generated code that verifies once
         var devController = new KycController(db, cache, new StubHostEnvironment("Development"), NullLogger<KycController>.Instance);
         AttachUser(devController, userId);
-        var sendOk = Assert.IsType<OkObjectResult>(devController.SendOtp(new SendKycOtpRequest { Target = "real@test.com", TargetType = "Email" }));
+        var sendOk = Assert.IsType<OkObjectResult>(await devController.SendOtp(new SendKycOtpRequest { Target = "real@test.com", TargetType = "Email" }));
         var codeProp = sendOk.Value!.GetType().GetProperty("otpCode")!.GetValue(sendOk.Value)!.ToString()!;
         Assert.Equal(6, codeProp.Length);
 
-        var goodVerify = devController.VerifyOtp(new VerifyKycOtpRequest { Target = "real@test.com", OtpCode = codeProp });
+        var goodVerify = await devController.VerifyOtp(new VerifyKycOtpRequest { Target = "real@test.com", OtpCode = codeProp });
         Assert.IsType<OkObjectResult>(goodVerify);
 
         // 4. SubmitKyc ignores AutoVerify=true and persists InReview
@@ -159,6 +159,7 @@ public class SecurityAndGapRegressionTests
         {
             FullName = "Real User",
             DocumentType = "Passport",
+            DocumentNumber = "P12345678",
             AutoVerify = true
         }));
         var persisted = await db.KycVerifications.FirstAsync(k => k.UserId == userId);

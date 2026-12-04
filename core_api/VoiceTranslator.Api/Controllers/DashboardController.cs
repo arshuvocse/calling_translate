@@ -15,24 +15,30 @@ public sealed class DashboardController(IApplicationDbContext dbContext) : Contr
     [HttpGet("summary")]
     public async Task<ActionResult<DashboardSummaryDto>> GetGalaxySummary(CancellationToken cancellationToken)
     {
+        var onlineCutoff = DateTimeOffset.UtcNow.AddMinutes(-15);
+
         var users = await dbContext.Users
-            .OrderByDescending(x => x.CreatedAt)
+            .AsNoTracking()
+            .Where(x => !x.IsDeactivated)
+            .OrderByDescending(x => x.LastLoginAt ?? x.CreatedAt)
             .Take(10)
             .Select(x => new ActiveUserDto(
                 x.Id,
                 x.DisplayName,
                 x.PreferredSourceLanguage,
                 x.PreferredTargetLanguage,
-                true))
+                x.LastLoginAt != null && x.LastLoginAt > onlineCutoff))
             .ToListAsync(cancellationToken);
 
+        var totalActiveUsersCount = await dbContext.Users
+            .CountAsync(x => !x.IsDeactivated && x.LastLoginAt != null && x.LastLoginAt > onlineCutoff, cancellationToken);
         var activeRoomsCount = await dbContext.Rooms.CountAsync(x => x.Status == "Active", cancellationToken);
         var totalSpacesCount = await dbContext.Spaces.CountAsync(cancellationToken);
 
         var summary = new DashboardSummaryDto(
-            users.Count,
-            activeRoomsCount > 0 ? activeRoomsCount : 4,
-            totalSpacesCount > 0 ? totalSpacesCount : 3,
+            totalActiveUsersCount,
+            activeRoomsCount,
+            totalSpacesCount,
             users);
 
         return Ok(summary);

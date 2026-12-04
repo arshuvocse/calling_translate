@@ -49,9 +49,9 @@ class _MeshHomeDashboardScreenState extends State<MeshHomeDashboardScreen> with 
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'This message will be broadcasted to all 12 nearby mesh devices without Internet.',
-              style: TextStyle(color: Color(0xFF64748B), fontSize: 12),
+            Text(
+              'This message will be broadcasted to all ${MeshNetworkManager.instance.devices.length} nearby mesh devices without Internet.',
+              style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
             ),
             const SizedBox(height: 12),
             TextField(

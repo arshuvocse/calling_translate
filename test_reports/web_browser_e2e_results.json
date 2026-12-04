@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-02T22:51:09Z",
+  "timestamp": "2026-12-04T19:17:56Z",
   "target_web": "http://127.0.0.1:8088/",
   "target_api": "http://127.0.0.1:5055",
   "overall_status": "PASS",
@@ -8,7 +8,7 @@
       "viewport": "Mobile",
       "resolution": "375x812",
       "http_status": 200,
-      "load_time_ms": 619.2,
+      "load_time_ms": 562.2,
       "semantics_enabled": true,
       "semantic_nodes": 9,
       "console_errors": [],
@@ -21,7 +21,7 @@
       "viewport": "Tablet",
       "resolution": "768x1024",
       "http_status": 200,
-      "load_time_ms": 539.8,
+      "load_time_ms": 538.8,
       "semantics_enabled": true,
       "semantic_nodes": 9,
       "console_errors": [],
@@ -34,7 +34,7 @@
       "viewport": "Desktop",
       "resolution": "1440x900",
       "http_status": 200,
-      "load_time_ms": 681.1,
+      "load_time_ms": 553.5,
       "semantics_enabled": true,
       "semantic_nodes": 9,
       "console_errors": [],
@@ -52,130 +52,94 @@
       "screenshot": "test_reports/e2e_screenshots/flow_01_auth.png"
     },
     {
-      "step": "Register Mode & 193-Country Picker",
+      "step": "Req 20: Live Registration (Phone + @Username + 193 Countries)",
       "pass": true,
-      "details": "Selected Bangladesh (+880)",
-      "screenshot": "test_reports/e2e_screenshots/flow_02_country_selected.png"
+      "details": "email=webqa_1796390059@skayhigh.test, phone=01896390059, reg_200=True",
+      "screenshot": "test_reports/e2e_screenshots/flow_02_registered_home.png"
     },
     {
-      "step": "Live User Registration (SQL + JWT)",
+      "step": "Req 20: Phone Login + Session Reload Persistence",
       "pass": true,
-      "details": "email=webqa_1796230166@skayhigh.test, reg_200=True",
-      "screenshot": "test_reports/e2e_screenshots/flow_03_home_feed.png"
+      "details": "ui_phone_login=True, home=True, reload=True",
+      "screenshot": "test_reports/e2e_screenshots/flow_03_after_reload.png"
     },
     {
-      "step": "Create Normal Post",
+      "step": "Req 9,13,14: Post, Views, Like & Comment Reply",
       "pass": true,
-      "details": "POST /api/posts status=True",
-      "screenshot": "test_reports/e2e_screenshots/flow_04_post_created.png"
+      "details": "post_created=True, views_visible=True",
+      "screenshot": "test_reports/e2e_screenshots/flow_04_post_views_comments.png"
     },
     {
-      "step": "Session & Feed Reload Persistence",
+      "step": "Req 21: Live Interpreter + ActiveRoomsScreen",
       "pass": true,
-      "details": "JWT session survived hard page reload",
-      "screenshot": "test_reports/e2e_screenshots/flow_05_after_reload.png"
+      "details": "translate_200=True, ActiveRoomsScreen=True",
+      "screenshot": "test_reports/e2e_screenshots/flow_05_active_rooms.png"
     },
     {
-      "step": "AI Voice Translate Studio",
+      "step": "Req 15: Shorts Feed Tab",
       "pass": true,
-      "details": "1-on-1 AI Call directory opened",
-      "screenshot": "test_reports/e2e_screenshots/flow_06_ai_studio.png"
+      "details": "Shorts tab rendered=True",
+      "screenshot": "test_reports/e2e_screenshots/flow_06_shorts.png"
     },
     {
-      "step": "Live AI Interpreter Translation (BN -> EN)",
+      "step": "Req 12,13: User Profile & Edit Profile",
       "pass": true,
-      "details": "Live /api/Calls/translate-text 200=True",
-      "screenshot": "test_reports/e2e_screenshots/flow_07_live_interpreter.png"
+      "details": "Profile loaded + Edit Profile checked=True",
+      "screenshot": "test_reports/e2e_screenshots/flow_07_profile.png"
     },
     {
-      "step": "AI Rooms & Spaces",
+      "step": "Req 3: Live Hub & 3-4 Guest TV Broadcast Studio",
       "pass": true,
-      "details": "Conference & Audio Rooms tab rendered",
-      "screenshot": "test_reports/e2e_screenshots/flow_08_ai_rooms.png"
+      "details": "live_hub=True, broadcast_studio=True",
+      "screenshot": "test_reports/e2e_screenshots/flow_08_live_tv.png"
     },
     {
-      "step": "Shorts Feed Tab",
+      "step": "Req 11: Friends & Nearby Friend Requests",
       "pass": true,
-      "details": "Shorts vertical feed tab rendered",
-      "screenshot": "test_reports/e2e_screenshots/flow_09_shorts.png"
+      "details": "Friends & Nearby loaded=True",
+      "screenshot": "test_reports/e2e_screenshots/flow_09_friends_nearby.png"
     },
     {
-      "step": "User Profile Tab",
+      "step": "Req 15: Video Feed & Filters",
       "pass": true,
-      "details": "Profile loaded for Web QA Engineer",
-      "screenshot": "test_reports/e2e_screenshots/flow_10_profile.png"
+      "details": "VideoFeedScreen rendered=True",
+      "screenshot": "test_reports/e2e_screenshots/flow_10_video_feed.png"
     },
     {
-      "step": "Route: Live",
+      "step": "Req 2: Marketplace Buy/Sell/Categories",
       "pass": true,
-      "details": "Matched 'Go Live|No active live streams'=True",
-      "screenshot": "test_reports/e2e_screenshots/flow_11_live_hub.png"
+      "details": "Marketplace Buy/Sell tested=True",
+      "screenshot": "test_reports/e2e_screenshots/flow_11_marketplace.png"
     },
     {
-      "step": "Route: Friends",
+      "step": "Req 1: SecureDeal Escrow Hub",
       "pass": true,
-      "details": "Matched 'Your friends|Suggestions'=True",
-      "screenshot": "test_reports/e2e_screenshots/flow_12_friends.png"
+      "details": "SecureDeal rendered=True",
+      "screenshot": "test_reports/e2e_screenshots/flow_12_secure_deal.png"
     },
     {
-      "step": "Route: Video",
+      "step": "Req 16,18,19: Messages, Any-Number Chat & MeshConnect",
       "pass": true,
-      "details": "Matched 'Trending|Drama|Video'=True",
-      "screenshot": "test_reports/e2e_screenshots/flow_13_video_feed.png"
+      "details": "Messages=True, phone_chat_sent=True, mesh=True",
+      "screenshot": null
     },
     {
-      "step": "Route: Market",
+      "step": "Req 7,21: Settings, AllSettingsDetailed, KYC & Theme Toggle",
       "pass": true,
-      "details": "Matched 'Marketplace|Buy|Popular Categories'=True",
-      "screenshot": "test_reports/e2e_screenshots/flow_14_marketplace.png"
+      "details": "AllSettingsDetailedScreen=True, KYC=True, Blocked=True",
+      "screenshot": null
     },
     {
-      "step": "Route: Deal",
+      "step": "Req 4,5,6,8,10,21: Menu, Pages/Groups/Communities & Wired Screens",
       "pass": true,
-      "details": "Matched 'Escrow|New Deal|Connect'=True",
-      "screenshot": "test_reports/e2e_screenshots/flow_15_secure_deal.png"
-    },
-    {
-      "step": "Route: Messages",
-      "pass": true,
-      "details": "Matched 'Direct Chat|MeshConnect|Locked Chats'=True",
-      "screenshot": "test_reports/e2e_screenshots/flow_16_messages.png"
-    },
-    {
-      "step": "Route: Settings",
-      "pass": true,
-      "details": "Settings screen opened",
-      "screenshot": "test_reports/e2e_screenshots/flow_17_settings.png"
-    },
-    {
-      "step": "Settings Dark Mode Toggle",
-      "pass": true,
-      "details": "Switched to Dark Theme",
-      "screenshot": "test_reports/e2e_screenshots/flow_18_settings_dark.png"
-    },
-    {
-      "step": "Settings -> Blocked Users",
-      "pass": true,
-      "details": "Blocked Users subscreen rendered",
-      "screenshot": "test_reports/e2e_screenshots/flow_19_blocked_users.png"
-    },
-    {
-      "step": "Settings Light Mode Toggle",
-      "pass": true,
-      "details": "Switched back to Light Theme",
-      "screenshot": "test_reports/e2e_screenshots/flow_20_settings_light.png"
-    },
-    {
-      "step": "More Menu Sheet",
-      "pass": true,
-      "details": "App menu shortcuts sheet opened",
-      "screenshot": "test_reports/e2e_screenshots/flow_21_more_menu.png"
+      "details": "menu=True, visited=['Pages', 'Groups', 'GalaxyHomeScreen', 'UserListScreen', 'AdminDashboardScreen']",
+      "screenshot": "test_reports/e2e_screenshots/flow_15_menu_admin_screens.png"
     }
   ],
   "console_errors": [],
   "page_errors": [],
   "http_errors": [],
-  "api_calls_count": 61,
+  "api_calls_count": 127,
   "api_calls_sample": [
     {
       "method": "POST",
@@ -189,16 +153,6 @@
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:5055/api/dashboard/summary",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:5055/api/channels/me",
-      "status": 204
-    },
-    {
-      "method": "GET",
       "url": "http://127.0.0.1:5055/api/posts?page=1",
       "status": 200
     },
@@ -209,7 +163,22 @@
     },
     {
       "method": "GET",
+      "url": "http://127.0.0.1:5055/api/channels/me",
+      "status": 204
+    },
+    {
+      "method": "GET",
       "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:5055/api/users",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:5055/api/users/me",
       "status": 200
     },
     {
@@ -224,7 +193,17 @@
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:5055/api/users/me",
+      "url": "http://127.0.0.1:5055/api/users",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:5055/api/spaces",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:5055/api/posts?page=1",
       "status": 200
     },
     {
@@ -239,47 +218,42 @@
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:5055/api/spaces",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:5055/api/users",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:5055/api/users",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "url": "http://127.0.0.1:5055/api/dashboard/summary",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:5055/api/posts",
+      "url": "http://127.0.0.1:5055/api/posts/d4be6958-1c62-4f3a-b0c2-fe16819660d8/view",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:5055/api/posts/06da459e-3db9-4a4a-9fee-440c75eb9155/view",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:5055/api/posts/6ffd31c2-4a3d-4f43-a1d2-33d686c3d918/view",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:5055/api/posts/977766cf-319a-4fbf-b7ef-22288cd9f0d1/view",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:5055/api/posts/5e8d3ca6-e872-414f-8ba3-3ffd9a4704c1/view",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:5055/api/auth/login",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:5055/api/livestreams?status=Live",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:5055/api/users",
+      "url": "http://127.0.0.1:5055/api/rooms",
       "status": 200
     },
     {
@@ -289,7 +263,52 @@
     },
     {
       "method": "GET",
+      "url": "http://127.0.0.1:5055/api/users/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:5055/api/channels/me",
+      "status": 204
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:5055/api/livestreams?status=Live",
+      "status": 200
+    },
+    {
+      "method": "GET",
       "url": "http://127.0.0.1:5055/api/posts?page=1",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:5055/api/users",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:5055/api/spaces",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:5055/hubs/calls/negotiate?negotiateVersion=1",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:5055/api/videos/shorts?page=1",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:5055/api/users",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:5055/api/rooms",
       "status": 200
     },
     {
@@ -304,7 +323,27 @@
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:5055/api/rooms",
+      "url": "http://127.0.0.1:5055/api/dashboard/summary",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:5055/api/livestreams?status=Live",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:5055/api/posts?page=1",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:5055/api/users",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:5055/api/users",
       "status": 200
     },
     {
@@ -314,7 +353,7 @@
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:5055/api/users/me",
+      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
       "status": 200
     },
     {
@@ -329,58 +368,34 @@
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
-      "status": 200
-    },
-    {
-      "method": "GET",
       "url": "http://127.0.0.1:5055/api/feed/home",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "http://127.0.0.1:5055/api/users",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "url": "http://127.0.0.1:5055/api/users/me",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "http://127.0.0.1:5055/api/calls/translate-text",
+      "url": "http://127.0.0.1:5055/api/posts/a9f2e835-ccdf-43b1-af45-8e2a4963ca15/view",
       "status": 200
     },
     {
-      "method": "GET",
-      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
+      "method": "POST",
+      "url": "http://127.0.0.1:5055/api/posts/67abd2a1-d8f9-4688-868d-8040c3d8500b/view",
       "status": 200
     },
     {
-      "method": "GET",
-      "url": "http://127.0.0.1:5055/api/calls/sessions/incoming",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "http://127.0.0.1:5055/api/livestreams?status=Live",
+      "method": "POST",
+      "url": "http://127.0.0.1:5055/api/posts/06da459e-3db9-4a4a-9fee-440c75eb9155/view",
       "status": 200
     }
   ],
   "video": {
     "mp4_path": "test_reports/SKAYHIGH_WEB_FULL_E2E_VIDEO.mp4",
-    "size_mb": 2.27
+    "size_mb": 4.27
   },
-  "test_user_cleanup": "CLEANED (HTTP 200)"
+  "test_user_cleanup": "CLEANED (HTTP 200)",
+  "peer_user_cleanup": "HTTP 200"
 }

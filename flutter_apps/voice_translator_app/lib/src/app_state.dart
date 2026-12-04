@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api_client.dart';
 import 'models.dart';
 import 'services/global_countries_data.dart';
+import 'services/offline_messaging_queue.dart';
 
 class AppState extends ChangeNotifier {
   static const _authUserKey = 'auth_user';
@@ -82,8 +83,10 @@ class AppState extends ChangeNotifier {
       loadLiveStreams().catchError((_) {}),
     ];
     if (hasAuthenticatedBackendToken) {
+      final token = currentUser!.token;
       tasks.addAll([
         syncCurrentUserLanguagesFromServer().catchError((_) {}),
+        OfflineMessagingQueue.instance.syncPending(api, token).then((_) {}).catchError((_) {}),
         loadUsers().catchError((_) {}),
         loadRooms().catchError((_) {}),
         loadSpaces().catchError((_) {}),
@@ -101,7 +104,10 @@ class AppState extends ChangeNotifier {
     if (profile == null) return;
     if (profile.preferredSourceLanguage != user.preferredSourceLanguage ||
         profile.preferredTargetLanguage != user.preferredTargetLanguage ||
-        profile.displayName != user.displayName) {
+        profile.displayName != user.displayName ||
+        profile.isVerified != user.isVerified ||
+        (profile.role != null && profile.role != user.role) ||
+        (profile.phoneNumber != null && profile.phoneNumber != user.phoneNumber)) {
       final updatedUser = AuthUser(
         userId: user.userId,
         displayName: profile.displayName.isNotEmpty ? profile.displayName : user.displayName,
@@ -109,6 +115,9 @@ class AppState extends ChangeNotifier {
         token: user.token,
         username: profile.username ?? user.username,
         avatarUrl: profile.avatarUrl ?? user.avatarUrl,
+        phoneNumber: profile.phoneNumber ?? user.phoneNumber,
+        isVerified: profile.isVerified,
+        role: (profile.role != null && profile.role!.isNotEmpty) ? profile.role! : user.role,
         preferredSourceLanguage: profile.preferredSourceLanguage.isNotEmpty
             ? profile.preferredSourceLanguage
             : user.preferredSourceLanguage,
@@ -336,6 +345,9 @@ class AppState extends ChangeNotifier {
       avatarUrl: (avatarUrl != null && avatarUrl.trim().isNotEmpty)
           ? avatarUrl.trim()
           : user.avatarUrl,
+      phoneNumber: user.phoneNumber,
+      isVerified: user.isVerified,
+      role: user.role,
       preferredSourceLanguage: user.preferredSourceLanguage,
       preferredTargetLanguage: user.preferredTargetLanguage,
     );
@@ -362,6 +374,9 @@ class AppState extends ChangeNotifier {
       token: user.token,
       username: user.username,
       avatarUrl: user.avatarUrl,
+      phoneNumber: user.phoneNumber,
+      isVerified: user.isVerified,
+      role: user.role,
       preferredSourceLanguage: sourceLanguage,
       preferredTargetLanguage: targetLanguage,
     );

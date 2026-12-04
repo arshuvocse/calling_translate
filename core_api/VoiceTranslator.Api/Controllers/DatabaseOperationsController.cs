@@ -81,6 +81,6 @@ public sealed class DatabaseOperationsController(ISqlDapperRepository dapperRepo
 
 public record SpDashboardSummaryDto(int TotalUsers, int ActiveCalls, int TotalTranslations, int ActiveRooms, int TotalSpaces, int TotalVideos, int LiveStreamsCount);
 public record SpChannelDetailsDto(Guid Id, Guid UserId, string Name, string Handle, string? Description, string? AvatarUrl, int SubscribersCount, DateTime CreatedAt, string OwnerName, string OwnerEmail);
-public record SpLiveStreamDto(Guid Id, Guid ChannelId, string ChannelName, string HostName, string HostAvatar, string Title, string Category, string StreamKey, string Status, int ViewersCount, DateTime StartedAt);
+public record SpLiveStreamDto(Guid Id, Guid? ChannelId, string? ChannelName, string HostName, string? HostAvatar, string Title, string Category, string StreamKey, string Status, int ViewersCount, DateTime StartedAt);
 public record SpAddCommentRequest(Guid VideoId, string CommentText);
 public record SpCommentResultDto(Guid Id, Guid VideoId, Guid UserId, string CommentText, DateTime CreatedAt);

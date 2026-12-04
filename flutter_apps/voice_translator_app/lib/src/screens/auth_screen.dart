@@ -361,10 +361,10 @@ class _AuthScreenState extends State<AuthScreen> {
                               const SizedBox(height: 16),
                             ],
 
-                            // Email or @Username Field
+                            // Email, @Username, or Phone Field
                             _buildTextField(
                               controller: email,
-                              hint: registerMode ? 'Email Address' : 'Email or @Username',
+                              hint: registerMode ? 'Email Address' : 'Email, @Username, or Phone',
                               icon: registerMode ? Icons.email_outlined : Icons.account_circle_outlined,
                               keyboardType: registerMode ? TextInputType.emailAddress : TextInputType.text,
                             ),
@@ -627,7 +627,8 @@ class _AuthScreenState extends State<AuthScreen> {
         state.setErrorMessage('Password must be at least 6 characters.');
         return;
       }
-      final fullPhone = phoneText.startsWith('+') ? phoneText : '${_selectedCountry.dialCode}$phoneText';
+      final localPhone = phoneText.startsWith('0') ? phoneText.substring(1) : phoneText;
+      final fullPhone = phoneText.startsWith('+') ? phoneText : '${_selectedCountry.dialCode}$localPhone';
       await state.register(
         nameText,
         emailText,
@@ -639,7 +640,7 @@ class _AuthScreenState extends State<AuthScreen> {
       );
     } else {
       if (emailText.isEmpty) {
-        state.setErrorMessage('Please enter your email or @username.');
+        state.setErrorMessage('Please enter your email, @username, or phone number.');
         return;
       }
       if (passwordText.isEmpty) {

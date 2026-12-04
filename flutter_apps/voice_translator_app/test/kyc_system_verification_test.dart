@@ -209,7 +209,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('KYC Settings'), findsOneWidget);
-    expect(find.text('Full KYC Active'), findsOneWidget);
+    expect(find.text('KYC Status: NotStarted'), findsOneWidget);
     expect(find.text('Update Personal Information'), findsOneWidget);
     expect(find.text('Passkey Management'), findsOneWidget);
     expect(find.text('KYC History'), findsOneWidget);
@@ -218,9 +218,6 @@ void main() {
     await tester.pump();
 
     expect(find.text('KYC History'), findsOneWidget);
-    expect(find.text('Profile Information'), findsOneWidget);
-    expect(find.text('ID Document Verification'), findsOneWidget);
-    expect(find.text('Face Verification'), findsOneWidget);
-    expect(find.text('Passkey Verification'), findsOneWidget);
+    expect(find.text('No KYC verification logs yet'), findsOneWidget);
   });
 }

@@ -63,8 +63,33 @@ public interface IApplicationDbContext
     // Marketplace
     DbSet<MarketListing> MarketListings { get; }
 
-    // Live Stream Chat
+    // Live Stream Chat & Guests
     DbSet<LiveStreamChatMessage> LiveStreamChats { get; }
+    DbSet<LiveStreamGuest> LiveStreamGuests { get; }
+
+    // SecureDeal Escrow System
+    DbSet<SecureDeal> SecureDeals { get; }
+    DbSet<DealTransaction> DealTransactions { get; }
+    DbSet<DealProposal> DealProposals { get; }
+
+    // Social Pages
+    DbSet<SocialPage> SocialPages { get; }
+    DbSet<SocialPagePost> SocialPagePosts { get; }
+    DbSet<SocialPageAdmin> SocialPageAdmins { get; }
+    DbSet<SocialPageFollower> SocialPageFollowers { get; }
+
+    // Marketplace Orders
+    DbSet<MarketOrder> MarketOrders { get; }
+
+    // Group Posts
+    DbSet<GroupPost> GroupPosts { get; }
+
+    // Story Interactions
+    DbSet<StoryReaction> StoryReactions { get; }
+    DbSet<StoryReply> StoryReplies { get; }
+
+    // KYC OTP Records
+    DbSet<KycOtpRecord> KycOtpRecords { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

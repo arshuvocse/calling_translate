@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../app_state.dart';
+import '../models.dart';
 import 'story_viewer_screen.dart';
 
 class StorySongItem {
@@ -619,11 +620,12 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> with SingleTicker
                         _attachedSong != null ? 'Share Story with Music' : 'Share to Story',
                         style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
                       ),
-                      onPressed: () {
+                      onPressed: () async {
                         final songName = _attachedSong?.title ?? 'No music';
+                        StoryItemModel? createdStory;
                         try {
                           final appState = Provider.of<AppState>(context, listen: false);
-                          appState.api.createStory(
+                          createdStory = await appState.api.createStory(
                             mediaUrl: _currentBgImage,
                             mediaType: 'image',
                             musicTitle: _attachedSong?.title,
@@ -633,6 +635,7 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> with SingleTicker
                           );
                         } catch (_) {}
 
+                        if (!context.mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             backgroundColor: const Color(0xFF10B981),
@@ -643,8 +646,10 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> with SingleTicker
                           context,
                           MaterialPageRoute(
                             builder: (_) => StoryViewerScreen(
+                              storyId: createdStory?.id,
                               authorName: 'You (Your Story)',
                               storyImages: [_currentBgImage],
+                              caption: _captionText.isNotEmpty ? _captionText : null,
                               musicTitle: _attachedSong?.title,
                               musicArtist: _attachedSong?.artist,
                             ),

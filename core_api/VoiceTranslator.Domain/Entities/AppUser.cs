@@ -5,6 +5,7 @@ public sealed class AppUser
     public Guid Id { get; set; } = Guid.NewGuid();
     public string DisplayName { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
+    public string? PhoneNumber { get; set; }
     public string PasswordHash { get; set; } = string.Empty;
     public string PreferredSourceLanguage { get; set; } = "bn";
     public string PreferredTargetLanguage { get; set; } = "en";
@@ -12,6 +13,8 @@ public sealed class AppUser
     public string? CoverPhotoUrl { get; set; }
     public string? Bio { get; set; }
     public string? Country { get; set; } = "Bangladesh";
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
     public string? Username { get; set; }
     public string? NormalizedUsername { get; set; }
     public DateTimeOffset? UsernameChangedAt { get; set; }

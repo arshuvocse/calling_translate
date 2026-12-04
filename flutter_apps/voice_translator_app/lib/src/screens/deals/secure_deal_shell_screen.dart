@@ -651,22 +651,41 @@ class _SecureDealShellScreenState extends State<SecureDealShellScreen> {
                   ),
                   icon: const Icon(Icons.check_circle_outline, color: Colors.white),
                   label: const Text('Complete Deposit', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
-                  onPressed: () {
+                  onPressed: () async {
                     final amount = double.tryParse(amountCtrl.text.trim()) ?? 0;
-                    if (amount > 0) {
-                      _dealService.topUpWallet(
-                        amount: amount,
+                    if (amount <= 0) return;
+                    final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
+                    final messenger = ScaffoldMessenger.of(context);
+                    if (token.isNotEmpty && !token.startsWith('demo-')) {
+                      final ok = await _dealService.topUpWalletAsync(
+                        token: token,
+                        amountUsd: amount,
                         method: selectedMethod,
-                        reference: refCtrl.text.trim(),
                       );
+                      if (!modalCtx.mounted) return;
                       Navigator.pop(modalCtx);
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      messenger.showSnackBar(
                         SnackBar(
-                          backgroundColor: const Color(0xFF10B981),
-                          content: Text('✅ ৳${amount.toStringAsFixed(0)} deposited to escrow wallet successfully!'),
+                          backgroundColor: ok ? const Color(0xFF10B981) : Colors.redAccent,
+                          content: Text(ok
+                              ? '✅ Deposited \$${amount.toStringAsFixed(2)} to escrow wallet!'
+                              : 'Deposit failed. Please check your amount and try again.'),
                         ),
                       );
+                      return;
                     }
+                    _dealService.topUpWallet(
+                      amount: amount,
+                      method: selectedMethod,
+                      reference: refCtrl.text.trim(),
+                    );
+                    Navigator.pop(modalCtx);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        backgroundColor: const Color(0xFF10B981),
+                        content: Text('✅ ৳${amount.toStringAsFixed(0)} deposited to escrow wallet successfully!'),
+                      ),
+                    );
                   },
                 ),
               ),
@@ -779,7 +798,7 @@ class _SecureDealShellScreenState extends State<SecureDealShellScreen> {
                   ),
                   icon: const Icon(Icons.arrow_upward, color: Colors.white),
                   label: const Text('উত্তোলন নিশ্চিত করুন', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
-                  onPressed: () {
+                  onPressed: () async {
                     final amount = double.tryParse(amountCtrl.text.trim()) ?? 0;
                     if (amount > _dealService.availableBalance) {
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -787,20 +806,40 @@ class _SecureDealShellScreenState extends State<SecureDealShellScreen> {
                       );
                       return;
                     }
-                    if (amount > 0 && accountCtrl.text.trim().isNotEmpty) {
-                      _dealService.withdrawFunds(
-                        amount: amount,
+                    if (amount <= 0 || accountCtrl.text.trim().isEmpty) return;
+                    final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
+                    final messenger = ScaffoldMessenger.of(context);
+                    if (token.isNotEmpty && !token.startsWith('demo-')) {
+                      final ok = await _dealService.withdrawFundsAsync(
+                        token: token,
+                        amountUsd: amount,
                         method: selectedMethod,
                         accountNumber: accountCtrl.text.trim(),
                       );
+                      if (!modalCtx.mounted) return;
                       Navigator.pop(modalCtx);
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      messenger.showSnackBar(
                         SnackBar(
-                          backgroundColor: const Color(0xFF10B981),
-                          content: Text('✅ ৳${amount.toStringAsFixed(0)} উত্তোলনের রিকোয়েস্ট সফলভাবে জমা হয়েছে!'),
+                          backgroundColor: ok ? const Color(0xFF10B981) : Colors.redAccent,
+                          content: Text(ok
+                              ? '✅ Withdrawal of \$${amount.toStringAsFixed(2)} submitted!'
+                              : 'Withdrawal failed. Check your balance and details.'),
                         ),
                       );
+                      return;
                     }
+                    _dealService.withdrawFunds(
+                      amount: amount,
+                      method: selectedMethod,
+                      accountNumber: accountCtrl.text.trim(),
+                    );
+                    Navigator.pop(modalCtx);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        backgroundColor: const Color(0xFF10B981),
+                        content: Text('✅ ৳${amount.toStringAsFixed(0)} উত্তোলনের রিকোয়েস্ট সফলভাবে জমা হয়েছে!'),
+                      ),
+                    );
                   },
                 ),
               ),
@@ -1429,7 +1468,7 @@ class _SecureDealShellScreenState extends State<SecureDealShellScreen> {
                           backgroundColor: AppTheme.cosmicAccentPurple,
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         ),
-                        onPressed: () {
+                        onPressed: () async {
                           final title = titleCtrl.text.trim();
                           final amount = double.tryParse(amountCtrl.text.trim()) ?? 0;
                           final party = partyCtrl.text.trim().isEmpty ? 'Partner User' : partyCtrl.text.trim();
@@ -1441,7 +1480,32 @@ class _SecureDealShellScreenState extends State<SecureDealShellScreen> {
                             return;
                           }
 
+                          final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
                           Navigator.pop(ctx);
+                          if (token.isNotEmpty && !token.startsWith('demo-')) {
+                            final messenger = ScaffoldMessenger.of(context);
+                            final serverDeal = await _dealService.createDealAsync(
+                              token: token,
+                              title: title,
+                              description: descCtrl.text.trim(),
+                              category: selectedCategory,
+                              role: selectedRole,
+                              amount: amount,
+                              counterpartyName: party,
+                              daysDuration: days,
+                            );
+                            if (!mounted) return;
+                            messenger.showSnackBar(
+                              SnackBar(
+                                backgroundColor: serverDeal != null ? AppTheme.cosmicAccentPurple : Colors.redAccent,
+                                content: Text(serverDeal != null
+                                    ? 'Deal ${serverDeal.dealCode} created & saved!'
+                                    : 'Failed to create deal on server.'),
+                              ),
+                            );
+                            return;
+                          }
+
                           final newDeal = _dealService.createDeal(
                             title: title,
                             description: descCtrl.text.trim(),
@@ -1507,10 +1571,23 @@ class _SecureDealShellScreenState extends State<SecureDealShellScreen> {
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel', style: TextStyle(color: Colors.white60))),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: AppTheme.cosmicAccentPurple),
-            onPressed: () {
+            onPressed: () async {
               final code = codeCtrl.text.trim();
               if (code.isEmpty) return;
+              final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
               Navigator.pop(ctx);
+              if (token.isNotEmpty && !token.startsWith('demo-')) {
+                final deal = await _dealService.connectDealByCodeAsync(token, code);
+                if (!mounted) return;
+                if (deal != null) {
+                  _openDealDetails(deal);
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(backgroundColor: Colors.redAccent, content: Text('No deal found for code $code')),
+                  );
+                }
+                return;
+              }
               final deal = _dealService.connectDealByCode(code);
               if (deal != null) {
                 _openDealDetails(deal);
@@ -1898,7 +1975,17 @@ class _DealDetailsScreenState extends State<_DealDetailsScreen> {
           style: ElevatedButton.styleFrom(backgroundColor: AppTheme.cosmicAccentPurple, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
           icon: const Icon(Icons.play_arrow, color: Colors.white),
           label: const Text('Start Working on Deal', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          onPressed: () {
+          onPressed: () async {
+            final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
+            if (token.isNotEmpty && !token.startsWith('demo-')) {
+              final ok = await widget.dealService.transitionDealAsync(token, _deal.id, 'start');
+              if (!mounted) return;
+              if (ok) {
+                setState(() => _deal.status = DealStatus.inProgress);
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Deal is now in progress!')));
+              }
+              return;
+            }
             widget.dealService.startWork(_deal.id);
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Deal is now in progress!')));
           },
@@ -1937,7 +2024,19 @@ class _DealDetailsScreenState extends State<_DealDetailsScreen> {
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF10B981), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
               icon: const Icon(Icons.check_circle, color: Colors.black),
               label: const Text('Approve Work & Release Payment', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-              onPressed: () {
+              onPressed: () async {
+                final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
+                if (token.isNotEmpty && !token.startsWith('demo-')) {
+                  final ok = await widget.dealService.transitionDealAsync(token, _deal.id, 'release');
+                  if (!mounted) return;
+                  if (ok) {
+                    setState(() => _deal.status = DealStatus.completed);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(backgroundColor: Color(0xFF10B981), content: Text('Payment successfully released to seller wallet!')),
+                    );
+                  }
+                  return;
+                }
                 widget.dealService.approveAndRelease(_deal.id);
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(backgroundColor: Color(0xFF10B981), content: Text('Payment successfully released to seller wallet!')),
@@ -1995,8 +2094,29 @@ class _DealDetailsScreenState extends State<_DealDetailsScreen> {
                 leading: const Icon(Icons.payment, color: AppTheme.cosmicAccentPurple),
                 title: Text(method, style: const TextStyle(color: Colors.white, fontSize: 14)),
                 trailing: const Icon(Icons.arrow_forward_ios, color: Colors.white30, size: 14),
-                onTap: () {
+                onTap: () async {
+                  final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
                   Navigator.pop(ctx);
+                  if (token.isNotEmpty && !token.startsWith('demo-')) {
+                    final ok = await widget.dealService.transitionDealAsync(
+                      token,
+                      _deal.id,
+                      'fund',
+                      body: {'paymentMethod': method},
+                    );
+                    if (!mounted) return;
+                    if (ok) {
+                      setState(() => _deal.status = DealStatus.escrowFunded);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(backgroundColor: AppTheme.cosmicAccentPurple, content: Text('Escrow funded via $method!')),
+                      );
+                    } else {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(backgroundColor: Colors.redAccent, content: Text('Could not fund escrow. Check wallet balance.')),
+                      );
+                    }
+                    return;
+                  }
                   widget.dealService.fundEscrow(_deal.id, method);
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(backgroundColor: AppTheme.cosmicAccentPurple, content: Text('Escrow funded via $method!')),
@@ -2057,11 +2177,27 @@ class _DealDetailsScreenState extends State<_DealDetailsScreen> {
               height: 46,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF38BDF8)),
-                onPressed: () {
+                onPressed: () async {
                   final url = urlCtrl.text.trim();
                   if (url.isEmpty) return;
+                  final notes = noteCtrl.text.trim();
+                  final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
                   Navigator.pop(ctx);
-                  widget.dealService.submitDelivery(_deal.id, proofUrl: url, notes: noteCtrl.text.trim());
+                  if (token.isNotEmpty && !token.startsWith('demo-')) {
+                    final ok = await widget.dealService.transitionDealAsync(
+                      token,
+                      _deal.id,
+                      'deliver',
+                      body: {'proofUrl': url, 'notes': notes},
+                    );
+                    if (!mounted) return;
+                    if (ok) {
+                      setState(() => _deal.status = DealStatus.delivered);
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Delivery proof submitted to buyer!')));
+                    }
+                    return;
+                  }
+                  widget.dealService.submitDelivery(_deal.id, proofUrl: url, notes: notes);
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Delivery proof submitted to buyer!')));
                 },
                 child: const Text('Confirm Delivery', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
@@ -2104,10 +2240,25 @@ class _DealDetailsScreenState extends State<_DealDetailsScreen> {
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel', style: TextStyle(color: Colors.white60))),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
-            onPressed: () {
+            onPressed: () async {
               final r = reasonCtrl.text.trim();
               if (r.isEmpty) return;
+              final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
               Navigator.pop(ctx);
+              if (token.isNotEmpty && !token.startsWith('demo-')) {
+                final ok = await widget.dealService.transitionDealAsync(
+                  token,
+                  _deal.id,
+                  'dispute',
+                  body: {'reason': r},
+                );
+                if (!mounted) return;
+                if (ok) {
+                  setState(() => _deal.status = DealStatus.disputed);
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Dispute opened. Funds frozen in escrow.')));
+                }
+                return;
+              }
               widget.dealService.openDispute(_deal.id, r);
               ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Dispute opened. Funds frozen in escrow.')));
             },

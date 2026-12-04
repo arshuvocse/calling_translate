@@ -34,7 +34,9 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
   bool _isAudioOnly = false;
   String _selectedQuality = '1080p';
   String _selectedSpeed = '1.0x';
-  List<PostCommentModel> _comments = [];
+  List<VideoCommentModel> _comments = [];
+  String? _replyingToCommentId;
+  String? _replyingToAuthor;
   List<VideoResolutionModel> _availableResolutions = [];
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
@@ -69,7 +71,8 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
   }
 
   Future<void> _loadComments() async {
-    final comments = await _api.fetchPostComments(_currentVideo.id);
+    final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+    final comments = await _api.fetchVideoComments(_currentVideo.id, token: token);
     if (mounted) {
       setState(() => _comments = comments);
     }
@@ -544,11 +547,55 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                           'Save',
                           _currentVideo.isSaved ? AppTheme.cosmicAccentCyan : Colors.white70,
                           () async {
-                            setState(() => _currentVideo.isSaved = !_currentVideo.isSaved);
                             final token = appState.currentUser?.token;
-                            if (token != null) await _api.toggleSaveContent(token, 'FullVideo', _currentVideo.id);
+                            if (token != null && !token.startsWith('demo-')) {
+                              await _api.toggleSaveContent(token, 'FullVideo', _currentVideo.id);
+                            }
                           },
                         ),
+                        if (appState.currentUser?.userId == _currentVideo.authorId) ...[
+                          const SizedBox(width: 8),
+                          _buildActionBtn(
+                            Icons.edit_outlined,
+                            'Edit',
+                            Colors.white70,
+                            () async {
+                              final tCtrl = TextEditingController(text: _currentVideo.title);
+                              final nextTitle = await showDialog<String>(
+                                context: context,
+                                builder: (dCtx) => AlertDialog(
+                                  title: const Text('Edit Video Title'),
+                                  content: TextField(controller: tCtrl, decoration: const InputDecoration(border: OutlineInputBorder())),
+                                  actions: [
+                                    TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('Cancel')),
+                                    FilledButton(onPressed: () => Navigator.pop(dCtx, tCtrl.text.trim()), child: const Text('Save')),
+                                  ],
+                                ),
+                              );
+                              tCtrl.dispose();
+                              if (nextTitle != null && nextTitle.isNotEmpty && appState.currentUser?.token != null) {
+                                final ok = await _api.updateVideo(appState.currentUser!.token, _currentVideo.id, title: nextTitle);
+                                if (ok && mounted) {
+                                  final reloaded = await _api.fetchVideoDetails(_currentVideo.id, token: appState.currentUser!.token);
+                                  if (reloaded != null && mounted) setState(() => _currentVideo = reloaded);
+                                }
+                              }
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                          _buildActionBtn(
+                            Icons.delete_outline,
+                            'Delete',
+                            Colors.redAccent,
+                            () async {
+                              final token = appState.currentUser?.token ?? '';
+                              if (token.isNotEmpty) {
+                                final ok = await _api.deleteVideo(token, _currentVideo.id);
+                                if (ok && mounted) Navigator.pop(context, true);
+                              }
+                            },
+                          ),
+                        ],
                         const SizedBox(width: 8),
                         _buildActionBtn(
                           Icons.picture_in_picture_alt_rounded,
@@ -614,6 +661,29 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                     ],
                   ),
                   const SizedBox(height: 10),
+                  if (_replyingToCommentId != null)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppTheme.cosmicCardBg,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text('Replying to ${_replyingToAuthor ?? 'comment'}', style: const TextStyle(color: AppTheme.cosmicAccentCyan, fontSize: 12)),
+                          ),
+                          InkWell(
+                            onTap: () => setState(() {
+                              _replyingToCommentId = null;
+                              _replyingToAuthor = null;
+                            }),
+                            child: const Icon(Icons.close, color: Colors.white60, size: 16),
+                          ),
+                        ],
+                      ),
+                    ),
                   Row(
                     children: [
                       Expanded(
@@ -621,7 +691,7 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                           controller: _commentController,
                           style: const TextStyle(color: Colors.white, fontSize: 12),
                           decoration: InputDecoration(
-                            hintText: 'Add a comment...',
+                            hintText: _replyingToAuthor != null ? 'Reply to $_replyingToAuthor...' : 'Add a comment...',
                             hintStyle: const TextStyle(color: Colors.white38, fontSize: 12),
                             filled: true,
                             fillColor: AppTheme.cosmicCardBg,
@@ -634,28 +704,83 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                       IconButton(
                         icon: const Icon(Icons.send, color: AppTheme.cosmicAccentPurple, size: 20),
                         onPressed: () async {
-                          if (_commentController.text.trim().isNotEmpty) {
-                            final text = _commentController.text.trim();
-                            _commentController.clear();
-                            await _api.postVideoComment(_currentVideo.id, text, null);
-                            _loadComments();
+                          final text = _commentController.text.trim();
+                          if (text.isEmpty) return;
+                          final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+                          final uid = Provider.of<AppState>(context, listen: false).currentUser?.userId;
+                          _commentController.clear();
+                          if (_replyingToCommentId != null && token != null && !token.startsWith('demo-')) {
+                            await _api.replyToVideoComment(token, _currentVideo.id, _replyingToCommentId!, text);
+                            if (mounted) {
+                              setState(() {
+                                _replyingToCommentId = null;
+                                _replyingToAuthor = null;
+                              });
+                            }
+                          } else {
+                            await _api.postVideoComment(_currentVideo.id, text, uid, token: token);
                           }
+                          _loadComments();
                         },
                       ),
                     ],
                   ),
                   if (_comments.isNotEmpty) ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
                     Column(
-                      children: _comments.take(3).map((c) => Padding(
-                        padding: const EdgeInsets.only(bottom: 8.0),
-                        child: Row(
+                      children: _comments.map((c) => Padding(
+                        padding: const EdgeInsets.only(bottom: 10.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            CircleAvatar(radius: 12, backgroundImage: NetworkImage(c.authorAvatar)),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text('${c.authorName}: ${c.content}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                CircleAvatar(
+                                  radius: 13,
+                                  backgroundColor: const Color(0xFF334155),
+                                  backgroundImage: (c.userAvatar != null && c.userAvatar!.isNotEmpty) ? NetworkImage(c.userAvatar!) : null,
+                                  child: (c.userAvatar == null || c.userAvatar!.isEmpty)
+                                      ? Text(c.userName.isNotEmpty ? c.userName[0].toUpperCase() : 'U', style: const TextStyle(color: Colors.white, fontSize: 11))
+                                      : null,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text('${c.userName}: ${c.commentText}', style: const TextStyle(color: Colors.white, fontSize: 12.5)),
+                                      const SizedBox(height: 3),
+                                      InkWell(
+                                        onTap: () => setState(() {
+                                          _replyingToCommentId = c.id;
+                                          _replyingToAuthor = c.userName;
+                                        }),
+                                        child: const Text('Reply', style: TextStyle(color: AppTheme.cosmicAccentCyan, fontSize: 11, fontWeight: FontWeight.bold)),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
+                            if (c.replies.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 34, top: 6),
+                                child: Column(
+                                  children: c.replies.map((r) => Padding(
+                                    padding: const EdgeInsets.only(bottom: 4),
+                                    child: Row(
+                                      children: [
+                                        const Icon(Icons.subdirectory_arrow_right, color: Colors.white38, size: 14),
+                                        const SizedBox(width: 4),
+                                        Expanded(
+                                          child: Text('${r.userName}: ${r.commentText}', style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
+                                        ),
+                                      ],
+                                    ),
+                                  )).toList(),
+                                ),
+                              ),
                           ],
                         ),
                       )).toList(),

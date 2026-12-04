@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../api_client.dart';
+import '../../app_state.dart';
 import 'kyc_models.dart';
 
 class KycHistoryScreen extends StatefulWidget {
@@ -23,9 +25,20 @@ class _KycHistoryScreenState extends State<KycHistoryScreen> {
   Future<void> _loadHistory() async {
     setState(() => _isLoading = true);
     try {
-      final statusJson = await _api.getKycStatus();
+      final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+      final rawHistory = await _api.fetchKycHistory(token: token);
+      if (rawHistory.isNotEmpty) {
+        if (!mounted) return;
+        setState(() {
+          _historyList = rawHistory.map(KycHistoryItemModel.fromJson).toList();
+          _isLoading = false;
+        });
+        return;
+      }
+      final statusJson = await _api.getKycStatus(token: token);
       if (statusJson != null) {
         final statusModel = KycStatusModel.fromJson(statusJson);
+        if (!mounted) return;
         setState(() {
           _historyList = statusModel.verificationHistory;
           _isLoading = false;
@@ -34,52 +47,9 @@ class _KycHistoryScreenState extends State<KycHistoryScreen> {
       }
     } catch (_) {}
 
-    // Dynamic fallback history
+    if (!mounted) return;
     setState(() {
-      _historyList = [
-        KycHistoryItemModel(
-          id: '1',
-          stepName: 'Profile Information',
-          status: 'Completed',
-          details: 'Legal name, DOB, and nationality recorded',
-          completedAt: DateTime.now().subtract(const Duration(days: 10)),
-        ),
-        KycHistoryItemModel(
-          id: '2',
-          stepName: 'ID Document Verification',
-          status: 'Completed',
-          details: 'Passport front and back verified with authenticity check',
-          completedAt: DateTime.now().subtract(const Duration(days: 10)),
-        ),
-        KycHistoryItemModel(
-          id: '3',
-          stepName: 'Face Verification',
-          status: 'Completed',
-          details: 'Biometric 3D liveness check passed',
-          completedAt: DateTime.now().subtract(const Duration(days: 10)),
-        ),
-        KycHistoryItemModel(
-          id: '4',
-          stepName: 'Passkey Verification',
-          status: 'Completed',
-          details: 'Device biometric passkey linked via WebAuthn/FIDO2',
-          completedAt: DateTime.now().subtract(const Duration(days: 10)),
-        ),
-        KycHistoryItemModel(
-          id: '5',
-          stepName: 'Phone OTP Verification',
-          status: 'Completed',
-          details: '+880 1712 345678 verified via SMS 6-digit code',
-          completedAt: DateTime.now().subtract(const Duration(days: 10)),
-        ),
-        KycHistoryItemModel(
-          id: '6',
-          stepName: 'Email OTP Verification',
-          status: 'Completed',
-          details: 'you@example.com confirmed via email code',
-          completedAt: DateTime.now().subtract(const Duration(days: 10)),
-        ),
-      ];
+      _historyList = [];
       _isLoading = false;
     });
   }
@@ -158,6 +128,31 @@ class _KycHistoryScreenState extends State<KycHistoryScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
+                  if (_historyList.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: const Column(
+                        children: [
+                          Icon(Icons.history_rounded, color: Color(0xFF94A3B8), size: 32),
+                          SizedBox(height: 8),
+                          Text(
+                            'No KYC verification logs yet',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF334155)),
+                          ),
+                          SizedBox(height: 4),
+                          Text(
+                            'Submit or complete KYC verification steps to view your audit history.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                          ),
+                        ],
+                      ),
+                    ),
                   ..._historyList.map((item) {
                     final isCompleted = item.isCompleted;
                     return Container(

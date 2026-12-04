@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../../api_client.dart';
+import '../../app_state.dart';
 import '../../models/community_models.dart';
 import 'community_announcements_screen.dart';
 import 'community_members_screen.dart';
@@ -8,6 +11,47 @@ class CommunitySettingsScreen extends StatelessWidget {
   final CommunityDetailModel community;
 
   const CommunitySettingsScreen({super.key, required this.community});
+
+  Future<void> _showEditCommunityDialog(BuildContext context) async {
+    final nameCtrl = TextEditingController(text: community.name);
+    final descCtrl = TextEditingController(text: community.description ?? '');
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        title: const Text('Edit Community'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Community Name', border: OutlineInputBorder())),
+            const SizedBox(height: 10),
+            TextField(controller: descCtrl, maxLines: 3, decoration: const InputDecoration(labelText: 'Description', border: OutlineInputBorder())),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dCtx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dCtx, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (saved == true && context.mounted) {
+      final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
+      if (token.isNotEmpty && !token.startsWith('demo-')) {
+        final ok = await ApiClient().updateCommunity(
+          token,
+          community.id,
+          name: nameCtrl.text.trim(),
+          description: descCtrl.text.trim(),
+        );
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(ok ? 'Community updated!' : 'Only admins can update community.')),
+          );
+        }
+      }
+    }
+    nameCtrl.dispose();
+    descCtrl.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -94,11 +138,7 @@ class CommunitySettingsScreen extends StatelessWidget {
                     icon: Icons.edit_note_rounded,
                     title: 'Edit Community',
                     subtitle: 'Name, description, cover photo',
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Opening community editor...')),
-                      );
-                    },
+                    onTap: () => _showEditCommunityDialog(context),
                   ),
                   _buildDivider(),
                   _buildSettingTile(

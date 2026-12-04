@@ -17,6 +17,7 @@ public sealed class ChannelPost
     public int LikesCount { get; set; } = 0;
     public int CommentsCount { get; set; } = 0;
     public int SharesCount { get; set; } = 0;
+    public int ViewsCount { get; set; } = 0;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }
 

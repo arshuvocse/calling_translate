@@ -25,10 +25,62 @@ public sealed class ChatController(IApplicationDbContext dbContext, ITranslation
                         ((x.SenderUserId == currentUserId && x.RecipientUserId == otherUserId) ||
                          (x.SenderUserId == otherUserId && x.RecipientUserId == currentUserId)))
             .OrderBy(x => x.CreatedAt)
-            .Select(x => new ChatMessageExtendedResponse(
+            .Select(x => new ChatMessageWithPhoneResponse(
                 x.Id,
                 x.SenderUserId,
                 x.RecipientUserId,
+                x.RecipientPhone,
+                x.GroupId,
+                x.Message,
+                x.MessageType,
+                x.MediaUrl,
+                x.ClientMessageId,
+                x.DeliveryStatus,
+                x.DeliveredAt,
+                x.ReadAt,
+                x.ReplyToMessageId,
+                x.IsEdited,
+                x.EditedAt,
+                x.IsDeleted,
+                x.VoiceDurationSeconds,
+                x.FileName,
+                x.FileSize,
+                x.SourceLanguage,
+                x.TargetLanguage,
+                x.TranslatedMessage,
+                x.CreatedAt
+            ))
+            .ToListAsync(cancellationToken);
+
+        return Ok(messages);
+    }
+
+    [HttpGet("by-phone/{phone}")]
+    public async Task<IActionResult> GetChatHistoryByPhone(string phone, CancellationToken cancellationToken)
+    {
+        var currentUserId = GetUserId();
+        var decodedPhone = Uri.UnescapeDataString(phone);
+        var normalizedPhone = NormalizePhone(decodedPhone);
+        if (normalizedPhone == null)
+            return BadRequest("Invalid phone number.");
+
+        var matchedUser = await dbContext.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.PhoneNumber == normalizedPhone, cancellationToken);
+
+        var messages = await dbContext.ChatMessages
+            .AsNoTracking()
+            .Where(x => !x.IsDeleted &&
+                        ((x.SenderUserId == currentUserId && x.RecipientPhone == normalizedPhone) ||
+                         (matchedUser != null &&
+                          ((x.SenderUserId == currentUserId && x.RecipientUserId == matchedUser.Id) ||
+                           (x.SenderUserId == matchedUser.Id && x.RecipientUserId == currentUserId)))))
+            .OrderBy(x => x.CreatedAt)
+            .Select(x => new ChatMessageWithPhoneResponse(
+                x.Id,
+                x.SenderUserId,
+                x.RecipientUserId,
+                x.RecipientPhone,
                 x.GroupId,
                 x.Message,
                 x.MessageType,
@@ -55,7 +107,7 @@ public sealed class ChatController(IApplicationDbContext dbContext, ITranslation
     }
 
     [HttpPost("send")]
-    public async Task<IActionResult> SendMessage([FromBody] SendMessageExtendedRequest request, CancellationToken cancellationToken)
+    public async Task<IActionResult> SendMessage([FromBody] ChatSendMessageRequest request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.Message) && string.IsNullOrWhiteSpace(request.MediaUrl))
             return BadRequest("Message or media URL is required.");
@@ -75,13 +127,40 @@ public sealed class ChatController(IApplicationDbContext dbContext, ITranslation
             }
         }
 
+        Guid? resolvedRecipientUserId = request.RecipientUserId.HasValue && request.RecipientUserId.Value != Guid.Empty
+            ? request.RecipientUserId
+            : null;
+        string? resolvedRecipientPhone = null;
+
+        if (resolvedRecipientUserId is null && !string.IsNullOrWhiteSpace(request.RecipientPhone))
+        {
+            var normalizedPhone = NormalizePhone(request.RecipientPhone);
+            if (normalizedPhone == null)
+                return BadRequest("Invalid recipient phone number.");
+            if (normalizedPhone.Length > 32)
+                return BadRequest("Recipient phone number must be 32 characters or fewer.");
+
+            var matchedUser = await dbContext.Users
+                .AsNoTracking()
+                .FirstOrDefaultAsync(u => u.PhoneNumber == normalizedPhone, cancellationToken);
+
+            if (matchedUser is not null)
+            {
+                resolvedRecipientUserId = matchedUser.Id;
+            }
+            else
+            {
+                resolvedRecipientPhone = normalizedPhone;
+            }
+        }
+
         var senderUser = await dbContext.Users.FindAsync(new object[] { senderUserId }, cancellationToken);
         var sourceLang = senderUser?.PreferredSourceLanguage ?? "en";
         var targetLang = "bn";
 
-        if (request.RecipientUserId.HasValue && request.RecipientUserId.Value != Guid.Empty)
+        if (resolvedRecipientUserId.HasValue && resolvedRecipientUserId.Value != Guid.Empty)
         {
-            var recipientUser = await dbContext.Users.FindAsync(new object[] { request.RecipientUserId.Value }, cancellationToken);
+            var recipientUser = await dbContext.Users.FindAsync(new object[] { resolvedRecipientUserId.Value }, cancellationToken);
             targetLang = !string.IsNullOrWhiteSpace(recipientUser?.PreferredSourceLanguage)
                 ? recipientUser.PreferredSourceLanguage
                 : (recipientUser?.PreferredTargetLanguage ?? "bn");
@@ -96,7 +175,8 @@ public sealed class ChatController(IApplicationDbContext dbContext, ITranslation
         var message = new ChatMessage
         {
             SenderUserId = senderUserId,
-            RecipientUserId = request.RecipientUserId,
+            RecipientUserId = resolvedRecipientUserId,
+            RecipientPhone = resolvedRecipientPhone,
             GroupId = request.GroupId,
             Message = request.Message ?? string.Empty,
             MessageType = request.MessageType ?? "Text",
@@ -120,7 +200,7 @@ public sealed class ChatController(IApplicationDbContext dbContext, ITranslation
     }
 
     [HttpPost("batch-sync")]
-    public async Task<ActionResult<BatchSyncResponse>> BatchSync([FromBody] BatchSyncRequest request, CancellationToken cancellationToken)
+    public async Task<ActionResult<BatchSyncResponse>> BatchSync([FromBody] ChatBatchSyncRequest request, CancellationToken cancellationToken)
     {
         if (request.Messages == null || request.Messages.Count == 0)
             return Ok(new BatchSyncResponse([], DateTimeOffset.UtcNow));
@@ -128,9 +208,30 @@ public sealed class ChatController(IApplicationDbContext dbContext, ITranslation
         var senderUserId = GetUserId();
         var clientIds = request.Messages.Select(m => m.ClientMessageId).Where(id => !string.IsNullOrWhiteSpace(id)).ToList();
 
-        var existingMap = await dbContext.ChatMessages
-            .Where(x => x.SenderUserId == senderUserId && clientIds.Contains(x.ClientMessageId!))
-            .ToDictionaryAsync(x => x.ClientMessageId!, x => x, cancellationToken);
+        var existingRows = await dbContext.ChatMessages
+            .Where(x => x.SenderUserId == senderUserId && x.ClientMessageId != null && clientIds.Contains(x.ClientMessageId))
+            .ToListAsync(cancellationToken);
+        var existingMap = existingRows
+            .GroupBy(x => x.ClientMessageId!)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var normalizedPhones = request.Messages
+            .Where(m => (!m.RecipientUserId.HasValue || m.RecipientUserId.Value == Guid.Empty) && !string.IsNullOrWhiteSpace(m.RecipientPhone))
+            .Select(m => NormalizePhone(m.RecipientPhone))
+            .Where(p => p != null && p.Length <= 32)
+            .Distinct()
+            .Cast<string>()
+            .ToList();
+
+        var phoneUserMap = normalizedPhones.Count > 0
+            ? (await dbContext.Users
+                .AsNoTracking()
+                .Where(u => u.PhoneNumber != null && normalizedPhones.Contains(u.PhoneNumber))
+                .Select(u => new { u.Id, PhoneNumber = u.PhoneNumber! })
+                .ToListAsync(cancellationToken))
+                .GroupBy(u => u.PhoneNumber)
+                .ToDictionary(g => g.Key, g => g.First().Id)
+            : new Dictionary<string, Guid>();
 
         var syncResults = new List<BatchSyncResultItem>();
         var newMessages = new List<ChatMessage>();
@@ -143,10 +244,32 @@ public sealed class ChatController(IApplicationDbContext dbContext, ITranslation
                 continue;
             }
 
+            Guid? resolvedRecipientUserId = item.RecipientUserId.HasValue && item.RecipientUserId.Value != Guid.Empty
+                ? item.RecipientUserId
+                : null;
+            string? resolvedRecipientPhone = null;
+
+            if (resolvedRecipientUserId is null && !string.IsNullOrWhiteSpace(item.RecipientPhone))
+            {
+                var normalizedPhone = NormalizePhone(item.RecipientPhone);
+                if (normalizedPhone != null && normalizedPhone.Length <= 32)
+                {
+                    if (phoneUserMap.TryGetValue(normalizedPhone, out var matchedId))
+                    {
+                        resolvedRecipientUserId = matchedId;
+                    }
+                    else
+                    {
+                        resolvedRecipientPhone = normalizedPhone;
+                    }
+                }
+            }
+
             var msg = new ChatMessage
             {
                 SenderUserId = senderUserId,
-                RecipientUserId = item.RecipientUserId,
+                RecipientUserId = resolvedRecipientUserId,
+                RecipientPhone = resolvedRecipientPhone,
                 GroupId = item.GroupId,
                 Message = item.Message ?? string.Empty,
                 MessageType = item.MessageType ?? "Text",
@@ -213,7 +336,10 @@ public sealed class ChatController(IApplicationDbContext dbContext, ITranslation
         if (message is null) return NotFound("Message not found.");
 
         if (message.SenderUserId != currentUserId)
-            return Forbid("You can only edit your own messages.");
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "You can only edit your own messages." });
+
+        if (string.IsNullOrWhiteSpace(request.NewMessage))
+            return BadRequest("New message text is required.");
 
         message.Message = request.NewMessage.Trim();
         message.IsEdited = true;
@@ -231,7 +357,7 @@ public sealed class ChatController(IApplicationDbContext dbContext, ITranslation
         if (message is null) return NotFound("Message not found.");
 
         if (message.SenderUserId != currentUserId)
-            return Forbid("You can only delete your own messages.");
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "You can only delete your own messages." });
 
         message.IsDeleted = true;
         message.Message = "This message was deleted";
@@ -240,11 +366,12 @@ public sealed class ChatController(IApplicationDbContext dbContext, ITranslation
         return Ok(new { deleted = true, messageId });
     }
 
-    private static ChatMessageExtendedResponse MapToResponse(ChatMessage message) =>
+    private static ChatMessageWithPhoneResponse MapToResponse(ChatMessage message) =>
         new(
             message.Id,
             message.SenderUserId,
             message.RecipientUserId,
+            message.RecipientPhone,
             message.GroupId,
             message.Message,
             message.MessageType,
@@ -266,12 +393,74 @@ public sealed class ChatController(IApplicationDbContext dbContext, ITranslation
             message.CreatedAt
         );
 
+    private static string? NormalizePhone(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var trimmed = raw.Trim();
+        var hasPlus = trimmed.StartsWith('+');
+        var digits = new string(trimmed.Where(char.IsDigit).ToArray());
+        if (string.IsNullOrEmpty(digits)) return null;
+        return hasPlus ? "+" + digits : digits;
+    }
+
     private Guid GetUserId()
     {
         var val = User.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
         return Guid.TryParse(val, out var id) ? id : Guid.Empty;
     }
 }
+
+public sealed record ChatSendMessageRequest(
+    Guid? RecipientUserId,
+    string? Message,
+    string? MessageType = "Text",
+    string? MediaUrl = null,
+    string? ClientMessageId = null,
+    Guid? ReplyToMessageId = null,
+    Guid? GroupId = null,
+    int? VoiceDurationSeconds = null,
+    string? FileName = null,
+    long? FileSize = null,
+    string? RecipientPhone = null);
+
+public sealed record ChatBatchSyncMessageItem(
+    string ClientMessageId,
+    Guid? RecipientUserId,
+    Guid? GroupId,
+    string Message,
+    string MessageType,
+    string? MediaUrl,
+    Guid? ReplyToMessageId,
+    int? VoiceDurationSeconds,
+    DateTimeOffset ClientTimestamp,
+    string? RecipientPhone = null);
+
+public sealed record ChatBatchSyncRequest(List<ChatBatchSyncMessageItem> Messages);
+
+public sealed record ChatMessageWithPhoneResponse(
+    Guid Id,
+    Guid SenderUserId,
+    Guid? RecipientUserId,
+    string? RecipientPhone,
+    Guid? GroupId,
+    string Message,
+    string MessageType,
+    string? MediaUrl,
+    string? ClientMessageId,
+    string DeliveryStatus,
+    DateTimeOffset? DeliveredAt,
+    DateTimeOffset? ReadAt,
+    Guid? ReplyToMessageId,
+    bool IsEdited,
+    DateTimeOffset? EditedAt,
+    bool IsDeleted,
+    int? VoiceDurationSeconds,
+    string? FileName,
+    long? FileSize,
+    string? SourceLanguage,
+    string? TargetLanguage,
+    string? TranslatedMessage,
+    DateTimeOffset CreatedAt);
 
 // Backward-compatible record definitions
 public record SendMessageRequest(Guid RecipientUserId, string? Message, string? MessageType = "Text", string? MediaUrl = null);

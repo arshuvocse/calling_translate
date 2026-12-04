@@ -94,7 +94,7 @@ class _CreatorEscrowFlowScreenState extends State<CreatorEscrowFlowScreen> {
         });
       }
 
-      final agents = await _apiClient.fetchExchangeAgents();
+      final agents = await _apiClient.fetchExchangeAgents(token: token);
       if (agents.isNotEmpty) {
         setState(() {
           _liveAgents = agents;
@@ -107,22 +107,28 @@ class _CreatorEscrowFlowScreenState extends State<CreatorEscrowFlowScreen> {
         });
       }
 
-      final orders = await _apiClient.fetchCreatorEscrowOrders();
+      final orders = await _apiClient.fetchCreatorEscrowOrders(token: token);
       if (orders.isNotEmpty) {
         setState(() {
           _myRecentOrders = orders;
         });
       }
 
-      await _fetchLiveFeePreview(_sendAmountUsd);
+      await _fetchLiveFeePreview(_sendAmountUsd, token: token);
     } catch (_) {} finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  Future<void> _fetchLiveFeePreview(double amount) async {
+  Future<void> _fetchLiveFeePreview(double amount, {String? token}) async {
     try {
-      final preview = await _apiClient.previewExchangeFee(amountUsd: amount);
+      String? effectiveToken = token;
+      if (effectiveToken == null) {
+        try {
+          effectiveToken = Provider.of<AppState>(context, listen: false).currentUser?.token;
+        } catch (_) {}
+      }
+      final preview = await _apiClient.previewExchangeFee(amountUsd: amount, token: effectiveToken);
       if (preview != null && mounted) {
         setState(() {
           _exchangeRate = preview.ratePerUsd;
@@ -168,7 +174,8 @@ class _CreatorEscrowFlowScreenState extends State<CreatorEscrowFlowScreen> {
         return StatefulBuilder(
           builder: (context, setChatState) {
             if (isChatLoading) {
-              _apiClient.fetchOrderMessages(_currentOrderId).then((msgs) {
+              final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+              _apiClient.fetchOrderMessages(_currentOrderId, token: token).then((msgs) {
                 if (mounted) {
                   setChatState(() {
                     isChatLoading = false;
@@ -285,7 +292,8 @@ class _CreatorEscrowFlowScreenState extends State<CreatorEscrowFlowScreen> {
                                 chatHistory.add({'sender': 'Me', 'msg': text});
                               });
                               messageCtrl.clear();
-                              await _apiClient.sendOrderMessage(_currentOrderId, text);
+                              final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+                              await _apiClient.sendOrderMessage(_currentOrderId, text, token: token);
                             }
                           },
                         ),
@@ -1142,8 +1150,10 @@ class _CreatorEscrowFlowScreenState extends State<CreatorEscrowFlowScreen> {
             onPressed: () async {
               setState(() => _currentStep = 5);
               try {
+                final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
+                if (token.isEmpty || token.startsWith('demo-')) return;
                 final order = await _apiClient.createEscrowWithdrawOrder(
-                  token: 'auth_token',
+                  token: token,
                   amountUsd: _sendAmountUsd,
                   agentCode: _selectedAgentId,
                   paymentMethod: _selectedPayoutMethod,
@@ -1674,7 +1684,10 @@ class _CreatorEscrowFlowScreenState extends State<CreatorEscrowFlowScreen> {
                         Navigator.pop(dialogCtx);
                         setState(() => _currentStep = 7);
                         try {
-                          await _apiClient.confirmEscrowReceived(token: 'auth_token', orderId: _currentOrderId);
+                          final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
+                          if (token.isNotEmpty && !token.startsWith('demo-')) {
+                            await _apiClient.confirmEscrowReceived(token: token, orderId: _currentOrderId);
+                          }
                         } catch (_) {}
                       },
                     ),

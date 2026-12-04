@@ -486,7 +486,7 @@ class ApiClient {
     return null;
   }
 
-  Future<bool> createVideoUpload(String token, {
+  Future<FullVideoModel?> createVideoUploadReturningModel(String token, {
     required String title,
     String? description,
     String videoType = 'Video',
@@ -527,10 +527,51 @@ class ApiClient {
           'episodeLabel': episodeLabel,
         }),
       );
-      return response.statusCode < 400;
-    } catch (_) {
-      return false;
-    }
+      if (response.statusCode < 400) {
+        return FullVideoModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<bool> createVideoUpload(String token, {
+    required String title,
+    String? description,
+    String videoType = 'Video',
+    String category = 'Drama',
+    String? videoUrl,
+    String? thumbnailUrl,
+    String? duration,
+    String? privacy,
+    String? originalLanguage,
+    String? tagsJson,
+    String? hashtagsJson,
+    String? captionsJson,
+    String? channelId,
+    String? seriesName,
+    int? episodeNumber,
+    String? episodeLabel,
+  }) async {
+    final created = await createVideoUploadReturningModel(
+      token,
+      title: title,
+      description: description,
+      videoType: videoType,
+      category: category,
+      videoUrl: videoUrl,
+      thumbnailUrl: thumbnailUrl,
+      duration: duration,
+      privacy: privacy,
+      originalLanguage: originalLanguage,
+      tagsJson: tagsJson,
+      hashtagsJson: hashtagsJson,
+      captionsJson: captionsJson,
+      channelId: channelId,
+      seriesName: seriesName,
+      episodeNumber: episodeNumber,
+      episodeLabel: episodeLabel,
+    );
+    return created != null;
   }
 
   Future<bool> uploadVideo(
@@ -865,9 +906,20 @@ class ApiClient {
     return [];
   }
 
-  Future<List<Map<String, dynamic>>> fetchNearbyFriends(String token, {double? lat, double? lng}) async {
+  Future<List<Map<String, dynamic>>> fetchNearbyFriends(
+    String token, {
+    double? lat,
+    double? lng,
+    double radiusKm = 50,
+  }) async {
     try {
-      final uri = AppConfig.api('/api/socialrelations/friends/nearby');
+      final uri = AppConfig.api('/api/socialrelations/friends/nearby').replace(
+        queryParameters: {
+          if (lat != null) 'lat': lat.toString(),
+          if (lng != null) 'lng': lng.toString(),
+          'radiusKm': radiusKm.toString(),
+        },
+      );
       final response = await http.get(
         uri,
         headers: {'Authorization': 'Bearer $token'},
@@ -928,6 +980,93 @@ class ApiClient {
     } catch (_) {
       return false;
     }
+  }
+
+  Future<bool> cancelFriendRequest(String token, String targetUserId) async {
+    try {
+      final response = await http.delete(
+        AppConfig.api('/api/socialrelations/friends/request/$targetUserId'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> unfriend(String token, String friendUserId) async {
+    try {
+      final response = await http.delete(
+        AppConfig.api('/api/socialrelations/friends/$friendUserId'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> updateMyLocation(String token, {required double latitude, required double longitude}) async {
+    try {
+      final response = await http.put(
+        AppConfig.api('/api/users/location'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({'latitude': latitude, 'longitude': longitude}),
+      );
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<AppUser?> lookupUserByPhone(String token, String phone) async {
+    try {
+      final uri = AppConfig.api('/api/users/lookup-by-phone').replace(
+        queryParameters: {'phone': phone.trim()},
+      );
+      final response = await http.get(
+        uri,
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      if (response.statusCode < 400) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic> && decoded['found'] == true) {
+          final uid = (decoded['id'] ?? decoded['userId'] ?? '').toString().trim();
+          if (uid.isNotEmpty) {
+            return AppUser.fromJson(decoded);
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<String?> uploadMediaBytes(
+    String token,
+    Uint8List bytes,
+    String fileName, {
+    String? folder,
+  }) async {
+    try {
+      final request = http.MultipartRequest('POST', AppConfig.api('/api/media/upload'));
+      request.headers['Authorization'] = 'Bearer $token';
+      if (folder != null && folder.isNotEmpty) {
+        request.fields['folder'] = folder;
+      }
+      request.files.add(http.MultipartFile.fromBytes('file', bytes, filename: fileName));
+      final streamed = await request.send().timeout(const Duration(seconds: 30));
+      final body = await streamed.stream.bytesToString();
+      if (streamed.statusCode < 400) {
+        final decoded = jsonDecode(body) as Map<String, dynamic>;
+        return decoded['url']?.toString() ?? decoded['relativeUrl']?.toString();
+      }
+    } catch (e) {
+      debugPrint('uploadMediaBytes error: $e');
+    }
+    return null;
   }
 
   Future<Map<String, dynamic>?> toggleSubscribe(String token, String channelId) async {
@@ -1194,6 +1333,22 @@ class ApiClient {
     }
   }
 
+  Future<List<VideoCommentModel>> fetchVideoComments(String videoId, {String? token}) async {
+    try {
+      final response = await http.get(
+        AppConfig.api('/api/videos/$videoId/comments'),
+        headers: {
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
+      );
+      if (response.statusCode < 400) {
+        final list = jsonDecode(response.body) as List<dynamic>;
+        return list.map((x) => VideoCommentModel.fromJson(x as Map<String, dynamic>)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
   Future<VideoCommentModel?> postVideoComment(String videoId, String commentText, String? userId, {String? token}) async {
     try {
       final headers = {'Content-Type': 'application/json'};
@@ -1208,11 +1363,115 @@ class ApiClient {
       if (response.statusCode < 400) {
         return VideoCommentModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
       }
-    } catch (_) {
-      // Return optimistic model
-      return VideoCommentModel(id: 'c_${DateTime.now().millisecondsSinceEpoch}', commentText: commentText, createdAt: DateTime.now());
-    }
+    } catch (_) {}
     return null;
+  }
+
+  Future<VideoCommentModel?> replyToVideoComment(
+    String token,
+    String videoId,
+    String commentId,
+    String replyText,
+  ) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/videos/$videoId/comments/$commentId/replies'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({'commentText': replyText}),
+      );
+      if (response.statusCode < 400) {
+        return VideoCommentModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<bool> updateVideo(
+    String token,
+    String videoId, {
+    String? title,
+    String? description,
+    String? category,
+    String? privacy,
+  }) async {
+    try {
+      final response = await http.put(
+        AppConfig.api('/api/videos/$videoId'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          if (title != null) 'title': title,
+          if (description != null) 'description': description,
+          if (category != null) 'category': category,
+          if (privacy != null) 'privacy': privacy,
+        }),
+      );
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> deleteVideo(String token, String videoId) async {
+    try {
+      final response = await http.delete(
+        AppConfig.api('/api/videos/$videoId'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> incrementPostView(String postId, {String? token}) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/posts/$postId/view'),
+        headers: {
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
+      );
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> updatePost(String token, String postId, {String? content, String? privacy}) async {
+    try {
+      final response = await http.put(
+        AppConfig.api('/api/posts/$postId'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          if (content != null) 'content': content,
+          if (privacy != null) 'privacy': privacy,
+        }),
+      );
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> deletePost(String token, String postId) async {
+    try {
+      final response = await http.delete(
+        AppConfig.api('/api/posts/$postId'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<List<FullVideoModel>> fetchVideos({String? category, int page = 1}) async {
@@ -1545,11 +1804,18 @@ class ApiClient {
     return null;
   }
 
-  Future<List<ExchangeAgentModel>> fetchExchangeAgents({String countryCode = 'BD', bool autoMatch = false}) async {
+  Future<List<ExchangeAgentModel>> fetchExchangeAgents({
+    String countryCode = 'BD',
+    bool autoMatch = false,
+    String? token,
+  }) async {
     try {
       final response = await http.get(
         AppConfig.api('/api/exchange/agents?countryCode=$countryCode&autoMatch=$autoMatch'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
       );
       if (response.statusCode < 400) {
         final list = jsonDecode(response.body) as List<dynamic>;
@@ -1559,11 +1825,18 @@ class ApiClient {
     return [];
   }
 
-  Future<FeePreviewModel?> previewExchangeFee({required double amountUsd, String countryCode = 'BD'}) async {
+  Future<FeePreviewModel?> previewExchangeFee({
+    required double amountUsd,
+    String countryCode = 'BD',
+    String? token,
+  }) async {
     try {
       final response = await http.post(
         AppConfig.api('/api/exchange/preview'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
         body: jsonEncode({'amountUSD': amountUsd, 'countryCode': countryCode}),
       );
       if (response.statusCode < 400) {
@@ -1618,17 +1891,121 @@ class ApiClient {
     }
   }
 
-  Future<AdminExchangeDashboardModel?> fetchAdminExchangeDashboard() async {
+  Future<AdminExchangeDashboardModel?> fetchAdminExchangeDashboard({String? token}) async {
     try {
       final response = await http.get(
         AppConfig.api('/api/exchange/admin/dashboard'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
       );
       if (response.statusCode < 400) {
         return AdminExchangeDashboardModel.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
       }
     } catch (_) {}
     return null;
+  }
+
+  Future<bool> markEscrowOrderAgentPaid({
+    required String token,
+    required String orderId,
+    required String agentTrxId,
+  }) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/exchange/orders/$orderId/agent-paid'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({'agentTrxId': agentTrxId}),
+      );
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> updateAdminExchangeRates({
+    required String token,
+    required String countryCode,
+    required double ratePerUsd,
+    required double platformFeePct,
+    required double agentCommissionPct,
+  }) async {
+    try {
+      final response = await http.put(
+        AppConfig.api('/api/exchange/admin/rates'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'countryCode': countryCode,
+          'ratePerUSD': ratePerUsd,
+          'platformFeePct': platformFeePct,
+          'agentCommissionPct': agentCommissionPct,
+        }),
+      );
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<Map<String, dynamic>?> applyAsExchangeAgent({
+    required String token,
+    required String displayName,
+    required String countryCode,
+    required String methodsJson,
+    required double minLimitUsd,
+    required double maxLimitUsd,
+  }) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/exchange/agents/apply'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'displayName': displayName,
+          'countryCode': countryCode,
+          'methodsJson': methodsJson,
+          'minLimitUSD': minLimitUsd,
+          'maxLimitUSD': maxLimitUsd,
+        }),
+      );
+      if (response.statusCode < 400) {
+        return jsonDecode(response.body) as Map<String, dynamic>;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<bool> verifyExchangeAgent({
+    required String token,
+    required String agentCode,
+    bool approve = true,
+    String? tier,
+  }) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/exchange/admin/agents/$agentCode/verify'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'approve': approve,
+          if (tier != null) 'tier': tier,
+        }),
+      );
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<List<EscrowOrderModel>> fetchCreatorEscrowOrders({String? token}) async {
@@ -1648,11 +2025,14 @@ class ApiClient {
     return [];
   }
 
-  Future<List<EscrowOrderMessageModel>> fetchOrderMessages(String orderId) async {
+  Future<List<EscrowOrderMessageModel>> fetchOrderMessages(String orderId, {String? token}) async {
     try {
       final response = await http.get(
         AppConfig.api('/api/exchange/orders/$orderId/messages'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
       );
       if (response.statusCode < 400) {
         final list = jsonDecode(response.body) as List<dynamic>;
@@ -1667,11 +2047,15 @@ class ApiClient {
     String message, {
     String senderType = 'Me',
     String senderName = 'Creator',
+    String? token,
   }) async {
     try {
       final response = await http.post(
         AppConfig.api('/api/exchange/orders/$orderId/messages'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
         body: jsonEncode({
           'message': message,
           'senderType': senderType,
@@ -1685,10 +2069,20 @@ class ApiClient {
     return null;
   }
 
-  Future<List<Map<String, dynamic>>> fetchNearbyUsers({double? lat, double? lng}) async {
+  Future<List<Map<String, dynamic>>> fetchNearbyUsers({double? lat, double? lng, String? token}) async {
     try {
-      final uri = AppConfig.api('/api/users/nearby');
-      final response = await http.get(uri);
+      final uri = AppConfig.api('/api/users/nearby').replace(
+        queryParameters: {
+          if (lat != null) 'lat': lat.toString(),
+          if (lng != null) 'lng': lng.toString(),
+        },
+      );
+      final response = await http.get(
+        uri,
+        headers: {
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
+      );
       if (response.statusCode < 400) {
         final list = jsonDecode(response.body) as List<dynamic>;
         return list.map((x) => x as Map<String, dynamic>).toList();
@@ -2062,12 +2456,12 @@ class ApiClient {
     return _cachedBoostCampaigns.any((c) => c.postId == postId && c.campaignStatus == 'Active');
   }
 
-  // In-memory dynamic KYC state cache
-  static Map<String, dynamic>? _cachedKycStatus;
-  static final Map<String, String> _kycOtpCache = {};
+  // Per-token KYC status cache
+  static final Map<String, Map<String, dynamic>> _cachedKycByToken = {};
 
   // --- International KYC System ---
   Future<Map<String, dynamic>?> getKycStatus({String? token}) async {
+    final key = token ?? 'guest';
     try {
       final response = await http.get(
         AppConfig.api('/api/kyc/status'),
@@ -2075,16 +2469,16 @@ class ApiClient {
           'Content-Type': 'application/json',
           if (token != null) 'Authorization': 'Bearer $token',
         },
-      ).timeout(const Duration(seconds: 4));
+      ).timeout(const Duration(seconds: 6));
       if (response.statusCode < 400) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
-        _cachedKycStatus = data;
+        _cachedKycByToken[key] = data;
         return data;
       }
     } catch (e) {
       debugPrint('getKycStatus error: $e');
     }
-    return _cachedKycStatus;
+    return _cachedKycByToken[key];
   }
 
   Future<Map<String, dynamic>?> sendKycOtp(String target, {String targetType = 'Email', String? token}) async {
@@ -2096,13 +2490,9 @@ class ApiClient {
           if (token != null) 'Authorization': 'Bearer $token',
         },
         body: jsonEncode({'target': target, 'targetType': targetType}),
-      ).timeout(const Duration(seconds: 6));
+      ).timeout(const Duration(seconds: 8));
       if (response.statusCode < 400) {
-        final data = jsonDecode(response.body) as Map<String, dynamic>;
-        if (data['otpCode'] != null) {
-          _kycOtpCache[target] = data['otpCode'].toString();
-        }
-        return data;
+        return jsonDecode(response.body) as Map<String, dynamic>;
       }
     } catch (_) {}
     return null;
@@ -2117,14 +2507,66 @@ class ApiClient {
           if (token != null) 'Authorization': 'Bearer $token',
         },
         body: jsonEncode({'target': target, 'otpCode': otpCode}),
-      ).timeout(const Duration(seconds: 6));
-      if (response.statusCode < 400) {
-        return true;
-      }
-      return false;
+      ).timeout(const Duration(seconds: 8));
+      return response.statusCode < 400;
     } catch (_) {
-      final cached = _kycOtpCache[target];
-      return cached != null && cached == otpCode;
+      return false;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchKycHistory({String? token}) async {
+    try {
+      final response = await http.get(
+        AppConfig.api('/api/kyc/history'),
+        headers: {
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
+      ).timeout(const Duration(seconds: 8));
+      if (response.statusCode < 400) {
+        final list = jsonDecode(response.body) as List<dynamic>;
+        return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<List<Map<String, dynamic>>> fetchPendingKycs(String token) async {
+    try {
+      final response = await http.get(
+        AppConfig.api('/api/kyc/pending'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 8));
+      if (response.statusCode < 400) {
+        final list = jsonDecode(response.body) as List<dynamic>;
+        return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<bool> reviewKyc(
+    String token, {
+    required String kycId,
+    required bool approve,
+    String? notes,
+  }) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/kyc/review'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'kycId': kycId,
+          'approved': approve,
+          'decision': approve ? 'Approved' : 'Rejected',
+          'notes': notes,
+        }),
+      ).timeout(const Duration(seconds: 8));
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -2164,7 +2606,7 @@ class ApiClient {
         }),
       ).timeout(const Duration(seconds: 4));
       if (response.statusCode < 400) {
-        _cachedKycStatus = await getKycStatus(token: token);
+        await getKycStatus(token: token);
         return true;
       }
       return false;
@@ -2175,6 +2617,7 @@ class ApiClient {
   }
 
   Future<bool> registerPasskey({String? token}) async {
+    final key = token ?? 'guest';
     try {
       final response = await http.post(
         AppConfig.api('/api/kyc/register-passkey'),
@@ -2182,10 +2625,10 @@ class ApiClient {
           'Content-Type': 'application/json',
           if (token != null) 'Authorization': 'Bearer $token',
         },
-      ).timeout(const Duration(seconds: 4));
+      ).timeout(const Duration(seconds: 6));
       if (response.statusCode < 400) {
-        if (_cachedKycStatus != null) {
-          _cachedKycStatus!['hasPasskey'] = true;
+        if (_cachedKycByToken[key] != null) {
+          _cachedKycByToken[key]!['hasPasskey'] = true;
         }
         return true;
       }
@@ -2243,6 +2686,64 @@ class ApiClient {
       }
     } catch (_) {}
     return null;
+  }
+
+  Future<bool> viewStory(String storyId, {String? token}) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/feed/stories/$storyId/view'),
+        headers: {
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
+      );
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<Map<String, dynamic>?> toggleStoryLike(String token, String storyId) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/feed/stories/$storyId/like'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      if (response.statusCode < 400) {
+        return jsonDecode(response.body) as Map<String, dynamic>;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> replyStory(String token, String storyId, String message) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/feed/stories/$storyId/reply'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({'message': message}),
+      );
+      if (response.statusCode < 400) {
+        return jsonDecode(response.body) as Map<String, dynamic>;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchStoryReplies(String token, String storyId) async {
+    try {
+      final response = await http.get(
+        AppConfig.api('/api/feed/stories/$storyId/replies'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      if (response.statusCode < 400) {
+        final list = jsonDecode(response.body) as List<dynamic>;
+        return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (_) {}
+    return [];
   }
 
   Future<List<UserNoteModel>> fetchUserNotes({String? token}) async {
@@ -2937,6 +3438,799 @@ class ApiClient {
       return response.statusCode < 400;
     } catch (e) {
       debugPrint('deleteMyAccount error: $e');
+      return false;
+    }
+  }
+
+  // -------------------------------------------------------------
+  // Admin Users & Verification Badge API
+  // -------------------------------------------------------------
+  Future<List<AppUser>> fetchAdminUsers(String token, {String? search}) async {
+    try {
+      final uri = AppConfig.api('/api/admin/users').replace(
+        queryParameters: {
+          if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+        },
+      );
+      final response = await http.get(
+        uri,
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        final decoded = jsonDecode(response.body);
+        final list = decoded is List ? decoded : (decoded['users'] as List<dynamic>? ?? []);
+        return list.whereType<Map>().map((e) => AppUser.fromJson(Map<String, dynamic>.from(e))).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<bool> verifyAdminUser(String token, String userId, {required bool isVerified}) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/admin/users/$userId/verify'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({'isVerified': isVerified}),
+      ).timeout(const Duration(seconds: 10));
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // -------------------------------------------------------------
+  // Any-Number Phone Chat API
+  // -------------------------------------------------------------
+  Future<List<ChatMessage>> fetchChatByPhone(String token, String phone) async {
+    try {
+      final encoded = Uri.encodeComponent(phone.trim());
+      final response = await http.get(
+        AppConfig.api('/api/chat/by-phone/$encoded'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        final list = jsonDecode(response.body) as List<dynamic>;
+        return list.whereType<Map>().map((e) => ChatMessage.fromMap(e)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<ChatMessage?> sendDirectChatMessage(
+    String token, {
+    String? recipientUserId,
+    String? recipientPhone,
+    String? groupId,
+    required String message,
+    String messageType = 'Text',
+    String? mediaUrl,
+    String? clientMessageId,
+  }) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/chat/send'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          if (recipientUserId != null && recipientUserId.isNotEmpty) 'recipientUserId': recipientUserId,
+          if (recipientPhone != null && recipientPhone.isNotEmpty) 'recipientPhone': recipientPhone,
+          if (groupId != null && groupId.isNotEmpty) 'groupId': groupId,
+          'message': message,
+          'messageType': messageType,
+          if (mediaUrl != null) 'mediaUrl': mediaUrl,
+          if (clientMessageId != null) 'clientMessageId': clientMessageId,
+        }),
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        return ChatMessage.fromMap(jsonDecode(response.body) as Map<String, dynamic>);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  // -------------------------------------------------------------
+  // Secure Deals API (/api/deals)
+  // -------------------------------------------------------------
+  Future<Map<String, dynamic>?> fetchMyDeals(String token) async {
+    try {
+      final response = await http.get(
+        AppConfig.api('/api/deals/my'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> createSecureDeal(
+    String token, {
+    required String title,
+    required String description,
+    required String category,
+    required String userRole,
+    required double amount,
+    required String counterpartyName,
+    String currency = 'BDT',
+    DateTime? deadline,
+  }) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/deals'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'title': title,
+          'description': description,
+          'category': category,
+          'userRole': userRole,
+          'amount': amount,
+          'currency': currency,
+          'counterpartyName': counterpartyName,
+          if (deadline != null) 'deadline': deadline.toIso8601String(),
+        }),
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> connectDealByCode(String token, String dealCode) async {
+    try {
+      final encoded = Uri.encodeComponent(dealCode.trim());
+      final response = await http.post(
+        AppConfig.api('/api/deals/connect/$encoded'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> transitionDeal(
+    String token,
+    String dealId,
+    String action, {
+    Map<String, dynamic>? body,
+  }) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/deals/$dealId/$action'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode(body ?? {}),
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchDealGigs({String? token, String? category}) async {
+    try {
+      final uri = AppConfig.api('/api/deals/gigs').replace(
+        queryParameters: {
+          if (category != null && category.isNotEmpty) 'category': category,
+        },
+      );
+      final response = await http.get(
+        uri,
+        headers: {
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        final list = jsonDecode(response.body) as List<dynamic>;
+        return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  // -------------------------------------------------------------
+  // Social Pages + Page Admin Panel API (/api/pages)
+  // -------------------------------------------------------------
+  Future<List<Map<String, dynamic>>> fetchSocialPages({
+    String? token,
+    String? search,
+    String? category,
+    bool myOnly = false,
+  }) async {
+    try {
+      final uri = AppConfig.api('/api/pages').replace(
+        queryParameters: {
+          if (search != null && search.isNotEmpty) 'search': search,
+          if (category != null && category.isNotEmpty && category != 'All') 'category': category,
+          if (myOnly) 'mine': 'true',
+        },
+      );
+      final response = await http.get(
+        uri,
+        headers: {
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        final list = jsonDecode(response.body) as List<dynamic>;
+        return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<Map<String, dynamic>?> createSocialPage(
+    String token, {
+    required String name,
+    String? handle,
+    String category = 'Business',
+    String? description,
+    String? avatarUrl,
+    String? coverUrl,
+    String? websiteUrl,
+    String? location,
+  }) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/pages'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'name': name,
+          if (handle != null && handle.isNotEmpty) 'handle': handle,
+          'category': category,
+          if (description != null) 'description': description,
+          if (avatarUrl != null) 'avatarUrl': avatarUrl,
+          if (coverUrl != null) 'coverUrl': coverUrl,
+          if (websiteUrl != null) 'websiteUrl': websiteUrl,
+          if (location != null) 'location': location,
+        }),
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> updateSocialPage(
+    String token,
+    String pageId, {
+    String? name,
+    String? category,
+    String? description,
+    String? websiteUrl,
+    String? location,
+  }) async {
+    try {
+      final response = await http.put(
+        AppConfig.api('/api/pages/$pageId'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          if (name != null) 'name': name,
+          if (category != null) 'category': category,
+          if (description != null) 'description': description,
+          if (websiteUrl != null) 'websiteUrl': websiteUrl,
+          if (location != null) 'location': location,
+        }),
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<bool> deleteSocialPage(String token, String pageId) async {
+    try {
+      final response = await http.delete(
+        AppConfig.api('/api/pages/$pageId'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<Map<String, dynamic>?> toggleFollowPage(String token, String pageId) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/pages/$pageId/follow'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchPagePosts(String pageId, {String? token}) async {
+    try {
+      final response = await http.get(
+        AppConfig.api('/api/pages/$pageId/posts'),
+        headers: {
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        final list = jsonDecode(response.body) as List<dynamic>;
+        return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<Map<String, dynamic>?> createPagePost(
+    String token,
+    String pageId, {
+    required String content,
+    String? mediaUrl,
+    String postType = 'Text',
+  }) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/pages/$pageId/posts'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'content': content,
+          if (mediaUrl != null) 'mediaUrl': mediaUrl,
+          'postType': postType,
+        }),
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<bool> deletePagePost(String token, String pageId, String postId) async {
+    try {
+      final response = await http.delete(
+        AppConfig.api('/api/pages/$pageId/posts/$postId'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<Map<String, dynamic>?> fetchPageInsights(String token, String pageId) async {
+    try {
+      final response = await http.get(
+        AppConfig.api('/api/pages/$pageId/insights'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchPageAdmins(String token, String pageId) async {
+    try {
+      final response = await http.get(
+        AppConfig.api('/api/pages/$pageId/admins'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        final list = jsonDecode(response.body) as List<dynamic>;
+        return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<bool> addPageAdmin(String token, String pageId, String userId, {String role = 'Admin'}) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/pages/$pageId/admins'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({'userId': userId, 'role': role}),
+      ).timeout(const Duration(seconds: 10));
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> removePageAdmin(String token, String pageId, String userId) async {
+    try {
+      final response = await http.delete(
+        AppConfig.api('/api/pages/$pageId/admins/$userId'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // -------------------------------------------------------------
+  // Marketplace Edit & Orders API
+  // -------------------------------------------------------------
+  Future<Map<String, dynamic>?> updateMarketListing(
+    String token,
+    String listingId, {
+    String? title,
+    double? price,
+    String? category,
+    String? condition,
+    String? location,
+    String? description,
+    List<String>? images,
+  }) async {
+    try {
+      final response = await http.put(
+        AppConfig.api('/api/marketplace/listings/$listingId'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          if (title != null) 'title': title,
+          if (price != null) 'price': price,
+          if (category != null) 'category': category,
+          if (condition != null) 'condition': condition,
+          if (location != null) 'location': location,
+          if (description != null) 'description': description,
+          if (images != null) 'images': images,
+        }),
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> createMarketOrder(
+    String token, {
+    required String listingId,
+    int quantity = 1,
+    String currency = 'BDT',
+    String paymentMethod = 'EscrowWallet',
+    required String shippingAddress,
+    String? contactPhone,
+    String? notes,
+  }) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/marketplace/orders'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'listingId': listingId,
+          'quantity': quantity,
+          'currency': currency,
+          'paymentMethod': paymentMethod,
+          'shippingAddress': shippingAddress,
+          if (contactPhone != null) 'contactPhone': contactPhone,
+          if (notes != null) 'notes': notes,
+        }),
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> fetchMyMarketOrders(String token) async {
+    try {
+      final response = await http.get(
+        AppConfig.api('/api/marketplace/orders/my'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  // -------------------------------------------------------------
+  // Groups Admin, Discover & Posts API
+  // -------------------------------------------------------------
+  Future<List<Map<String, dynamic>>> discoverGroups(String token, {String? search}) async {
+    try {
+      final uri = AppConfig.api('/api/groups/discover').replace(
+        queryParameters: {
+          if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+        },
+      );
+      final response = await http.get(
+        uri,
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        final list = jsonDecode(response.body) as List<dynamic>;
+        return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<Map<String, dynamic>?> fetchGroupDetails(String token, String groupId) async {
+    try {
+      final response = await http.get(
+        AppConfig.api('/api/groups/$groupId'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<ChatGroup?> updateGroup(
+    String token,
+    String groupId, {
+    String? name,
+    String? description,
+    bool? isPublic,
+  }) async {
+    try {
+      final response = await http.put(
+        AppConfig.api('/api/groups/$groupId'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          if (name != null) 'name': name,
+          if (description != null) 'description': description,
+          if (isPublic != null) 'isPublic': isPublic,
+        }),
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        return ChatGroup.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<bool> updateGroupMemberRole(String token, String groupId, String userId, String role) async {
+    try {
+      final response = await http.put(
+        AppConfig.api('/api/groups/$groupId/members/$userId/role'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({'role': role}),
+      ).timeout(const Duration(seconds: 10));
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> toggleGroupMemberMute(String token, String groupId, String userId, {bool? isMuted}) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/groups/$groupId/members/$userId/mute'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          if (isMuted != null) 'isMuted': isMuted,
+        }),
+      ).timeout(const Duration(seconds: 10));
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> removeGroupMember(String token, String groupId, String userId) async {
+    try {
+      final response = await http.delete(
+        AppConfig.api('/api/groups/$groupId/members/$userId'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> fetchGroupPosts(String token, String groupId) async {
+    try {
+      final response = await http.get(
+        AppConfig.api('/api/groups/$groupId/posts'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        final list = jsonDecode(response.body) as List<dynamic>;
+        return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<Map<String, dynamic>?> createGroupPost(
+    String token,
+    String groupId, {
+    required String content,
+    String? mediaUrl,
+    bool isPinned = false,
+  }) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/groups/$groupId/posts'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'content': content,
+          if (mediaUrl != null) 'mediaUrl': mediaUrl,
+          'isPinned': isPinned,
+        }),
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  // -------------------------------------------------------------
+  // Community Group Call & Admin API
+  // -------------------------------------------------------------
+  Future<Map<String, dynamic>?> startCommunityCall(
+    String token,
+    String communityId, {
+    bool isVideo = false,
+    String? groupId,
+  }) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/communities/$communityId/call/start'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'isVideo': isVideo,
+          if (groupId != null) 'groupId': groupId,
+        }),
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> fetchActiveCommunityCall(String token, String communityId) async {
+    try {
+      final response = await http.get(
+        AppConfig.api('/api/communities/$communityId/call/active'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        return Map<String, dynamic>.from(jsonDecode(response.body) as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<bool> updateCommunity(
+    String token,
+    String communityId, {
+    String? name,
+    String? description,
+    int? groupLimit,
+  }) async {
+    try {
+      final response = await http.put(
+        AppConfig.api('/api/communities/$communityId'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          if (name != null) 'name': name,
+          if (description != null) 'description': description,
+          if (groupLimit != null) 'groupLimit': groupLimit,
+        }),
+      ).timeout(const Duration(seconds: 10));
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> removeCommunityMember(String token, String communityId, String userId) async {
+    try {
+      final response = await http.delete(
+        AppConfig.api('/api/communities/$communityId/members/$userId'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // -------------------------------------------------------------
+  // Live TV Multi-Guest API (/api/livestreams/{id}/guests)
+  // -------------------------------------------------------------
+  Future<List<Map<String, dynamic>>> fetchLiveStreamGuests(String streamId, {String? token}) async {
+    try {
+      final response = await http.get(
+        AppConfig.api('/api/livestreams/$streamId/guests'),
+        headers: {
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
+      ).timeout(const Duration(seconds: 10));
+      if (response.statusCode < 400) {
+        final list = jsonDecode(response.body) as List<dynamic>;
+        return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<bool> muteLiveGuest(String token, String streamId, String guestUserId, {bool? isMuted}) async {
+    try {
+      final response = await http.post(
+        AppConfig.api('/api/livestreams/$streamId/guests/$guestUserId/mute'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({if (isMuted != null) 'isMuted': isMuted}),
+      ).timeout(const Duration(seconds: 10));
+      return response.statusCode < 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> removeLiveGuest(String token, String streamId, String guestUserId) async {
+    try {
+      final response = await http.delete(
+        AppConfig.api('/api/livestreams/$streamId/guests/$guestUserId'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 10));
+      return response.statusCode < 400;
+    } catch (_) {
       return false;
     }
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../api_client.dart';
 import '../../app_state.dart';
 import '../app_settings_screen.dart';
 import '../deals/secure_deal_shell_screen.dart';
@@ -135,7 +136,41 @@ class MarketPlaceProfileScreen extends StatelessWidget {
                     icon: Icons.shopping_bag_outlined,
                     iconColor: const Color(0xFF059669),
                     title: 'My Orders',
-                    onTap: () {
+                    onTap: () async {
+                      final token = user?.token ?? '';
+                      if (token.isNotEmpty && !token.startsWith('demo-')) {
+                        final ordersPayload = await ApiClient().fetchMyMarketOrders(token);
+                        final orders = (ordersPayload?['orders'] as List<dynamic>?) ?? const [];
+                        if (!context.mounted) return;
+                        showModalBottomSheet(
+                          context: context,
+                          builder: (sCtx) => SafeArea(
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('My Marketplace Orders (${orders.length})', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                  const SizedBox(height: 10),
+                                  if (orders.isEmpty)
+                                    const Padding(
+                                      padding: EdgeInsets.symmetric(vertical: 20),
+                                      child: Center(child: Text('No marketplace orders yet.', style: TextStyle(color: Colors.grey))),
+                                    )
+                                  else
+                                    ...orders.take(10).map((o) => ListTile(
+                                          title: Text(o['listingTitle']?.toString() ?? 'Order #${o['orderNumber'] ?? ''}'),
+                                          subtitle: Text('${o['orderStatus'] ?? 'Pending'} • ${o['paymentMethod'] ?? ''}'),
+                                          trailing: Text('${o['currency'] ?? 'BDT'} ${o['totalAmount'] ?? 0}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                                        )),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                        return;
+                      }
                       Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => const SecureDealShellScreen(initialTab: 1)),
                       );

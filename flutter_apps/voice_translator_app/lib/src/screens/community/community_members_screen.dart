@@ -315,7 +315,37 @@ class _CommunityMembersScreenState extends State<CommunityMembersScreen> with Si
           ),
         ],
       ),
-      trailing: const Icon(Icons.more_vert_rounded, size: 18, color: Color(0xFF94A3B8)),
+      trailing: isCreator
+          ? null
+          : PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert_rounded, size: 18, color: Color(0xFF94A3B8)),
+              onSelected: (action) async {
+                final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
+                if (token.isEmpty || token.startsWith('demo-')) return;
+                if (action == 'toggle_admin') {
+                  await _api.toggleCommunityAdmin(
+                    communityId: widget.communityId,
+                    userId: m.userId,
+                    makeAdmin: !isAdmin,
+                    token: token,
+                  );
+                  await _loadMembers();
+                } else if (action == 'remove') {
+                  final ok = await _api.removeCommunityMember(token, widget.communityId, m.userId);
+                  if (ok) await _loadMembers();
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'toggle_admin',
+                  child: Text(isAdmin ? 'Remove Admin Role' : 'Promote to Admin'),
+                ),
+                const PopupMenuItem(
+                  value: 'remove',
+                  child: Text('Remove Member', style: TextStyle(color: Colors.redAccent)),
+                ),
+              ],
+            ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
     );
   }

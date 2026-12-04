@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../api_client.dart';
 import '../app_state.dart';
+import '../models.dart';
 import '../theme/app_theme.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
@@ -21,6 +22,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   int _totalChannels = 0;
   int _pendingReportsCount = 0;
   List<Map<String, dynamic>> _reports = [];
+  List<Map<String, dynamic>> _pendingKycs = [];
+  List<AppUser> _adminUsers = [];
 
   @override
   void initState() {
@@ -45,7 +48,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       return;
     }
 
-    final data = await _api.fetchAdminDashboard(token);
+    final results = await Future.wait([
+      _api.fetchAdminDashboard(token),
+      _api.fetchPendingKycs(token),
+      _api.fetchAdminUsers(token),
+    ]);
+    final data = results[0] as Map<String, dynamic>?;
+    final kycs = results[1] as List<Map<String, dynamic>>;
+    final users = results[2] as List<AppUser>;
     if (!mounted) return;
     if (data == null) {
       setState(() {
@@ -65,8 +75,46 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           .map((e) => Map<String, dynamic>.from(e))
           .where((r) => (r['status']?.toString() ?? 'Pending') == 'Pending')
           .toList();
+      _pendingKycs = kycs;
+      _adminUsers = users;
       _loading = false;
     });
+  }
+
+  Future<void> _reviewKyc(Map<String, dynamic> kyc, bool approve) async {
+    final token = context.read<AppState>().currentUser?.token;
+    final kycId = kyc['id']?.toString() ?? '';
+    if (token == null || token.isEmpty || kycId.isEmpty) return;
+    final ok = await _api.reviewKyc(token, kycId: kycId, approve: approve);
+    if (!mounted) return;
+    if (ok) {
+      await _loadDashboard();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: approve ? AppTheme.onlineGreen : Colors.redAccent,
+          content: Text(approve ? 'KYC approved & Verified badge granted.' : 'KYC rejected.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _toggleUserVerified(AppUser user) async {
+    final token = context.read<AppState>().currentUser?.token;
+    if (token == null || token.isEmpty) return;
+    final nextVal = !user.isVerified;
+    final ok = await _api.verifyAdminUser(token, user.id, isVerified: nextVal);
+    if (!mounted) return;
+    if (ok) {
+      await _loadDashboard();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: nextVal ? const Color(0xFF2563EB) : Colors.orange,
+          content: Text('${user.displayName} ${nextVal ? 'verified ✓' : 'unverified'}.'),
+        ),
+      );
+    }
   }
 
   Future<void> _resolveReport(Map<String, dynamic> report, {required bool takeAction}) async {
@@ -151,6 +199,77 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                       ),
                       child: Text(_errorMessage!, style: const TextStyle(color: Colors.white70, fontSize: 13)),
                     ),
+                  const Text(
+                    'Pending KYC Verification Queue',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
+                  const SizedBox(height: 10),
+                  if (_pendingKycs.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      margin: const EdgeInsets.only(bottom: 16),
+                      decoration: AppTheme.cosmicCardDecoration(),
+                      child: const Center(
+                        child: Text('No pending KYC applications.', style: TextStyle(color: Colors.white54, fontSize: 13)),
+                      ),
+                    )
+                  else
+                    ..._pendingKycs.map((k) => Card(
+                          color: AppTheme.cosmicCardBg,
+                          margin: const EdgeInsets.only(bottom: 10),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          child: ListTile(
+                            leading: const CircleAvatar(
+                              backgroundColor: Color(0xFF1E3A8A),
+                              child: Icon(Icons.verified_user_outlined, color: Colors.white),
+                            ),
+                            title: Text(k['fullName']?.toString() ?? 'Applicant', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                            subtitle: Text('${k['documentType'] ?? 'ID'} • ${k['nationality'] ?? ''}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  tooltip: 'Reject KYC',
+                                  icon: const Icon(Icons.close, color: Colors.redAccent),
+                                  onPressed: () => _reviewKyc(k, false),
+                                ),
+                                ElevatedButton(
+                                  style: ElevatedButton.styleFrom(backgroundColor: AppTheme.onlineGreen),
+                                  onPressed: () => _reviewKyc(k, true),
+                                  child: const Text('Approve', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'User Verification Badges',
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
+                  const SizedBox(height: 10),
+                  ..._adminUsers.take(15).map((u) => Card(
+                        color: AppTheme.cosmicCardBg,
+                        margin: const EdgeInsets.only(bottom: 8),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        child: ListTile(
+                          title: Row(
+                            children: [
+                              Flexible(child: Text(u.displayName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14))),
+                              if (u.isVerified) ...[
+                                const SizedBox(width: 4),
+                                const Icon(Icons.verified, color: Color(0xFF38BDF8), size: 16),
+                              ],
+                            ],
+                          ),
+                          subtitle: Text('${u.email}${u.phoneNumber != null ? ' • ${u.phoneNumber}' : ''}', style: const TextStyle(color: Colors.white54, fontSize: 11.5)),
+                          trailing: OutlinedButton(
+                            onPressed: () => _toggleUserVerified(u),
+                            child: Text(u.isVerified ? 'Revoke Badge' : 'Grant Badge ✓', style: const TextStyle(fontSize: 11.5)),
+                          ),
+                        ),
+                      )),
+                  const SizedBox(height: 20),
                   const Text(
                     'Pending Moderation Reports',
                     style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),

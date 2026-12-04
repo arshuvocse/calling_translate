@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../api_client.dart';
+import '../../app_state.dart';
 import '../../models.dart';
 import '../../models/deal_models.dart';
 import '../../services/deal_manager_service.dart';
 import '../chat_screen.dart';
 import '../deals/secure_deal_shell_screen.dart';
 import '../user_profile_screen.dart';
+import 'marketplace_create_listing_screen.dart';
 import 'marketplace_models.dart';
 import 'marketplace_service.dart';
 
@@ -32,6 +36,8 @@ class _MarketPlaceProductDetailScreenState extends State<MarketPlaceProductDetai
     final images = _product.images.isNotEmpty
         ? _product.images
         : ['https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=800&q=80'];
+    final currentUser = Provider.of<AppState>(context, listen: false).currentUser;
+    final isOwner = currentUser != null && (currentUser.userId == _product.sellerId || _product.sellerId == 'me');
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -43,6 +49,38 @@ class _MarketPlaceProductDetailScreenState extends State<MarketPlaceProductDetai
           onPressed: () => Navigator.pop(context),
         ),
         actions: [
+          if (isOwner) ...[
+            IconButton(
+              tooltip: 'Edit Listing',
+              icon: const Icon(Icons.edit_outlined, color: Color(0xFF2563EB)),
+              onPressed: () async {
+                final updated = await Navigator.push<bool>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => MarketPlaceCreateListingScreen(editingListing: _product),
+                  ),
+                );
+                if (updated == true && mounted) {
+                  final refreshed = MarketPlaceService.instance.listings
+                      .where((l) => l.id == _product.id)
+                      .firstOrNull;
+                  if (refreshed != null) setState(() => _product = refreshed);
+                }
+              },
+            ),
+            IconButton(
+              tooltip: 'Delete Listing',
+              icon: const Icon(Icons.delete_outline_rounded, color: Color(0xFFEF4444)),
+              onPressed: () async {
+                final nav = Navigator.of(context);
+                final ok = await MarketPlaceService.instance.deleteListingRemote(
+                  _product.id,
+                  token: currentUser.token,
+                );
+                if (ok && mounted) nav.pop(true);
+              },
+            ),
+          ],
           IconButton(
             icon: Icon(
               _product.isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
@@ -52,7 +90,10 @@ class _MarketPlaceProductDetailScreenState extends State<MarketPlaceProductDetai
               setState(() {
                 _product.isFavorite = !_product.isFavorite;
               });
-              MarketPlaceService.instance.toggleFavorite(_product.id);
+              MarketPlaceService.instance.toggleFavorite(
+                _product.id,
+                token: currentUser?.token,
+              );
             },
           ),
           IconButton(
@@ -653,18 +694,39 @@ class _MarketPlaceProductDetailScreenState extends State<MarketPlaceProductDetai
                             ? null
                             : () async {
                                 setModalState(() => isProcessing = true);
+                                final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
                                 final dealService = DealManagerService();
-                                final newDeal = dealService.createDeal(
-                                  title: 'Marketplace Deal: ${_product.title}',
-                                  description: '${_product.description}\nHandover: $selectedHandover',
-                                  category: 'Marketplace',
-                                  role: DealRole.buyer,
-                                  amount: _product.price,
-                                  counterpartyName: _product.sellerName,
-                                  daysDuration: 3,
-                                );
-                                dealService.fundEscrow(newDeal.id, selectedPayment);
+                                if (token.isNotEmpty && !token.startsWith('demo-')) {
+                                  await ApiClient().createMarketOrder(
+                                    token,
+                                    listingId: _product.id,
+                                    paymentMethod: selectedPayment,
+                                    shippingAddress: selectedHandover,
+                                  );
+                                  await dealService.createDealAsync(
+                                    token: token,
+                                    title: 'Marketplace Deal: ${_product.title}',
+                                    description: '${_product.description}\nHandover: $selectedHandover',
+                                    category: 'Marketplace',
+                                    role: DealRole.buyer,
+                                    amount: _product.price,
+                                    counterpartyName: _product.sellerName,
+                                    daysDuration: 3,
+                                  );
+                                } else {
+                                  final newDeal = dealService.createDeal(
+                                    title: 'Marketplace Deal: ${_product.title}',
+                                    description: '${_product.description}\nHandover: $selectedHandover',
+                                    category: 'Marketplace',
+                                    role: DealRole.buyer,
+                                    amount: _product.price,
+                                    counterpartyName: _product.sellerName,
+                                    daysDuration: 3,
+                                  );
+                                  dealService.fundEscrow(newDeal.id, selectedPayment);
+                                }
 
+                                if (!ctx.mounted) return;
                                 Navigator.pop(ctx);
 
                                 ScaffoldMessenger.of(context).showSnackBar(

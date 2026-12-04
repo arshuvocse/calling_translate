@@ -113,7 +113,63 @@ public record PostDto(
     string? UserReaction,
     bool IsSaved,
     DateTime CreatedAt
-);
+)
+{
+    public int ViewsCount { get; init; } = 0;
+
+    public PostDto(
+        Guid Id,
+        Guid? ChannelId,
+        Guid AuthorId,
+        string AuthorName,
+        string AuthorAvatar,
+        string? ChannelName,
+        string? ChannelHandle,
+        string? ChannelAvatar,
+        string Content,
+        string? ImageUrl,
+        string? MediaUrlsJson,
+        string PostType,
+        string? PollDataJson,
+        string? LocationName,
+        string Privacy,
+        string? FilterConfig,
+        string OriginalLanguage,
+        int LikesCount,
+        int CommentsCount,
+        int SharesCount,
+        string? UserReaction,
+        bool IsSaved,
+        DateTime CreatedAt,
+        int ViewsCount
+    ) : this(
+        Id,
+        ChannelId,
+        AuthorId,
+        AuthorName,
+        AuthorAvatar,
+        ChannelName,
+        ChannelHandle,
+        ChannelAvatar,
+        Content,
+        ImageUrl,
+        MediaUrlsJson,
+        PostType,
+        PollDataJson,
+        LocationName,
+        Privacy,
+        FilterConfig,
+        OriginalLanguage,
+        LikesCount,
+        CommentsCount,
+        SharesCount,
+        UserReaction,
+        IsSaved,
+        CreatedAt)
+    {
+        this.ViewsCount = ViewsCount;
+    }
+}
 
 public record CreatePostRequest(
     Guid? ChannelId,
@@ -424,8 +480,8 @@ public record UserStoryDto(
     string? Caption,
     int DurationSeconds,
     int ViewsCount,
-    DateTime CreatedAt,
-    DateTime ExpiresAt
+    DateTimeOffset CreatedAt,
+    DateTimeOffset ExpiresAt
 );
 
 public record CreateStoryRequest(
@@ -444,8 +500,8 @@ public record UserNoteDto(
     string? UserAvatar,
     string NoteText,
     string? EmojiTag,
-    DateTime CreatedAt,
-    DateTime ExpiresAt
+    DateTimeOffset CreatedAt,
+    DateTimeOffset ExpiresAt
 );
 
 public record SetUserNoteRequest(

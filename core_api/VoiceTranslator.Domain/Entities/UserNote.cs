@@ -8,8 +8,8 @@ public sealed class UserNote
     public string? UserAvatar { get; set; }
     public string NoteText { get; set; } = string.Empty;
     public string? EmojiTag { get; set; }
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-    public DateTime ExpiresAt { get; set; } = DateTime.UtcNow.AddHours(24);
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset ExpiresAt { get; set; } = DateTimeOffset.UtcNow.AddHours(24);
 
     public AppUser? User { get; set; }
 }

@@ -15,9 +15,9 @@ public sealed class RateLimitingAndAntiTamperMiddleware
     // Sliding window request tracking per IP: (IP, (RequestCount, WindowStart))
     private static readonly ConcurrentDictionary<string, (int Count, DateTime WindowStart)> _rateLimitStore = new();
 
-    // Regex for common malicious injection attacks
+    // Regex for common malicious injection attacks (avoid false positives on normal search words like "update"/"select")
     private static readonly Regex _maliciousPayloadRegex = new(
-        @"((\b(union(\s+all)?|select|insert|update|delete|drop|alter|truncate|exec|xp_)\b\s+)|(--|\bwaitfor\b|\bbenchmark\b)|(<script\b)|(javascript:)|(\.\./|\.\.\\))",
+        @"((\bunion(\s+all)?\s+select\b|\bselect\b.+\bfrom\b|\binsert\s+into\b|\bupdate\s+\w+\s+set\b|\bdelete\s+from\b|\bdrop\s+(table|database|schema)\b|\balter\s+table\b|\btruncate\s+table\b|;\s*exec\b|\bxp_cmdshell\b)|(--|\bwaitfor\s+delay\b|\bbenchmark\s*\()|(<script\b)|(javascript:)|(\.\./|\.\.\\))",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public RateLimitingAndAntiTamperMiddleware(RequestDelegate next, ILogger<RateLimitingAndAntiTamperMiddleware> logger)

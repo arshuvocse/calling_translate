@@ -1,17 +1,18 @@
 import 'package:flutter/foundation.dart';
+import '../models.dart';
 import '../models/deal_models.dart';
 import '../api_client.dart';
 
 class DealManagerService extends ChangeNotifier {
   static final DealManagerService _instance = DealManagerService._internal();
   factory DealManagerService() => _instance;
-  DealManagerService._internal() {
-    _seedInitialData();
-  }
+  DealManagerService._internal();
 
-  double _escrowLockedBalance = 35000.0;
-  double _availableBalance = 12450.0;
-  double _totalEarned = 185000.0;
+  double _escrowLockedBalance = 0.0;
+  double _availableBalance = 0.0;
+  double _totalEarned = 0.0;
+  bool _isSyncing = false;
+  bool get isSyncing => _isSyncing;
 
   double get escrowLockedBalance => _escrowLockedBalance;
   double get availableBalance => _availableBalance;
@@ -136,6 +137,11 @@ class DealManagerService extends ChangeNotifier {
         postedAt: DateTime.now().subtract(const Duration(days: 1)),
       ),
     ]);
+  }
+
+  void addMarketplacePost(DealPostItem post) {
+    _marketplacePosts.insert(0, post);
+    notifyListeners();
   }
 
   SecureDeal createDeal({
@@ -310,15 +316,151 @@ class DealManagerService extends ChangeNotifier {
   }
 
   Future<void> syncWithBackend({String? token}) async {
+    if (token != null && token.startsWith('demo-')) return;
+    if (_isSyncing) return;
+    _isSyncing = true;
     try {
-      final wallet = await ApiClient().fetchExchangeWallet(token: token);
+      final api = ApiClient();
+      final results = await Future.wait([
+        api.fetchExchangeWallet(token: token),
+        (token != null && token.isNotEmpty)
+            ? api.fetchMyDeals(token)
+            : Future<Map<String, dynamic>?>.value(null),
+        api.fetchDealGigs(token: token),
+      ]);
+      final wallet = results[0] as ExchangeWalletModel?;
+      final myDealsPayload = results[1] as Map<String, dynamic>?;
+      final gigsList = results[2] as List<Map<String, dynamic>>;
+
       if (wallet != null) {
         _availableBalance = wallet.availableBalance;
         _escrowLockedBalance = wallet.pendingBalance;
         _totalEarned = wallet.totalBalance;
-        notifyListeners();
       }
-    } catch (_) {}
+      if (myDealsPayload != null) {
+        final rawDeals = (myDealsPayload['deals'] as List<dynamic>?) ?? const [];
+        final rawTx = (myDealsPayload['transactions'] as List<dynamic>?) ?? const [];
+        _deals
+          ..clear()
+          ..addAll(rawDeals.whereType<Map>().map((e) => SecureDeal.fromJson(Map<String, dynamic>.from(e))));
+        _transactions
+          ..clear()
+          ..addAll(rawTx.whereType<Map>().map((e) => DealTransaction.fromJson(Map<String, dynamic>.from(e))));
+      }
+      if (gigsList.isNotEmpty) {
+        _marketplacePosts
+          ..clear()
+          ..addAll(gigsList.map(DealPostItem.fromJson));
+      } else if (_marketplacePosts.isEmpty) {
+        _seedInitialData();
+      }
+      notifyListeners();
+    } catch (e) {
+      debugPrint('DealManagerService sync error: $e');
+    } finally {
+      _isSyncing = false;
+    }
+  }
+
+  Future<SecureDeal?> createDealAsync({
+    required String token,
+    required String title,
+    required String description,
+    required String category,
+    required DealRole role,
+    required double amount,
+    required String counterpartyName,
+    required int daysDuration,
+    String currency = 'BDT',
+  }) async {
+    final created = await ApiClient().createSecureDeal(
+      token,
+      title: title,
+      description: description,
+      category: category,
+      userRole: role == DealRole.seller ? 'Seller' : 'Buyer',
+      amount: amount,
+      currency: currency,
+      counterpartyName: counterpartyName,
+      deadline: DateTime.now().add(Duration(days: daysDuration)),
+    );
+    if (created != null) {
+      final model = SecureDeal.fromJson(created);
+      _deals.insert(0, model);
+      notifyListeners();
+      return model;
+    }
+    return null;
+  }
+
+  Future<SecureDeal?> connectDealByCodeAsync(String token, String code) async {
+    final res = await ApiClient().connectDealByCode(token, code);
+    if (res != null) {
+      final model = SecureDeal.fromJson(res);
+      _deals.removeWhere((d) => d.id == model.id || d.dealCode == model.dealCode);
+      _deals.insert(0, model);
+      notifyListeners();
+      return model;
+    }
+    return null;
+  }
+
+  Future<bool> transitionDealAsync(
+    String token,
+    String dealId,
+    String action, {
+    Map<String, dynamic>? body,
+  }) async {
+    final updated = await ApiClient().transitionDeal(token, dealId, action, body: body);
+    if (updated != null) {
+      await syncWithBackend(token: token);
+      return true;
+    }
+    return false;
+  }
+
+  Future<bool> topUpWalletAsync({
+    required String token,
+    required double amountUsd,
+    required String method,
+  }) async {
+    final updated = await ApiClient().topUpExchangeWallet(
+      amountUsd: amountUsd,
+      paymentMethod: method,
+      token: token,
+    );
+    if (updated != null) {
+      _availableBalance = updated.availableBalance;
+      _escrowLockedBalance = updated.pendingBalance;
+      _totalEarned = updated.totalBalance;
+      notifyListeners();
+      await syncWithBackend(token: token);
+      return true;
+    }
+    return false;
+  }
+
+  Future<bool> withdrawFundsAsync({
+    required String token,
+    required double amountUsd,
+    required String method,
+    required String accountNumber,
+  }) async {
+    final updated = await ApiClient().withdrawExchangeWallet(
+      amountUsd: amountUsd,
+      payoutMethod: method,
+      accountNumber: accountNumber,
+      token: token,
+    );
+    if (updated != null) {
+      _availableBalance = updated.availableBalance;
+      _escrowLockedBalance = updated.pendingBalance;
+      _totalEarned = updated.totalBalance;
+      notifyListeners();
+      await syncWithBackend(token: token);
+      return true;
+    }
+    return false;
   }
 
   void topUpWallet({required double amount, required String method, String? reference, String? token}) {

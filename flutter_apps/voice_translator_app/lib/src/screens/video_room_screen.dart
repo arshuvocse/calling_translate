@@ -387,6 +387,14 @@ class _VideoRoomScreenState extends State<VideoRoomScreen> {
                     children: [
                       Expanded(
                         child: _buildControlBtn(
+                          icon: conf.isSpeakerOn ? Icons.volume_up : Icons.volume_off,
+                          label: 'Speaker',
+                          isActive: conf.isSpeakerOn,
+                          onTap: conf.toggleSpeaker,
+                        ),
+                      ),
+                      Expanded(
+                        child: _buildControlBtn(
                           icon: conf.isCameraOn ? Icons.videocam : Icons.videocam_off,
                           label: 'Camera',
                           isActive: conf.isCameraOn,

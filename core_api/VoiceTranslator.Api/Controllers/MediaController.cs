@@ -35,9 +35,10 @@ public sealed class MediaController(IWebHostEnvironment env) : ControllerBase
         var ext = Path.GetExtension(file.FileName);
         if (string.IsNullOrWhiteSpace(ext))
         {
-            ext = file.ContentType.StartsWith("video/", StringComparison.OrdinalIgnoreCase)
+            var ctType = file.ContentType ?? string.Empty;
+            ext = ctType.StartsWith("video/", StringComparison.OrdinalIgnoreCase)
                 ? ".mp4"
-                : (file.ContentType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) ? ".mp3" : ".jpg");
+                : (ctType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) ? ".mp3" : ".jpg");
         }
 
         var isImage = AllowedImageExtensions.Contains(ext);

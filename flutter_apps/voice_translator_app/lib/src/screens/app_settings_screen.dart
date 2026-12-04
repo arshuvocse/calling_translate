@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/region_language_selector_dialog.dart';
+import 'all_settings_detailed_screen.dart';
 import 'friends_screen.dart';
 import 'kyc/kyc_intro_landing_screen.dart';
 import 'exchange/p2p_agent_profile_screen.dart';
@@ -165,6 +166,14 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         destination: () => const KycIntroLandingScreen(),
       ),
       _SettingsCategoryItem(
+        id: 'all_settings_directory',
+        title: 'All Settings & Directory',
+        subtitle: 'Browse complete platform, privacy & KYC settings directory',
+        icon: Icons.tune_rounded,
+        iconBg: const Color(0xFF475569), // Slate
+        destination: () => const AllSettingsDetailedScreen(),
+      ),
+      _SettingsCategoryItem(
         id: 'deactivate_delete',
         title: 'Deactivate or Delete Account',
         subtitle: 'Manage your account status',
@@ -237,6 +246,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         backgroundColor: isDark ? AppTheme.cosmicBackground : Colors.white,
         elevation: 0,
         leading: IconButton(
+          tooltip: 'Back',
           icon: Icon(Icons.arrow_back, color: isDark ? Colors.white : const Color(0xFF0F172A)),
           onPressed: () {
             if (_isSearching) {

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -33,8 +35,9 @@ import 'community/community_list_screen.dart';
 
 class HomeFeedScreen extends StatefulWidget {
   final Function(String route, {dynamic args})? onNavigate;
+  final ValueNotifier<int>? refreshSignal;
 
-  const HomeFeedScreen({super.key, this.onNavigate});
+  const HomeFeedScreen({super.key, this.onNavigate, this.refreshSignal});
 
   @override
   State<HomeFeedScreen> createState() => _HomeFeedScreenState();
@@ -49,15 +52,28 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
   // Track interactive states locally
   final Set<String> _boostedPostIds = <String>{};
   final Set<String> _savedPostIds = <String>{};
+  final Set<String> _viewedPostIds = <String>{};
   final Map<String, String> _translatedPostTexts = <String, String>{};
   final Map<String, bool> _likedPosts = <String, bool>{};
   final Map<String, int> _likeCounts = <String, int>{};
-  final Map<String, List<Map<String, String>>> _postComments = <String, List<Map<String, String>>>{};
+  final Map<String, List<PostCommentModel>> _apiPostComments = <String, List<PostCommentModel>>{};
+  bool _friendsFeedOnly = false;
 
   @override
   void initState() {
     super.initState();
+    widget.refreshSignal?.addListener(_handleExternalRefresh);
     _loadFeed();
+  }
+
+  void _handleExternalRefresh() {
+    if (mounted) _loadFeed();
+  }
+
+  @override
+  void dispose() {
+    widget.refreshSignal?.removeListener(_handleExternalRefresh);
+    super.dispose();
   }
 
   Future<void> _loadFeed() async {
@@ -122,13 +138,64 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                 child: SizedBox(height: 12),
               ),
 
-              // 5. Social Feed Posts
+              // 5. Social Feed Posts (All vs Friends & Following toggle)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                  child: Row(
+                    children: [
+                      ChoiceChip(
+                        label: const Text('All Posts'),
+                        selected: !_friendsFeedOnly,
+                        onSelected: (_) => setState(() => _friendsFeedOnly = false),
+                        selectedColor: const Color(0xFFDBEAFE),
+                        labelStyle: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: !_friendsFeedOnly ? const Color(0xFF1D4ED8) : const Color(0xFF475569),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        label: Text('Friends (${_feed?.followingPosts.length ?? 0})'),
+                        selected: _friendsFeedOnly,
+                        onSelected: (_) => setState(() => _friendsFeedOnly = true),
+                        selectedColor: const Color(0xFFDBEAFE),
+                        labelStyle: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: _friendsFeedOnly ? const Color(0xFF1D4ED8) : const Color(0xFF475569),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               SliverList(
                 delegate: SliverChildListDelegate([
-                  if (_feed?.latestPosts.isNotEmpty ?? false)
-                    ...(_feed!.latestPosts.map((apiPost) => _buildApiPostCard(apiPost)))
-                  else if (!_isLoading)
-                    _buildEmptyFeedState(context),
+                  Builder(builder: (ctx) {
+                    final feed = _feed;
+                    final combined = <PostModel>[];
+                    if (feed != null) {
+                      if (_friendsFeedOnly) {
+                        combined.addAll(feed.followingPosts);
+                      } else {
+                        final seen = <String>{};
+                        for (final p in [...feed.followingPosts, ...feed.latestPosts]) {
+                          if (seen.add(p.id)) combined.add(p);
+                        }
+                      }
+                    }
+                    if (combined.isNotEmpty) {
+                      return Column(
+                        children: combined.map((apiPost) => _buildApiPostCard(apiPost)).toList(),
+                      );
+                    }
+                    if (!_isLoading) {
+                      return _buildEmptyFeedState(context);
+                    }
+                    return const SizedBox.shrink();
+                  }),
 
                   const SizedBox(height: 30),
                 ]),
@@ -432,7 +499,9 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                 setState(() => _activeCategoryIndex = 1);
                 Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const LiveHubScreen()),
-                );
+                ).then((_) {
+                  if (mounted) setState(() => _activeCategoryIndex = 0);
+                });
               },
             ),
           ),
@@ -448,7 +517,9 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                 setState(() => _activeCategoryIndex = 2);
                 Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const FriendsScreen()),
-                );
+                ).then((_) {
+                  if (mounted) setState(() => _activeCategoryIndex = 0);
+                });
               },
             ),
           ),
@@ -464,7 +535,9 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                 setState(() => _activeCategoryIndex = 3);
                 Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const VideoFeedScreen()),
-                );
+                ).then((_) {
+                  if (mounted) setState(() => _activeCategoryIndex = 0);
+                });
               },
             ),
           ),
@@ -481,7 +554,9 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                 setState(() => _activeCategoryIndex = 4);
                 Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const MarketPlaceShellScreen()),
-                );
+                ).then((_) {
+                  if (mounted) setState(() => _activeCategoryIndex = 0);
+                });
               },
             ),
           ),
@@ -497,7 +572,9 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                 setState(() => _activeCategoryIndex = 5);
                 Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const NotificationsScreen()),
-                );
+                ).then((_) {
+                  if (mounted) setState(() => _activeCategoryIndex = 0);
+                });
               },
             ),
           ),
@@ -800,12 +877,35 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
     required String imageUrl,
     required int defaultLikes,
     required int defaultComments,
+    int viewsCount = 0,
+    bool isVerified = false,
+    String? pollDataJson,
+    String privacy = 'Public',
   }) {
     final isLiked = _likedPosts[postId] ?? false;
     final likesCount = _likeCounts[postId] ?? defaultLikes;
-    final comments = _postComments[postId] ?? [];
-    final commentsCount = comments.length > defaultComments ? comments.length : defaultComments;
+    final cachedComments = _apiPostComments[postId];
+    final commentsCount = cachedComments != null && cachedComments.length > defaultComments
+        ? cachedComments.length
+        : defaultComments;
+    final displayViews = viewsCount + (_viewedPostIds.contains(postId) ? 1 : 0);
     final isBoosted = _boostedPostIds.contains(postId);
+
+    List<String> pollOptions = [];
+    if (pollDataJson != null && pollDataJson.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(pollDataJson);
+        if (decoded is Map && decoded['options'] is List) {
+          pollOptions = (decoded['options'] as List).map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
+        }
+      } catch (_) {}
+    }
+
+    if (!_viewedPostIds.contains(postId) && postId.isNotEmpty) {
+      _viewedPostIds.add(postId);
+      final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+      _api.incrementPostView(postId, token: token);
+    }
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -855,13 +955,24 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      authorName,
-                      style: const TextStyle(
-                        color: Color(0xFF0F172A),
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            authorName,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFF0F172A),
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        if (isVerified) ...[
+                          const SizedBox(width: 4),
+                          const Icon(Icons.verified, color: Color(0xFF2563EB), size: 15),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Row(
@@ -876,7 +987,18 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                         const SizedBox(width: 4),
                         const Text('•', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
                         const SizedBox(width: 4),
-                        const Icon(Icons.public, size: 12, color: Color(0xFF64748B)),
+                        Icon(
+                          privacy == 'Friends' ? Icons.group_rounded : Icons.public,
+                          size: 12,
+                          color: const Color(0xFF64748B),
+                        ),
+                        const SizedBox(width: 6),
+                        const Icon(Icons.remove_red_eye_outlined, size: 12, color: Color(0xFF64748B)),
+                        const SizedBox(width: 2),
+                        Text(
+                          displayViews == 1 ? '1 view' : '$displayViews views',
+                          style: const TextStyle(color: Color(0xFF64748B), fontSize: 11, fontWeight: FontWeight.w600),
+                        ),
                         if (isBoosted) ...[
                           const SizedBox(width: 6),
                           Container(
@@ -902,7 +1024,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                 icon: const Icon(Icons.more_horiz, color: Color(0xFF64748B)),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(),
-                onPressed: () => _showPostOptionsSheet(context, postId, authorName, content),
+                onPressed: () => _showPostOptionsSheet(context, postId, authorId, authorName, content),
               ),
             ],
           ),
@@ -918,6 +1040,30 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
               fontWeight: FontWeight.w400,
             ),
           ),
+
+          // Poll options preview if attached
+          if (pollOptions.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            ...pollOptions.map((opt) => Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFCBD5E1)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.poll_outlined, size: 16, color: Color(0xFF2563EB)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(opt, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1E293B))),
+                      ),
+                    ],
+                  ),
+                )),
+          ],
 
           // Post Media Image
           if (imageUrl.isNotEmpty) ...[
@@ -949,16 +1095,23 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                 children: [
                   // Like / Heart
                   InkWell(
-                    onTap: () {
+                    onTap: () async {
+                      final prevLiked = isLiked;
+                      final prevCount = likesCount;
                       setState(() {
-                        if (isLiked) {
-                          _likedPosts[postId] = false;
-                          _likeCounts[postId] = likesCount - 1;
-                        } else {
-                          _likedPosts[postId] = true;
-                          _likeCounts[postId] = likesCount + 1;
-                        }
+                        _likedPosts[postId] = !prevLiked;
+                        _likeCounts[postId] = prevLiked ? (prevCount > 0 ? prevCount - 1 : 0) : prevCount + 1;
                       });
+                      final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+                      if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+                        final res = await _api.togglePostReaction(token, postId, 'Like');
+                        if (res != null && mounted && res['likesCount'] is num) {
+                          setState(() {
+                            _likeCounts[postId] = (res['likesCount'] as num).toInt();
+                            _likedPosts[postId] = res['userReaction'] != null;
+                          });
+                        }
+                      }
                     },
                     borderRadius: BorderRadius.circular(20),
                     child: Padding(
@@ -1124,6 +1277,9 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
   // DYNAMIC POST CARD FOR POSTS RETURNED BY BACKEND API
   // ---------------------------------------------------------------------------
   Widget _buildApiPostCard(PostModel post) {
+    if (!_likedPosts.containsKey(post.id) && post.userReaction != null) {
+      _likedPosts[post.id] = true;
+    }
     return _buildPostCard(
       postId: post.id,
       authorId: post.authorId,
@@ -1134,6 +1290,10 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
       imageUrl: post.imageUrl ?? '',
       defaultLikes: post.likesCount,
       defaultComments: post.commentsCount,
+      viewsCount: post.viewsCount,
+      isVerified: post.isVerified,
+      pollDataJson: post.pollDataJson,
+      privacy: post.privacy,
     );
   }
 
@@ -1276,24 +1436,43 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
   }
 
   // ---------------------------------------------------------------------------
-  // 7. COMMENTS BOTTOM SHEET
+  // 7. COMMENTS & REPLIES BOTTOM SHEET (Backend API Backed)
   // ---------------------------------------------------------------------------
   void _showCommentsSheet(BuildContext context, String postId, String authorName) {
     final commentController = TextEditingController();
+    String? replyingToCommentId;
+    String? replyingToAuthor;
     int selectedStars = 0;
     bool showStarPicker = false;
+    bool isLoadingComments = true;
+    bool initializedFetch = false;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         return StatefulBuilder(
-          builder: (context, setModalState) {
-            final comments = _postComments[postId] ?? [];
+          builder: (modalCtx, setModalState) {
+            if (!initializedFetch) {
+              initializedFetch = true;
+              _api.fetchPostComments(postId).then((fetched) {
+                if (mounted) {
+                  setState(() => _apiPostComments[postId] = fetched);
+                }
+                if (modalCtx.mounted) {
+                  setModalState(() => isLoadingComments = false);
+                }
+              }).catchError((_) {
+                if (modalCtx.mounted) setModalState(() => isLoadingComments = false);
+              });
+            }
+
+            final comments = _apiPostComments[postId] ?? const <PostCommentModel>[];
 
             return Container(
               padding: EdgeInsets.only(
-                bottom: MediaQuery.of(context).viewInsets.bottom,
+                bottom: MediaQuery.of(modalCtx).viewInsets.bottom,
               ),
               decoration: const BoxDecoration(
                 color: Colors.white,
@@ -1323,134 +1502,72 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                         ),
                         IconButton(
                           icon: const Icon(Icons.close, size: 20),
-                          onPressed: () => Navigator.pop(context),
+                          onPressed: () => Navigator.pop(modalCtx),
                         ),
                       ],
                     ),
                   ),
                   const Divider(height: 1),
 
-                  // Comment list
                   ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.45),
-                    child: comments.isEmpty
-                        ? const Center(
-                            child: Padding(
-                              padding: EdgeInsets.all(24.0),
-                              child: Text('No comments yet. Be the first to comment!', style: TextStyle(color: Colors.grey)),
-                            ),
+                    constraints: BoxConstraints(maxHeight: MediaQuery.of(modalCtx).size.height * 0.45),
+                    child: isLoadingComments
+                        ? const Padding(
+                            padding: EdgeInsets.all(28),
+                            child: Center(child: CircularProgressIndicator(color: Color(0xFF2563EB))),
                           )
-                        : ListView.separated(
-                            padding: const EdgeInsets.all(16),
-                            shrinkWrap: true,
-                            itemCount: comments.length,
-                            separatorBuilder: (_, __) => const SizedBox(height: 14),
-                            itemBuilder: (context, index) {
-                              final item = comments[index];
-                              return Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _buildSafeAvatar(
-                                    item['avatar']?.toString(),
-                                    item['author']?.toString() ?? 'U',
-                                    16,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFF1F5F9),
-                                        borderRadius: BorderRadius.circular(14),
-                                      ),
-                                      child: Column(
+                        : comments.isEmpty
+                            ? const Center(
+                                child: Padding(
+                                  padding: EdgeInsets.all(24.0),
+                                  child: Text('No comments yet. Be the first to comment!', style: TextStyle(color: Colors.grey)),
+                                ),
+                              )
+                            : ListView.separated(
+                                padding: const EdgeInsets.all(16),
+                                shrinkWrap: true,
+                                itemCount: comments.length,
+                                separatorBuilder: (_, __) => const SizedBox(height: 14),
+                                itemBuilder: (_, index) {
+                                  final item = comments[index];
+                                  return Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
-                                          Row(
-                                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                            children: [
-                                              Row(
-                                                children: [
-                                                  Text(
-                                                    item['author'] ?? 'User',
-                                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
-                                                  ),
-                                                  if ((int.tryParse(item['stars']?.toString() ?? '0') ?? 0) > 0) ...[
-                                                    const SizedBox(width: 6),
-                                                    Container(
-                                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                                                      decoration: BoxDecoration(
-                                                        gradient: const LinearGradient(
-                                                          colors: [Color(0xFFF59E0B), Color(0xFFD97706)],
-                                                        ),
-                                                        borderRadius: BorderRadius.circular(10),
-                                                      ),
-                                                      child: Row(
-                                                        mainAxisSize: MainAxisSize.min,
-                                                        children: [
-                                                          const Icon(Icons.star_rounded, color: Colors.white, size: 11),
-                                                          const SizedBox(width: 2),
-                                                          Text(
-                                                            '★ ${item['stars']}',
-                                                            style: const TextStyle(
-                                                              color: Colors.white,
-                                                              fontSize: 9.5,
-                                                              fontWeight: FontWeight.bold,
-                                                            ),
-                                                          ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ],
+                                          _buildSafeAvatar(item.authorAvatar, item.authorName, 16),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFF1F5F9),
+                                                borderRadius: BorderRadius.circular(14),
                                               ),
-                                              Text(
-                                                item['time'] ?? 'Just now',
-                                                style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            item['text'] ?? '',
-                                            style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          InkWell(
-                                            onTap: () {
-                                              setModalState(() {
-                                                final supported = item['supported'] == 'true';
-                                                final count = int.tryParse(item['supports'] ?? '0') ?? 0;
-                                                item['supported'] = supported ? 'false' : 'true';
-                                                item['supports'] = (supported ? (count > 0 ? count - 1 : 0) : count + 1).toString();
-                                              });
-                                            },
-                                            borderRadius: BorderRadius.circular(12),
-                                            child: Padding(
-                                              padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
                                                 children: [
-                                                  Icon(
-                                                    item['supported'] == 'true'
-                                                        ? Icons.volunteer_activism_rounded
-                                                        : Icons.volunteer_activism_outlined,
-                                                    size: 14,
-                                                    color: item['supported'] == 'true'
-                                                        ? const Color(0xFF7F32FF)
-                                                        : const Color(0xFF64748B),
+                                                  Row(
+                                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                                    children: [
+                                                      Text(item.authorName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                                                      Text(_timeAgo(item.createdAt), style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10)),
+                                                    ],
                                                   ),
-                                                  const SizedBox(width: 4),
-                                                  Text(
-                                                    (int.tryParse(item['supports'] ?? '0') ?? 0) > 0
-                                                        ? 'Support (${item['supports']})'
-                                                        : 'Support',
-                                                    style: TextStyle(
-                                                      fontSize: 11.5,
-                                                      fontWeight: FontWeight.w600,
-                                                      color: item['supported'] == 'true'
-                                                          ? const Color(0xFF7F32FF)
-                                                          : const Color(0xFF64748B),
+                                                  const SizedBox(height: 4),
+                                                  Text(item.content, style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B))),
+                                                  const SizedBox(height: 6),
+                                                  InkWell(
+                                                    onTap: () {
+                                                      setModalState(() {
+                                                        replyingToCommentId = item.id;
+                                                        replyingToAuthor = item.authorName;
+                                                      });
+                                                    },
+                                                    child: const Text(
+                                                      'Reply',
+                                                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
                                                     ),
                                                   ),
                                                 ],
@@ -1459,15 +1576,73 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                                           ),
                                         ],
                                       ),
-                                    ),
-                                  ),
-                                ],
-                              );
-                            },
-                          ),
+                                      if (item.replies.isNotEmpty)
+                                        Padding(
+                                          padding: const EdgeInsets.only(left: 42, top: 8),
+                                          child: Column(
+                                            children: item.replies.map((reply) => Container(
+                                                  margin: const EdgeInsets.only(bottom: 6),
+                                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(0xFFF8FAFC),
+                                                    borderRadius: BorderRadius.circular(12),
+                                                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                                                  ),
+                                                  child: Row(
+                                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                                    children: [
+                                                      _buildSafeAvatar(reply.authorAvatar, reply.authorName, 12),
+                                                      const SizedBox(width: 8),
+                                                      Expanded(
+                                                        child: Column(
+                                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                                          children: [
+                                                            Row(
+                                                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                                              children: [
+                                                                Text(reply.authorName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5)),
+                                                                Text(_timeAgo(reply.createdAt), style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 9.5)),
+                                                              ],
+                                                            ),
+                                                            const SizedBox(height: 2),
+                                                            Text(reply.content, style: const TextStyle(fontSize: 12, color: Color(0xFF334155))),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                )).toList(),
+                                          ),
+                                        ),
+                                    ],
+                                  );
+                                },
+                              ),
                   ),
 
-                  // Star Gift Selection Row
+                  if (replyingToCommentId != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      color: const Color(0xFFEFF6FF),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Replying to ${replyingToAuthor ?? 'comment'}',
+                              style: const TextStyle(fontSize: 12, color: Color(0xFF1D4ED8), fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          InkWell(
+                            onTap: () => setModalState(() {
+                              replyingToCommentId = null;
+                              replyingToAuthor = null;
+                            }),
+                            child: const Icon(Icons.close, size: 16, color: Color(0xFF1D4ED8)),
+                          ),
+                        ],
+                      ),
+                    ),
+
                   if (showStarPicker)
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -1476,10 +1651,7 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                         children: [
                           const Icon(Icons.stars_rounded, color: Color(0xFFF59E0B), size: 20),
                           const SizedBox(width: 8),
-                          const Text(
-                            'Gift Stars:',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF92400E)),
-                          ),
+                          const Text('Gift Stars:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF92400E))),
                           const SizedBox(width: 8),
                           Expanded(
                             child: SingleChildScrollView(
@@ -1514,12 +1686,11 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                       ),
                     ),
 
-                  // Add comment input row
+                  const Divider(height: 1),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                     child: Row(
                       children: [
-                        // Star gift trigger button
                         IconButton(
                           style: IconButton.styleFrom(
                             backgroundColor: selectedStars > 0 ? const Color(0xFFF59E0B) : const Color(0xFFF1F5F9),
@@ -1541,9 +1712,11 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                           child: TextField(
                             controller: commentController,
                             decoration: InputDecoration(
-                              hintText: selectedStars > 0
-                                  ? 'Write comment with ★ $selectedStars Stars...'
-                                  : 'Write a comment on SkayHigh...',
+                              hintText: replyingToAuthor != null
+                                  ? 'Write a reply to $replyingToAuthor...'
+                                  : (selectedStars > 0
+                                      ? 'Write comment with ★ $selectedStars Stars...'
+                                      : 'Write a comment on SkayHigh...'),
                               hintStyle: const TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
                               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                               filled: true,
@@ -1562,27 +1735,39 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                             foregroundColor: Colors.white,
                           ),
                           icon: const Icon(Icons.send_rounded, size: 18),
-                          onPressed: () {
+                          onPressed: () async {
                             final text = commentController.text.trim();
-                            if (text.isNotEmpty) {
-                              final appState = Provider.of<AppState>(context, listen: false);
-                              final author = appState.currentUser?.displayName ?? 'You';
-                              final avatar = appState.currentUser?.avatarUrl ?? '';
-                              setState(() {
-                                _postComments.putIfAbsent(postId, () => []);
-                                _postComments[postId]!.insert(0, {
-                                  'author': author,
-                                  'avatar': avatar,
-                                  'time': 'Just now',
-                                  'text': text,
-                                  'stars': selectedStars.toString(),
-                                });
-                              });
-                              setModalState(() {
-                                selectedStars = 0;
-                                showStarPicker = false;
-                              });
-                              commentController.clear();
+                            if (text.isEmpty) return;
+                            final appState = Provider.of<AppState>(context, listen: false);
+                            final token = appState.currentUser?.token ?? '';
+                            if (token.isEmpty || token.startsWith('demo-')) return;
+
+                            commentController.clear();
+                            if (replyingToCommentId != null) {
+                              final parentId = replyingToCommentId!;
+                              final reply = await _api.addCommentReply(token, postId, parentId, text);
+                              if (reply != null) {
+                                final refreshed = await _api.fetchPostComments(postId);
+                                if (mounted) setState(() => _apiPostComments[postId] = refreshed);
+                                if (modalCtx.mounted) {
+                                  setModalState(() {
+                                    replyingToCommentId = null;
+                                    replyingToAuthor = null;
+                                  });
+                                }
+                              }
+                            } else {
+                              final created = await _api.addPostComment(token, postId, text);
+                              if (created != null) {
+                                final refreshed = await _api.fetchPostComments(postId);
+                                if (mounted) setState(() => _apiPostComments[postId] = refreshed);
+                                if (modalCtx.mounted) {
+                                  setModalState(() {
+                                    selectedStars = 0;
+                                    showStarPicker = false;
+                                  });
+                                }
+                              }
                             }
                           },
                         ),
@@ -1599,9 +1784,11 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
   }
 
   // ---------------------------------------------------------------------------
-  // 8. POST MORE OPTIONS SHEET
+  // 8. POST MORE OPTIONS SHEET (with Edit / Delete for own posts)
   // ---------------------------------------------------------------------------
-  void _showPostOptionsSheet(BuildContext context, String postId, String authorName, String content) {
+  void _showPostOptionsSheet(BuildContext context, String postId, String authorId, String authorName, String content) {
+    final currentUserId = Provider.of<AppState>(context, listen: false).currentUser?.userId ?? '';
+    final isOwnPost = currentUserId.isNotEmpty && currentUserId == authorId;
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
@@ -1617,6 +1804,51 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                   const SizedBox(height: 10),
                   Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade300, borderRadius: BorderRadius.circular(2))),
                   const SizedBox(height: 10),
+                  if (isOwnPost) ...[
+                    ListTile(
+                      leading: const Icon(Icons.edit_outlined, color: Color(0xFF2563EB)),
+                      title: const Text('Edit Post'),
+                      onTap: () async {
+                        Navigator.pop(sheetCtx);
+                        final editCtrl = TextEditingController(text: content);
+                        final updatedText = await showDialog<String>(
+                          context: this.context,
+                          builder: (dCtx) => AlertDialog(
+                            title: const Text('Edit Post'),
+                            content: TextField(
+                              controller: editCtrl,
+                              maxLines: 4,
+                              decoration: const InputDecoration(border: OutlineInputBorder(), hintText: 'Update your post...'),
+                            ),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('Cancel')),
+                              FilledButton(onPressed: () => Navigator.pop(dCtx, editCtrl.text.trim()), child: const Text('Save')),
+                            ],
+                          ),
+                        );
+                        editCtrl.dispose();
+                        if (updatedText != null && updatedText.isNotEmpty && mounted) {
+                          final token = Provider.of<AppState>(this.context, listen: false).currentUser?.token ?? '';
+                          if (token.isNotEmpty) {
+                            final ok = await _api.updatePost(token, postId, content: updatedText);
+                            if (ok) await _loadFeed();
+                          }
+                        }
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                      title: const Text('Delete Post', style: TextStyle(color: Colors.redAccent)),
+                      onTap: () async {
+                        Navigator.pop(sheetCtx);
+                        final token = Provider.of<AppState>(this.context, listen: false).currentUser?.token ?? '';
+                        if (token.isNotEmpty) {
+                          final ok = await _api.deletePost(token, postId);
+                          if (ok) await _loadFeed();
+                        }
+                      },
+                    ),
+                  ],
                   ListTile(
                     leading: const Icon(Icons.translate, color: Color(0xFF2563EB)),
                     title: const Text('Translate with SkayHigh AI'),

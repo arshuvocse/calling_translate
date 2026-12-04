@@ -26,6 +26,11 @@ class AppUser {
     this.isFollowing = false,
     this.isFriend = false,
     this.friendRequestStatus = 'None',
+    this.phoneNumber,
+    this.distanceKm,
+    this.latitude,
+    this.longitude,
+    this.role,
     this.profession,
     this.company,
     this.skillsJson,
@@ -57,6 +62,11 @@ class AppUser {
   final bool isFollowing;
   final bool isFriend;
   final String friendRequestStatus;
+  final String? phoneNumber;
+  final double? distanceKm;
+  final double? latitude;
+  final double? longitude;
+  final String? role;
   final String? profession;
   final String? company;
   final String? skillsJson;
@@ -88,6 +98,11 @@ class AppUser {
     isFollowing: json['isFollowing'] == true,
     isFriend: json['isFriend'] == true,
     friendRequestStatus: json['friendRequestStatus']?.toString() ?? 'None',
+    phoneNumber: json['phoneNumber']?.toString(),
+    distanceKm: (json['distanceKm'] as num?)?.toDouble(),
+    latitude: (json['latitude'] as num?)?.toDouble(),
+    longitude: (json['longitude'] as num?)?.toDouble(),
+    role: json['role']?.toString(),
     profession: json['profession']?.toString(),
     company: json['company']?.toString(),
     skillsJson: json['skillsJson']?.toString(),
@@ -126,6 +141,9 @@ class AuthUser {
     required this.token,
     this.username,
     this.avatarUrl,
+    this.phoneNumber,
+    this.isVerified = false,
+    this.role = 'User',
     this.preferredSourceLanguage = 'bn-BD',
     this.preferredTargetLanguage = 'en-US',
   });
@@ -136,8 +154,13 @@ class AuthUser {
   final String token;
   final String? username;
   final String? avatarUrl;
+  final String? phoneNumber;
+  final bool isVerified;
+  final String role;
   final String preferredSourceLanguage;
   final String preferredTargetLanguage;
+
+  bool get isAdmin => role.toLowerCase() == 'admin';
 
   factory AuthUser.fromJson(Map<String, dynamic> json) => AuthUser(
     userId: json['userId']?.toString() ?? '',
@@ -145,7 +168,10 @@ class AuthUser {
     email: json['email']?.toString() ?? '',
     token: json['token']?.toString() ?? '',
     username: json['username']?.toString(),
-    avatarUrl: json['avatarUrl']?.toString() ?? json['avatar']?.toString(),
+    avatarUrl: _sanitizeAvatarUrl(json['avatarUrl'] ?? json['avatar']),
+    phoneNumber: json['phoneNumber']?.toString(),
+    isVerified: json['isVerified'] == true,
+    role: json['role']?.toString() ?? 'User',
     preferredSourceLanguage: json['preferredSourceLanguage']?.toString() ?? 'bn-BD',
     preferredTargetLanguage: json['preferredTargetLanguage']?.toString() ?? 'en-US',
   );
@@ -157,6 +183,9 @@ class AuthUser {
     'token': token,
     'username': username,
     'avatarUrl': avatarUrl,
+    'phoneNumber': phoneNumber,
+    'isVerified': isVerified,
+    'role': role,
     'preferredSourceLanguage': preferredSourceLanguage,
     'preferredTargetLanguage': preferredTargetLanguage,
   };
@@ -183,6 +212,7 @@ class ChatMessage {
     this.voiceDurationSeconds,
     this.fileName,
     this.fileSize,
+    this.recipientPhone,
   });
 
   final String id;
@@ -204,6 +234,7 @@ class ChatMessage {
   final int? voiceDurationSeconds;
   final String? fileName;
   final int? fileSize;
+  final String? recipientPhone;
 
   factory ChatMessage.fromMap(Map<Object?, Object?> map) => ChatMessage(
     id: _stringValue(map, 'id') ?? '',
@@ -225,6 +256,7 @@ class ChatMessage {
     voiceDurationSeconds: int.tryParse(_stringValue(map, 'voiceDurationSeconds') ?? ''),
     fileName: _stringValue(map, 'fileName'),
     fileSize: int.tryParse(_stringValue(map, 'fileSize') ?? ''),
+    recipientPhone: _stringValue(map, 'recipientPhone'),
   );
 
   Map<String, dynamic> toMap() => {
@@ -247,6 +279,7 @@ class ChatMessage {
     'voiceDurationSeconds': voiceDurationSeconds,
     'fileName': fileName,
     'fileSize': fileSize,
+    'recipientPhone': recipientPhone,
   };
 
   static String? _stringValue(Map<Object?, Object?> map, String key) {
@@ -415,8 +448,10 @@ class PostModel {
     required this.likesCount,
     required this.commentsCount,
     required this.sharesCount,
+    this.viewsCount = 0,
     this.userReaction,
     this.isSaved = false,
+    this.isVerified = false,
     required this.createdAt,
     this.translatedText,
   });
@@ -441,8 +476,10 @@ class PostModel {
   int likesCount;
   int commentsCount;
   int sharesCount;
+  int viewsCount;
   String? userReaction;
   bool isSaved;
+  final bool isVerified;
   final DateTime createdAt;
   String? translatedText;
 
@@ -451,10 +488,10 @@ class PostModel {
     channelId: json['channelId']?.toString(),
     authorId: json['authorId']?.toString() ?? '',
     authorName: json['authorName']?.toString() ?? 'Creator',
-    authorAvatar: json['authorAvatar']?.toString() ?? 'https://i.pravatar.cc/150?img=3',
+    authorAvatar: _sanitizeAvatarUrl(json['authorAvatar']) ?? '',
     channelName: json['channelName']?.toString(),
     channelHandle: json['channelHandle']?.toString(),
-    channelAvatar: json['channelAvatar']?.toString(),
+    channelAvatar: _sanitizeAvatarUrl(json['channelAvatar']),
     content: json['content']?.toString() ?? '',
     imageUrl: json['imageUrl']?.toString(),
     mediaUrlsJson: json['mediaUrlsJson']?.toString(),
@@ -467,8 +504,10 @@ class PostModel {
     likesCount: (json['likesCount'] as num?)?.toInt() ?? 0,
     commentsCount: (json['commentsCount'] as num?)?.toInt() ?? 0,
     sharesCount: (json['sharesCount'] as num?)?.toInt() ?? 0,
+    viewsCount: (json['viewsCount'] as num?)?.toInt() ?? 0,
     userReaction: json['userReaction']?.toString(),
     isSaved: json['isSaved'] == true,
+    isVerified: json['isVerified'] == true,
     createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ?? DateTime.now(),
     translatedText: json['translatedText']?.toString(),
   );
@@ -569,6 +608,7 @@ class QuickVideoModel {
     this.isLiked = false,
     this.isSaved = false,
     this.isFollowing = false,
+    this.isVerified = false,
     required this.createdAt,
   });
 
@@ -593,6 +633,7 @@ class QuickVideoModel {
   bool isLiked;
   bool isSaved;
   bool isFollowing;
+  final bool isVerified;
   final DateTime createdAt;
 
   factory QuickVideoModel.fromJson(Map<String, dynamic> json) => QuickVideoModel(
@@ -600,7 +641,7 @@ class QuickVideoModel {
     authorId: json['authorId']?.toString() ?? '',
     channelId: json['channelId']?.toString(),
     authorName: json['authorName']?.toString() ?? (json['author']?.toString() ?? 'Creator'),
-    authorAvatar: json['authorAvatar']?.toString() ?? (json['avatar']?.toString() ?? 'https://i.pravatar.cc/150?img=3'),
+    authorAvatar: _sanitizeAvatarUrl(json['authorAvatar'] ?? json['avatar']) ?? '',
     channelName: json['channelName']?.toString(),
     channelHandle: json['channelHandle']?.toString(),
     title: json['title']?.toString() ?? 'Quick Video',
@@ -617,6 +658,7 @@ class QuickVideoModel {
     isLiked: json['isLiked'] == true,
     isSaved: json['isSaved'] == true,
     isFollowing: json['isFollowing'] == true,
+    isVerified: json['isVerified'] == true,
     createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ?? DateTime.now(),
   );
 }
@@ -1363,16 +1405,37 @@ class VideoCommentModel {
     required this.id,
     required this.commentText,
     required this.createdAt,
+    this.userId = '',
+    this.userName = 'User',
+    this.userAvatar,
+    this.parentCommentId,
+    this.likesCount = 0,
+    this.replies = const [],
   });
 
   final String id;
   final String commentText;
   final DateTime createdAt;
+  final String userId;
+  final String userName;
+  final String? userAvatar;
+  final String? parentCommentId;
+  final int likesCount;
+  final List<VideoCommentModel> replies;
 
   factory VideoCommentModel.fromJson(Map<String, dynamic> json) => VideoCommentModel(
     id: json['id']?.toString() ?? '',
     commentText: json['commentText']?.toString() ?? '',
     createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ?? DateTime.now(),
+    userId: json['userId']?.toString() ?? '',
+    userName: json['userName']?.toString() ?? json['authorName']?.toString() ?? 'User',
+    userAvatar: _sanitizeAvatarUrl(json['userAvatar'] ?? json['authorAvatar']),
+    parentCommentId: json['parentCommentId']?.toString(),
+    likesCount: (json['likesCount'] as num?)?.toInt() ?? 0,
+    replies: (json['replies'] as List<dynamic>?)
+            ?.map((r) => VideoCommentModel.fromJson(r as Map<String, dynamic>))
+            .toList() ??
+        const [],
   );
 }
 
@@ -1707,6 +1770,9 @@ class StoryItemModel {
     this.caption,
     required this.durationSeconds,
     required this.viewsCount,
+    this.likesCount = 0,
+    this.isLiked = false,
+    this.repliesCount = 0,
     required this.createdAt,
     required this.expiresAt,
   });
@@ -1722,6 +1788,9 @@ class StoryItemModel {
   final String? caption;
   final int durationSeconds;
   final int viewsCount;
+  final int likesCount;
+  final bool isLiked;
+  final int repliesCount;
   final DateTime createdAt;
   final DateTime expiresAt;
 
@@ -1729,7 +1798,7 @@ class StoryItemModel {
     id: json['id']?.toString() ?? '',
     authorId: json['authorId']?.toString() ?? '',
     authorName: json['authorName']?.toString() ?? 'Creator',
-    authorAvatar: json['authorAvatar']?.toString(),
+    authorAvatar: _sanitizeAvatarUrl(json['authorAvatar']),
     mediaUrl: json['mediaUrl']?.toString() ?? '',
     mediaType: json['mediaType']?.toString() ?? 'image',
     musicTitle: json['musicTitle']?.toString(),
@@ -1737,6 +1806,9 @@ class StoryItemModel {
     caption: json['caption']?.toString(),
     durationSeconds: (json['durationSeconds'] as num?)?.toInt() ?? 5,
     viewsCount: (json['viewsCount'] as num?)?.toInt() ?? 0,
+    likesCount: (json['likesCount'] as num?)?.toInt() ?? 0,
+    isLiked: json['isLiked'] == true,
+    repliesCount: (json['repliesCount'] as num?)?.toInt() ?? 0,
     createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ?? DateTime.now(),
     expiresAt: DateTime.tryParse(json['expiresAt']?.toString() ?? '') ?? DateTime.now().add(const Duration(hours: 24)),
   );

@@ -21,6 +21,11 @@ class PageItemModel {
   final String category;
   final String latestPost;
   final bool hasLeafBadge;
+  final bool isVerified;
+  final bool isAdmin;
+  final bool isFollowing;
+  final int viewsCount;
+  final int postsCount;
 
   PageItemModel({
     required this.id,
@@ -32,6 +37,11 @@ class PageItemModel {
     required this.category,
     required this.latestPost,
     this.hasLeafBadge = false,
+    this.isVerified = false,
+    this.isAdmin = false,
+    this.isFollowing = false,
+    this.viewsCount = 0,
+    this.postsCount = 0,
   });
 }
 
@@ -133,27 +143,42 @@ class _PagesScreenState extends State<PagesScreen> {
   Future<void> _loadChannelsFromApi() async {
     try {
       final appState = Provider.of<AppState>(context, listen: false);
-      final channels = await appState.api.fetchChannels();
-      if (channels.isNotEmpty && mounted) {
+      final token = appState.currentUser?.token;
+      final myPagesRaw = await appState.api.fetchSocialPages(token: token, myOnly: true);
+      final discoverRaw = await appState.api.fetchSocialPages(token: token);
+      if (!mounted) return;
+      if (myPagesRaw.isNotEmpty || discoverRaw.isNotEmpty) {
+        PageItemModel mapPage(Map<String, dynamic> j) {
+          final name = j['name']?.toString() ?? 'Page';
+          return PageItemModel(
+            id: j['id']?.toString() ?? '',
+            name: name,
+            avatarUrl: j['avatarUrl']?.toString(),
+            initials: name.length >= 2 ? name.substring(0, 2).toUpperCase() : 'PG',
+            initialsBgColor: const Color(0xFF2563EB),
+            followersCount: '${j['followersCount'] ?? 0} followers',
+            category: j['category']?.toString() ?? 'Business',
+            latestPost: (j['description']?.toString().isNotEmpty == true)
+                ? j['description'].toString()
+                : (j['bio']?.toString() ?? 'Welcome to our official page!'),
+            isVerified: j['isVerified'] == true,
+            isAdmin: j['isAdmin'] == true,
+            isFollowing: j['isFollowing'] == true,
+            viewsCount: (j['viewsCount'] as num?)?.toInt() ?? 0,
+            postsCount: (j['postsCount'] as num?)?.toInt() ?? 0,
+          );
+        }
+
         setState(() {
-          for (final c in channels) {
-            if (!_yourPages.any((existing) => existing.id == c.id)) {
-              _yourPages.insert(
-                0,
-                PageItemModel(
-                  id: c.id,
-                  name: c.name,
-                  avatarUrl: c.avatarUrl,
-                  initials: c.name.length >= 2 ? c.name.substring(0, 2).toUpperCase() : 'PG',
-                  initialsBgColor: const Color(0xFF2563EB),
-                  followersCount: '${c.subscribersCount} followers',
-                  category: c.category,
-                  latestPost: (c.description != null && c.description!.isNotEmpty)
-                      ? 'Latest: ${c.description}'
-                      : 'Latest: Welcome to our official page!',
-                ),
-              );
-            }
+          if (myPagesRaw.isNotEmpty) {
+            _yourPages
+              ..clear()
+              ..addAll(myPagesRaw.map(mapPage));
+          }
+          if (discoverRaw.isNotEmpty) {
+            _discoverPages
+              ..clear()
+              ..addAll(discoverRaw.map(mapPage));
           }
         });
       }
@@ -934,6 +959,7 @@ class _PagesScreenState extends State<PagesScreen> {
   // ---------------------------------------------------------------------------
   void _showCreatePageDialog(BuildContext context) {
     final nameController = TextEditingController();
+    final descController = TextEditingController();
     String category = 'Business';
 
     showModalBottomSheet(
@@ -993,6 +1019,22 @@ class _PagesScreenState extends State<PagesScreen> {
                       ),
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: descController,
+                    maxLines: 2,
+                    decoration: InputDecoration(
+                      labelText: 'Page Description',
+                      labelStyle: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                      hintText: 'Tell visitors what this page is about...',
+                      filled: true,
+                      fillColor: const Color(0xFFF8FAFC),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 16),
 
                   const Text(
@@ -1026,10 +1068,36 @@ class _PagesScreenState extends State<PagesScreen> {
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
-                      onPressed: () {
+                      onPressed: () async {
                         final name = nameController.text.trim();
                         if (name.isEmpty) return;
+                        final desc = descController.text.trim();
                         Navigator.pop(ctx);
+
+                        final appState = Provider.of<AppState>(context, listen: false);
+                        final messenger = ScaffoldMessenger.of(context);
+                        final token = appState.currentUser?.token;
+                        if (token != null && !token.startsWith('demo-')) {
+                          final handle = '@${name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '')}';
+                          final created = await appState.api.createSocialPage(
+                            token,
+                            name: name,
+                            handle: handle,
+                            category: category,
+                            description: desc.isNotEmpty ? desc : 'Official page for $name',
+                          );
+                          await _loadChannelsFromApi();
+                          if (!mounted) return;
+                          messenger.showSnackBar(
+                            SnackBar(
+                              backgroundColor: created != null ? const Color(0xFF10B981) : Colors.redAccent,
+                              content: Text(created != null
+                                  ? 'Page "$name" published & saved!'
+                                  : 'Failed to publish page.'),
+                            ),
+                          );
+                          return;
+                        }
 
                         setState(() {
                           _yourPages.insert(
@@ -1042,28 +1110,10 @@ class _PagesScreenState extends State<PagesScreen> {
                               followersCount: '0 followers',
                               category: category,
                               latestPost: 'Latest: Welcome to our new official page! 🎉',
+                              isAdmin: true,
                             ),
                           );
                         });
-
-                        final appState = Provider.of<AppState>(context, listen: false);
-                        final token = appState.currentUser?.token;
-                        if (token != null) {
-                          final handle = '@${name.toLowerCase().replaceAll(RegExp(r'\s+'), '')}';
-                          appState.api.createChannel(
-                            token,
-                            name: name,
-                            handle: handle,
-                            category: category,
-                          );
-                        }
-
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            backgroundColor: const Color(0xFF10B981),
-                            content: Text('Page "$name" published successfully!'),
-                          ),
-                        );
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF2563EB),
@@ -1085,44 +1135,199 @@ class _PagesScreenState extends State<PagesScreen> {
     );
   }
 
-  void _showManageModal(BuildContext context) {
+  void _showManageModal(BuildContext context, {PageItemModel? targetPage}) {
+    final page = targetPage ?? (_yourPages.isNotEmpty ? _yourPages.first : null);
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) {
-        return Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Manage Your Pages', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 8),
-              const Text('Switch profiles, manage roles, configure ads, and schedule posts.', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-              const SizedBox(height: 16),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.switch_account_rounded, color: Color(0xFF2563EB)),
-                title: const Text('Switch Acting Profile'),
-                subtitle: const Text('Interact as your business page'),
-                onTap: () => Navigator.pop(ctx),
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.campaign_rounded, color: Color(0xFFE11D48)),
-                title: const Text('Ad Center & Promotions'),
-                subtitle: const Text('Run ads and reach new clients'),
-                onTap: () => Navigator.pop(ctx),
-              ),
-            ],
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  page != null ? 'Page Admin Panel: ${page.name}' : 'Manage Your Pages',
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 6),
+                const Text('Edit page info, manage admins, publish posts, and view insights.', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                const SizedBox(height: 16),
+                if (page != null) ...[
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.edit_outlined, color: Color(0xFF2563EB)),
+                    title: const Text('Edit Page Name & Description'),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _showEditPageDialog(context, page);
+                    },
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.admin_panel_settings_outlined, color: Color(0xFF7C3AED)),
+                    title: const Text('Manage Page Admins & Roles'),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _showPageAdminsSheet(context, page);
+                    },
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.bar_chart_rounded, color: Color(0xFF059669)),
+                    title: const Text('Page Insights & Analytics'),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _showInsightsModal(context, targetPage: page);
+                    },
+                  ),
+                ],
+              ],
+            ),
           ),
         );
       },
     );
   }
 
-  void _showInsightsModal(BuildContext context) {
+  Future<void> _showEditPageDialog(BuildContext context, PageItemModel page) async {
+    final nameCtrl = TextEditingController(text: page.name);
+    final descCtrl = TextEditingController(text: page.latestPost);
+    final appState = Provider.of<AppState>(context, listen: false);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dCtx) => AlertDialog(
+        title: const Text('Edit Page Info'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Page Name', border: OutlineInputBorder())),
+            const SizedBox(height: 10),
+            TextField(controller: descCtrl, maxLines: 3, decoration: const InputDecoration(labelText: 'Description / Bio', border: OutlineInputBorder())),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dCtx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dCtx, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (saved == true && mounted) {
+      final token = appState.currentUser?.token ?? '';
+      if (token.isNotEmpty && !token.startsWith('demo-') && !page.id.startsWith('page-')) {
+        await appState.api.updateSocialPage(
+          token,
+          page.id,
+          name: nameCtrl.text.trim(),
+          description: descCtrl.text.trim(),
+        );
+        await _loadChannelsFromApi();
+      }
+    }
+    nameCtrl.dispose();
+    descCtrl.dispose();
+  }
+
+  Future<void> _showPageAdminsSheet(BuildContext context, PageItemModel page) async {
+    final appState = Provider.of<AppState>(context, listen: false);
+    final token = appState.currentUser?.token ?? '';
+    List<Map<String, dynamic>> admins = [];
+    if (token.isNotEmpty && !token.startsWith('demo-') && !page.id.startsWith('page-')) {
+      admins = await appState.api.fetchPageAdmins(token, page.id);
+    }
+    if (!context.mounted) return;
+    final userIdCtrl = TextEditingController();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (sCtx) => StatefulBuilder(
+        builder: (sCtx, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(sCtx).viewInsets.bottom + 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Page Admins — ${page.name}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 12),
+              if (admins.isEmpty)
+                const Text('Owner only (no extra admins assigned).', style: TextStyle(color: Colors.grey))
+              else
+                ...admins.map((a) => ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(a['displayName']?.toString() ?? a['userId']?.toString() ?? 'Admin'),
+                      subtitle: Text('Role: ${a['role'] ?? 'Admin'}'),
+                      trailing: a['role']?.toString().toLowerCase() == 'owner'
+                          ? const Chip(label: Text('Owner'))
+                          : IconButton(
+                              icon: const Icon(Icons.remove_circle_outline, color: Colors.redAccent),
+                              onPressed: () async {
+                                final uid = a['userId']?.toString() ?? '';
+                                if (uid.isNotEmpty && token.isNotEmpty) {
+                                  final ok = await appState.api.removePageAdmin(token, page.id, uid);
+                                  if (ok) {
+                                    admins.removeWhere((x) => x['userId']?.toString() == uid);
+                                    setSheetState(() {});
+                                  }
+                                }
+                              },
+                            ),
+                    )),
+              const Divider(),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: userIdCtrl,
+                      decoration: const InputDecoration(
+                        hintText: 'User ID (GUID) to promote as Admin',
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    onPressed: () async {
+                      final uid = userIdCtrl.text.trim();
+                      if (uid.isEmpty || token.isEmpty) return;
+                      final ok = await appState.api.addPageAdmin(token, page.id, uid);
+                      if (ok) {
+                        admins = await appState.api.fetchPageAdmins(token, page.id);
+                        userIdCtrl.clear();
+                        setSheetState(() {});
+                      }
+                    },
+                    child: const Text('Add'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    ).whenComplete(userIdCtrl.dispose);
+  }
+
+  Future<void> _showInsightsModal(BuildContext context, {PageItemModel? targetPage}) async {
+    final page = targetPage ?? (_yourPages.isNotEmpty ? _yourPages.first : null);
+    Map<String, dynamic>? insights;
+    if (page != null && !page.id.startsWith('page-')) {
+      final appState = Provider.of<AppState>(context, listen: false);
+      final token = appState.currentUser?.token ?? '';
+      if (token.isNotEmpty && !token.startsWith('demo-')) {
+        insights = await appState.api.fetchPageInsights(token, page.id);
+      }
+    }
+    if (!context.mounted) return;
+    final reach = insights?['reach'] ?? page?.viewsCount ?? 0;
+    final followers = insights?['followersCount'] ?? page?.followersCount ?? '0';
+    final postsCount = insights?['postsCount'] ?? page?.postsCount ?? 0;
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.white,
@@ -1135,6 +1340,8 @@ class _PagesScreenState extends State<PagesScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text('Page Insights & Analytics', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              if (page != null)
+                Text(page.name, style: const TextStyle(color: Color(0xFF64748B), fontSize: 12)),
               const SizedBox(height: 16),
               Row(
                 children: [
@@ -1147,12 +1354,11 @@ class _PagesScreenState extends State<PagesScreen> {
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
-                          Text('Post Reach', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
-                          SizedBox(height: 4),
-                          Text('148.2K', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: Color(0xFF2563EB))),
-                          SizedBox(height: 2),
-                          Text('+24% this week', style: TextStyle(color: Color(0xFF10B981), fontSize: 10, fontWeight: FontWeight.bold)),
+                        children: [
+                          const Text('Post Reach', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
+                          const SizedBox(height: 4),
+                          Text('$reach', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: Color(0xFF2563EB))),
+                          Text('$postsCount posts published', style: const TextStyle(color: Color(0xFF10B981), fontSize: 10, fontWeight: FontWeight.bold)),
                         ],
                       ),
                     ),
@@ -1167,12 +1373,11 @@ class _PagesScreenState extends State<PagesScreen> {
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
-                          Text('Page Views', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
-                          SizedBox(height: 4),
-                          Text('39.5K', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: Color(0xFF059669))),
-                          SizedBox(height: 2),
-                          Text('+18% engagement', style: TextStyle(color: Color(0xFF10B981), fontSize: 10, fontWeight: FontWeight.bold)),
+                        children: [
+                          const Text('Page Views', style: TextStyle(color: Color(0xFF64748B), fontSize: 11)),
+                          const SizedBox(height: 4),
+                          Text('$followers followers', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Color(0xFF059669))),
+                          const Text('Live SQL Analytics', style: TextStyle(color: Color(0xFF10B981), fontSize: 10, fontWeight: FontWeight.bold)),
                         ],
                       ),
                     ),
@@ -1205,25 +1410,46 @@ class _PagesScreenState extends State<PagesScreen> {
               ListTile(
                 leading: const Icon(Icons.edit_outlined, color: Color(0xFF0F172A)),
                 title: const Text('Edit Page Info'),
-                onTap: () => Navigator.pop(ctx),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _showEditPageDialog(context, page);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.admin_panel_settings_outlined, color: Color(0xFF7C3AED)),
+                title: const Text('Manage Page Admins'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _showPageAdminsSheet(context, page);
+                },
               ),
               ListTile(
                 leading: const Icon(Icons.bar_chart_rounded, color: Color(0xFF0F172A)),
                 title: const Text('View Insights'),
                 onTap: () {
                   Navigator.pop(ctx);
-                  _showInsightsModal(context);
+                  _showInsightsModal(context, targetPage: page);
                 },
               ),
               ListTile(
                 leading: const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
                 title: const Text('Delete Page', style: TextStyle(color: Colors.redAccent)),
-                onTap: () {
+                onTap: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  final appState = Provider.of<AppState>(context, listen: false);
                   Navigator.pop(ctx);
-                  setState(() => _yourPages.removeWhere((p) => p.id == page.id));
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Removed ${page.name}')),
-                  );
+                  final token = appState.currentUser?.token ?? '';
+                  if (token.isNotEmpty && !token.startsWith('demo-') && !page.id.startsWith('page-')) {
+                    await appState.api.deleteSocialPage(token, page.id);
+                    await _loadChannelsFromApi();
+                  } else {
+                    setState(() => _yourPages.removeWhere((p) => p.id == page.id));
+                  }
+                  if (mounted) {
+                    messenger.showSnackBar(
+                      SnackBar(content: Text('Removed ${page.name}')),
+                    );
+                  }
                 },
               ),
             ],
@@ -1328,11 +1554,16 @@ class _PagesScreenState extends State<PagesScreen> {
                               actions: [
                                 TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('Cancel')),
                                 ElevatedButton(
-                                  onPressed: () {
+                                  onPressed: () async {
                                     final text = postCtrl.text.trim();
                                     if (text.isEmpty) return;
                                     Navigator.pop(dCtx);
-                                    if (mounted) {
+                                    final appState = Provider.of<AppState>(rootCtx, listen: false);
+                                    final token = appState.currentUser?.token ?? '';
+                                    if (token.isNotEmpty && !token.startsWith('demo-') && !page.id.startsWith('page-')) {
+                                      await appState.api.createPagePost(token, page.id, content: text);
+                                      await _loadChannelsFromApi();
+                                    } else if (mounted) {
                                       setState(() {
                                         final idx = _yourPages.indexWhere((p) => p.id == page.id);
                                         if (idx >= 0) {
@@ -1346,9 +1577,13 @@ class _PagesScreenState extends State<PagesScreen> {
                                             category: page.category,
                                             latestPost: 'Latest: $text',
                                             hasLeafBadge: page.hasLeafBadge,
+                                            isVerified: page.isVerified,
+                                            isAdmin: page.isAdmin,
                                           );
                                         }
                                       });
+                                    }
+                                    if (rootCtx.mounted) {
                                       ScaffoldMessenger.of(rootCtx).showSnackBar(
                                         SnackBar(content: Text('Published update on ${page.name}!')),
                                       );
@@ -1373,7 +1608,7 @@ class _PagesScreenState extends State<PagesScreen> {
                       ),
                       onPressed: () {
                         Navigator.pop(ctx);
-                        _showManageModal(context);
+                        _showManageModal(context, targetPage: page);
                       },
                     ),
                   ],
@@ -1393,11 +1628,13 @@ class _PagesScreenState extends State<PagesScreen> {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.verified, color: Color(0xFF2563EB), size: 18),
-                          const SizedBox(width: 6),
+                          if (page.isVerified) ...[
+                            const Icon(Icons.verified, color: Color(0xFF2563EB), size: 18),
+                            const SizedBox(width: 6),
+                          ],
                           Text(page.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                           const Spacer(),
-                          const Text('1d ago', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
+                          const Text('Live', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
                         ],
                       ),
                       const SizedBox(height: 8),

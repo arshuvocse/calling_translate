@@ -24,6 +24,15 @@ public sealed class AuthController(
         if (await dbContext.Users.AnyAsync(x => x.Email == email, cancellationToken))
             return Conflict("Email already registered.");
 
+        var rawPhone = !string.IsNullOrWhiteSpace(request.PhoneNumber) ? request.PhoneNumber : request.Phone;
+        var normalizedPhone = NormalizePhone(rawPhone);
+        if (!string.IsNullOrWhiteSpace(rawPhone) && normalizedPhone == null)
+            return BadRequest("Valid phone number digits are required.");
+        if (normalizedPhone != null && normalizedPhone.Length > 32)
+            return BadRequest("Phone number must be 32 characters or fewer.");
+        if (normalizedPhone != null && await dbContext.Users.AnyAsync(x => x.PhoneNumber == normalizedPhone, cancellationToken))
+            return Conflict("Phone number already registered.");
+
         string? assignedUsername = null;
         string? normalizedUsername = null;
 
@@ -58,6 +67,7 @@ public sealed class AuthController(
         {
             DisplayName = request.DisplayName.Trim(),
             Email = email,
+            PhoneNumber = normalizedPhone,
             PasswordHash = passwordHasher.Hash(request.Password),
             PreferredSourceLanguage = request.SourceLanguage,
             PreferredTargetLanguage = request.TargetLanguage,
@@ -69,24 +79,51 @@ public sealed class AuthController(
 
         dbContext.Users.Add(user);
         await dbContext.SaveChangesAsync(cancellationToken);
-        return Ok(new AuthResponse(user.Id, user.DisplayName, user.Email, tokenService.CreateToken(user), user.Username, user.PreferredSourceLanguage, user.PreferredTargetLanguage));
+
+        if (normalizedPhone != null)
+        {
+            var pendingMessages = await dbContext.ChatMessages
+                .Where(m => m.RecipientUserId == null && m.RecipientPhone == normalizedPhone)
+                .ToListAsync(cancellationToken);
+
+            if (pendingMessages.Count > 0)
+            {
+                foreach (var msg in pendingMessages)
+                {
+                    msg.RecipientUserId = user.Id;
+                }
+
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+        }
+
+        return Ok(BuildAuthResponse(user));
     }
 
     [HttpPost("login")]
     public async Task<ActionResult<AuthResponse>> Login(LoginRequest request, CancellationToken cancellationToken)
     {
-        var identifier = !string.IsNullOrWhiteSpace(request.Username) 
-            ? request.Username.Trim() 
+        var identifier = !string.IsNullOrWhiteSpace(request.Username)
+            ? request.Username.Trim()
             : (request.Email?.Trim() ?? string.Empty);
         if (string.IsNullOrWhiteSpace(identifier) || string.IsNullOrWhiteSpace(request.Password))
-            return BadRequest("Email/Username and password are required.");
+            return BadRequest("Email/Username/Phone and password are required.");
 
         var normalizedIdentifier = usernameValidator.Normalize(identifier);
         var lowerIdentifier = identifier.ToLowerInvariant();
+        var normalizedPhone = !identifier.Contains('@') && !identifier.Any(char.IsLetter)
+            ? NormalizePhone(identifier)
+            : null;
+        var phoneTail = normalizedPhone != null
+            ? normalizedPhone.TrimStart('+').TrimStart('0')
+            : string.Empty;
 
         var user = await dbContext.Users.FirstOrDefaultAsync(x =>
             x.Email == lowerIdentifier ||
-            (x.NormalizedUsername != null && x.NormalizedUsername == normalizedIdentifier),
+            (x.NormalizedUsername != null && x.NormalizedUsername == normalizedIdentifier) ||
+            (normalizedPhone != null && x.PhoneNumber != null &&
+                (x.PhoneNumber == normalizedPhone ||
+                 (phoneTail.Length >= 6 && x.PhoneNumber.EndsWith(phoneTail)))),
             cancellationToken);
 
         if (user is null || !passwordHasher.Verify(request.Password, user.PasswordHash))
@@ -98,6 +135,30 @@ public sealed class AuthController(
         user.LastLoginAt = DateTimeOffset.UtcNow;
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        return Ok(new AuthResponse(user.Id, user.DisplayName, user.Email, tokenService.CreateToken(user), user.Username, user.PreferredSourceLanguage, user.PreferredTargetLanguage));
+        return Ok(BuildAuthResponse(user));
+    }
+
+    private AuthResponse BuildAuthResponse(AppUser user) => new(
+        user.Id,
+        user.DisplayName,
+        user.Email,
+        tokenService.CreateToken(user),
+        user.Username,
+        user.PreferredSourceLanguage,
+        user.PreferredTargetLanguage,
+        user.PhoneNumber,
+        user.IsVerified,
+        user.AvatarUrl,
+        user.Role
+    );
+
+    private static string? NormalizePhone(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var trimmed = raw.Trim();
+        var hasPlus = trimmed.StartsWith('+');
+        var digits = new string(trimmed.Where(char.IsDigit).ToArray());
+        if (string.IsNullOrEmpty(digits)) return null;
+        return hasPlus ? "+" + digits : digits;
     }
 }

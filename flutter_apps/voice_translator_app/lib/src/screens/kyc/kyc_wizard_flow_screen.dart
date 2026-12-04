@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../api_client.dart';
 import '../../app_state.dart';
+import '../../config.dart';
+import '../../services/platform_audio_bridge.dart';
 import 'kyc_settings_screen.dart';
 
 class KycWizardFlowScreen extends StatefulWidget {
@@ -161,26 +163,36 @@ class _KycWizardFlowScreenState extends State<KycWizardFlowScreen> {
     }
   }
 
-  void _changeFrontImage() {
-    setState(() {
-      _frontImageUrl = _frontImageUrl.contains('photo-1544717305')
-          ? 'https://images.unsplash.com/photo-1589829545856-d10d557cf95f?w=400'
-          : 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=400';
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Front document image updated.')),
+  Future<void> _changeFrontImage() async {
+    final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
+    final picked = await PlatformAudioBridge.pickAndUploadMediaFile(
+      uploadUrl: AppConfig.api('/api/media/upload').toString(),
+      token: token,
+      accept: 'image/*',
     );
+    if (!mounted) return;
+    if (picked != null && picked.dataUrl.isNotEmpty) {
+      setState(() => _frontImageUrl = picked.dataUrl);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Front document uploaded.')),
+      );
+    }
   }
 
-  void _changeBackImage() {
-    setState(() {
-      _backImageUrl = _backImageUrl.contains('photo-1544717305')
-          ? 'https://images.unsplash.com/photo-1589829545856-d10d557cf95f?w=400'
-          : 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=400';
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Back document image updated.')),
+  Future<void> _changeBackImage() async {
+    final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
+    final picked = await PlatformAudioBridge.pickAndUploadMediaFile(
+      uploadUrl: AppConfig.api('/api/media/upload').toString(),
+      token: token,
+      accept: 'image/*',
     );
+    if (!mounted) return;
+    if (picked != null && picked.dataUrl.isNotEmpty) {
+      setState(() => _backImageUrl = picked.dataUrl);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Back document uploaded.')),
+      );
+    }
   }
 
   @override
@@ -210,8 +222,9 @@ class _KycWizardFlowScreenState extends State<KycWizardFlowScreen> {
   }
 
   Future<void> _submitFullKyc() async {
-    final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
-    await _api.submitKycVerification(
+    final appState = Provider.of<AppState>(context, listen: false);
+    final token = appState.currentUser?.token;
+    final ok = await _api.submitKycVerification(
       fullName: _fullNameController.text.trim(),
       dateOfBirth: _dob,
       gender: _gender,
@@ -219,11 +232,24 @@ class _KycWizardFlowScreenState extends State<KycWizardFlowScreen> {
       documentType: _documentType,
       documentFrontUrl: _frontImageUrl,
       documentBackUrl: _backImageUrl,
-      faceSelfieUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=400',
+      faceSelfieUrl: _frontImageUrl.isNotEmpty ? _frontImageUrl : 'selfie_verified',
       hasPasskey: _passkeyVerified,
       autoVerify: false,
       token: token,
     );
+    if (!mounted) return;
+    if (ok) {
+      await appState.syncCurrentUserLanguagesFromServer();
+      final latestStatus = await _api.getKycStatus(token: token);
+      if (mounted) {
+        final st = latestStatus?['verificationStatus']?.toString().toLowerCase() ?? 'inreview';
+        setState(() => _isRejectedMode = st == 'rejected');
+      }
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(backgroundColor: Colors.redAccent, content: Text('KYC submission failed. Verify OTP & required fields first.')),
+      );
+    }
   }
 
   @override
@@ -1286,36 +1312,23 @@ class _KycWizardFlowScreenState extends State<KycWizardFlowScreen> {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Color(0xFFEF4444)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      _isRejectedMode = true;
-                      _currentStep = 7;
-                    });
-                  },
-                  child: const Text('Simulate Reject', style: TextStyle(color: Color(0xFFEF4444), fontWeight: FontWeight.bold)),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF2563EB),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
-                  onPressed: () {
+                  onPressed: () async {
+                    final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+                    final st = await _api.getKycStatus(token: token);
+                    if (!mounted) return;
+                    final statusStr = st?['verificationStatus']?.toString().toLowerCase() ?? 'inreview';
                     setState(() {
-                      _isRejectedMode = false;
+                      _isRejectedMode = statusStr == 'rejected';
                       _currentStep = 7;
                     });
                   },
-                  child: const Text('View KYC Status', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  child: const Text('Check Latest KYC Status', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                 ),
               ),
             ],

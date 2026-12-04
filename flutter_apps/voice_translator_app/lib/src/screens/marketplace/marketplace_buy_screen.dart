@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../app_state.dart';
 import 'marketplace_models.dart';
 import 'marketplace_product_detail_screen.dart';
 import 'marketplace_service.dart';
@@ -381,7 +383,8 @@ class _MarketPlaceBuyScreenState extends State<MarketPlaceBuyScreen> {
                   right: 6,
                   child: GestureDetector(
                     onTap: () {
-                      MarketPlaceService.instance.toggleFavorite(item.id);
+                      final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+                      MarketPlaceService.instance.toggleFavorite(item.id, token: token);
                     },
                     child: Container(
                       padding: const EdgeInsets.all(5),

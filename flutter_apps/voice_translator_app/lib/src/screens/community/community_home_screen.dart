@@ -6,6 +6,8 @@ import '../../app_state.dart';
 import '../../models.dart';
 import '../../models/community_models.dart';
 import '../chat_screen.dart';
+import '../video_room_screen.dart';
+import '../voice_room_screen.dart';
 import 'community_announcements_screen.dart';
 import 'community_members_screen.dart';
 import 'community_settings_screen.dart';
@@ -26,6 +28,7 @@ class _CommunityHomeScreenState extends State<CommunityHomeScreen> with SingleTi
   CommunityDetailModel? _community;
   List<CommunityGroupModel> _groups = [];
   List<CommunityAnnouncementModel> _announcements = [];
+  Map<String, dynamic>? _activeCall;
   bool _isLoading = true;
 
   @override
@@ -48,17 +51,42 @@ class _CommunityHomeScreenState extends State<CommunityHomeScreen> with SingleTi
     final commFuture = _api.fetchCommunityDetails(widget.communityId, token: appState.currentUser?.token);
     final grpFuture = _api.fetchCommunityGroups(widget.communityId, token: appState.currentUser?.token);
     final annFuture = _api.fetchCommunityAnnouncements(widget.communityId, token: appState.currentUser?.token);
+    final callFuture = appState.currentUser?.token != null
+        ? _api.fetchActiveCommunityCall(appState.currentUser!.token, widget.communityId)
+        : Future.value(null);
 
-    final results = await Future.wait([commFuture, grpFuture, annFuture]);
+    final results = await Future.wait([commFuture, grpFuture, annFuture, callFuture]);
 
     if (mounted) {
       setState(() {
         _community = results[0] as CommunityDetailModel?;
         _groups = results[1] as List<CommunityGroupModel>;
         _announcements = results[2] as List<CommunityAnnouncementModel>;
+        _activeCall = results[3] as Map<String, dynamic>?;
         _isLoading = false;
       });
     }
+  }
+
+  Future<void> _launchCommunityGroupCall({required bool isVideo}) async {
+    final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
+    final commName = _community?.name ?? 'Community';
+    String roomCode = 'comm-${widget.communityId}';
+    if (token.isNotEmpty && !token.startsWith('demo-')) {
+      final started = await _api.startCommunityCall(token, widget.communityId, isVideo: isVideo);
+      if (started != null) {
+        roomCode = started['roomCode']?.toString() ?? roomCode;
+        if (mounted) setState(() => _activeCall = started);
+      }
+    }
+    if (!mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => isVideo
+            ? VideoRoomScreen(roomName: '$commName Group Video', roomId: roomCode)
+            : VoiceRoomScreen(roomName: '$commName Group Call', roomId: roomCode),
+      ),
+    );
   }
 
   void _showAddGroupSheet() {
@@ -314,23 +342,52 @@ class _CommunityHomeScreenState extends State<CommunityHomeScreen> with SingleTi
                         label: const Text('Invite', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF0F172A),
-                          side: const BorderSide(color: Color(0xFFCBD5E1)),
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF16A34A),
+                          foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          elevation: 0,
                         ),
-                        onPressed: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Sharing community profile...')),
-                          );
-                        },
-                        icon: const Icon(Icons.share_rounded, size: 16),
-                        label: const Text('Share', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                        onPressed: () => _launchCommunityGroupCall(isVideo: false),
+                        icon: const Icon(Icons.call_rounded, size: 16),
+                        label: Text(
+                          _activeCall != null ? 'Join Call' : 'Voice Call',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                        ),
                       ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF7C3AED),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          elevation: 0,
+                        ),
+                        onPressed: () => _launchCommunityGroupCall(isVideo: true),
+                        icon: const Icon(Icons.videocam_rounded, size: 16),
+                        label: const Text('Video Call', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: 'Share Community',
+                      style: IconButton.styleFrom(
+                        backgroundColor: const Color(0xFFF1F5F9),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                      onPressed: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Sharing community profile...')),
+                        );
+                      },
+                      icon: const Icon(Icons.share_rounded, size: 18, color: Color(0xFF0F172A)),
                     ),
                   ],
                 ),

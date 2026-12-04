@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -240,11 +241,17 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _onTextChanged() {
-    if (hub == null) return;
+    if (hub == null || widget.remoteUser.id.startsWith('phone-')) return;
     _typingDebounce?.cancel();
     _typingDebounce = Timer(const Duration(milliseconds: 300), () {
       final isTyping = textController.text.trim().isNotEmpty;
-      hub?.invoke('SendTypingIndicator', args: [widget.remoteUser.id, isTyping]);
+      final activeHub = hub;
+      if (activeHub == null) return;
+      unawaited(
+        activeHub
+            .invoke('SendTypingIndicator', args: [widget.remoteUser.id, isTyping])
+            .catchError((_) => null),
+      );
     });
   }
 
@@ -259,6 +266,7 @@ class _ChatScreenState extends State<ChatScreen> {
           backgroundColor: Colors.white,
           elevation: 0,
           leading: IconButton(
+            tooltip: 'Back',
             icon: const Icon(Icons.arrow_back, color: AppTheme.signalTextPrimary),
             onPressed: () => Navigator.of(context).pop(),
           ),
@@ -276,6 +284,7 @@ class _ChatScreenState extends State<ChatScreen> {
         backgroundColor: Colors.white,
         elevation: 0,
         leading: IconButton(
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back, color: AppTheme.signalTextPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
@@ -465,31 +474,35 @@ class _ChatScreenState extends State<ChatScreen> {
                   ),
                   const SizedBox(width: 2),
                   // Dedicated Permanent Send Button
-                  GestureDetector(
-                    onTap: sending ? null : _send,
-                    child: Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF0F52BA), Color(0xFF1E60F4)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFF1E60F4).withValues(alpha: 0.35),
-                            blurRadius: 8,
-                            offset: const Offset(0, 3),
+                  Semantics(
+                    button: true,
+                    label: 'Send',
+                    child: GestureDetector(
+                      onTap: sending ? null : _send,
+                      child: Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFF0F52BA), Color(0xFF1E60F4)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
                           ),
-                        ],
-                      ),
-                      child: const Center(
-                        child: Icon(
-                          Icons.send_rounded,
-                          color: Colors.white,
-                          size: 20,
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFF1E60F4).withValues(alpha: 0.35),
+                              blurRadius: 8,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                        child: const Center(
+                          child: Icon(
+                            Icons.send_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
                         ),
                       ),
                     ),
@@ -1183,12 +1196,14 @@ class _ChatScreenState extends State<ChatScreen> {
                               durationMs: 750,
                               preset: preset,
                             );
-                            final player = AudioPlayer();
-                            try {
-                              await player.setPlaybackRate(
-                                  preset.playbackRate.clamp(0.5, 2.0));
-                              await player.play(BytesSource(previewWav));
-                            } catch (_) {}
+                            if (!kIsWeb) {
+                              final player = AudioPlayer();
+                              try {
+                                await player.setPlaybackRate(
+                                    preset.playbackRate.clamp(0.5, 2.0));
+                                await player.play(BytesSource(previewWav));
+                              } catch (_) {}
+                            }
                             if (!mounted) return;
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
@@ -1242,6 +1257,15 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  String? get _remotePhone {
+    final p = (widget.remoteUser.phoneNumber ?? '').trim();
+    if (p.isNotEmpty) return p;
+    if (widget.remoteUser.id.startsWith('phone-')) {
+      return widget.remoteUser.displayName.trim();
+    }
+    return null;
+  }
+
   Future<void> _connectAndLoad() async {
     try {
       final user = context.read<AppState>().currentUser;
@@ -1282,7 +1306,7 @@ class _ChatScreenState extends State<ChatScreen> {
         // Acknowledge read receipt if we are the recipient
         final currentUserId = context.read<AppState>().currentUser?.userId;
         if (message.recipientUserId == currentUserId && hub != null) {
-          hub!.invoke('MarkMessageRead', args: [message.id]);
+          unawaited(hub!.invoke('MarkMessageRead', args: [message.id]).catchError((_) => null));
         }
       });
 
@@ -1343,11 +1367,16 @@ class _ChatScreenState extends State<ChatScreen> {
         user.token,
       );
 
-      final result = await connection.invoke(
-        'GetChatHistory',
-        args: [widget.remoteUser.id],
-      );
-      final loaded = _messagesFromResult(result);
+      final List<ChatMessage> loaded;
+      if (widget.remoteUser.id.startsWith('phone-') && _remotePhone != null) {
+        loaded = await apiClient.fetchChatByPhone(user.token, _remotePhone!);
+      } else {
+        final result = await connection.invoke(
+          'GetChatHistory',
+          args: [widget.remoteUser.id],
+        );
+        loaded = _messagesFromResult(result);
+      }
       final pending = OfflineMessagingQueue.instance.getPendingMessagesForPeer(widget.remoteUser.id);
       final combined = <ChatMessage>[...loaded];
       final seenIds = loaded.map((x) => x.id).toSet();
@@ -1415,7 +1444,9 @@ class _ChatScreenState extends State<ChatScreen> {
     _addMessage(optimisticMsg);
     if (textController.text.isNotEmpty) textController.clear();
 
-    if (hub == null) {
+    final isPhone = widget.remoteUser.id.startsWith('phone-') && _remotePhone != null;
+
+    if (hub == null && !isPhone) {
       OfflineMessagingQueue.instance.enqueueMessage(
         clientMessageId: clientMessageId,
         senderUserId: currentUserId,
@@ -1431,26 +1462,41 @@ class _ChatScreenState extends State<ChatScreen> {
 
     setState(() => sending = true);
     try {
-      final result = await hub!.invoke(
-        'SendChatMessage',
-        args: [
-          {
-            'recipientUserId': widget.remoteUser.id,
-            'message': optimisticMsg.message,
-            'messageType': messageType,
-            'mediaUrl': mediaUrl,
-            'clientMessageId': clientMessageId,
-            'voiceDurationSeconds': voiceDurationSeconds,
-          },
-        ],
-      );
-      final serverMsg = _messageFromValue(result);
+      final ChatMessage? serverMsg;
+      if (isPhone) {
+        serverMsg = await context.read<AppState>().api.sendDirectChatMessage(
+              user.token,
+              recipientPhone: _remotePhone,
+              message: optimisticMsg.message,
+              messageType: messageType,
+              mediaUrl: mediaUrl,
+              clientMessageId: clientMessageId,
+            );
+        if (serverMsg == null) {
+          throw Exception('Queued offline for phone delivery');
+        }
+      } else {
+        final result = await hub!.invoke(
+          'SendChatMessage',
+          args: [
+            {
+              'recipientUserId': widget.remoteUser.id,
+              'message': optimisticMsg.message,
+              'messageType': messageType,
+              'mediaUrl': mediaUrl,
+              'clientMessageId': clientMessageId,
+              'voiceDurationSeconds': voiceDurationSeconds,
+            },
+          ],
+        );
+        serverMsg = _messageFromValue(result);
+      }
       if (serverMsg != null && mounted) {
         await OfflineMessagingQueue.instance.markSent(clientMessageId);
         setState(() {
           final idx = messages.indexWhere((m) => m.clientMessageId == clientMessageId);
           if (idx != -1) {
-            messages[idx] = serverMsg;
+            messages[idx] = serverMsg!;
           }
         });
         unawaited(OfflineMessagingQueue.instance.cacheConversation(widget.remoteUser.id, messages));
@@ -1459,7 +1505,8 @@ class _ChatScreenState extends State<ChatScreen> {
       OfflineMessagingQueue.instance.enqueueMessage(
         clientMessageId: clientMessageId,
         senderUserId: currentUserId,
-        recipientUserId: widget.remoteUser.id,
+        recipientUserId: isPhone ? null : widget.remoteUser.id,
+        recipientPhone: isPhone ? _remotePhone : null,
         message: optimisticMsg.message,
         messageType: messageType,
         mediaUrl: mediaUrl,
@@ -1488,6 +1535,13 @@ class _ChatScreenState extends State<ChatScreen> {
     final currentUserId = context.read<AppState>().currentUser?.userId ?? '';
     if (currentUserId.isEmpty) return false;
     final remoteUserId = widget.remoteUser.id;
+    if (remoteUserId.startsWith('phone-') && _remotePhone != null) {
+      final normalizedTarget = _remotePhone!.replaceAll(RegExp(r'\D'), '');
+      final msgPhone = (message.recipientPhone ?? '').replaceAll(RegExp(r'\D'), '');
+      return message.senderUserId == currentUserId &&
+          normalizedTarget.isNotEmpty &&
+          msgPhone == normalizedTarget;
+    }
     return (message.senderUserId == currentUserId && message.recipientUserId == remoteUserId) ||
         (message.senderUserId == remoteUserId && message.recipientUserId == currentUserId);
   }

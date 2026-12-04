@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../api_client.dart';
+import '../../app_state.dart';
 import 'kyc_history_screen.dart';
 import 'kyc_wizard_flow_screen.dart';
 
@@ -12,6 +14,21 @@ class KycSettingsScreen extends StatefulWidget {
 
 class _KycSettingsScreenState extends State<KycSettingsScreen> {
   final ApiClient _api = ApiClient();
+  String _kycStatus = 'NotStarted';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+      final data = await _api.getKycStatus(token: token);
+      if (data != null && mounted) {
+        setState(() {
+          _kycStatus = data['verificationStatus']?.toString() ?? 'NotStarted';
+        });
+      }
+    });
+  }
 
   void _showPasskeyManageDialog() {
     showDialog(
@@ -72,12 +89,13 @@ class _KycSettingsScreenState extends State<KycSettingsScreen> {
             ),
             onPressed: () async {
               Navigator.pop(ctx);
-              await _api.registerPasskey();
+              final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+              final ok = await _api.registerPasskey(token: token);
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('New device passkey registered & activated successfully!'),
-                    backgroundColor: Color(0xFF16A34A),
+                  SnackBar(
+                    content: Text(ok ? 'New device passkey registered & activated successfully!' : 'Could not register passkey right now.'),
+                    backgroundColor: ok ? const Color(0xFF16A34A) : Colors.redAccent,
                   ),
                 );
               }
@@ -116,36 +134,51 @@ class _KycSettingsScreenState extends State<KycSettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // Verified Status Highlight Card
+          // KYC Status Highlight Card (Real Server Status)
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFFEFF6FF), Color(0xFFDBEAFE)],
+              gradient: LinearGradient(
+                colors: _kycStatus.toLowerCase() == 'verified'
+                    ? const [Color(0xFFEFF6FF), Color(0xFFDBEAFE)]
+                    : const [Color(0xFFF8FAFC), Color(0xFFF1F5F9)],
               ),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFBFDBFE)),
+              border: Border.all(
+                color: _kycStatus.toLowerCase() == 'verified' ? const Color(0xFFBFDBFE) : const Color(0xFFCBD5E1),
+              ),
             ),
             child: Row(
               children: [
                 Container(
                   padding: const EdgeInsets.all(10),
-                  decoration: const BoxDecoration(color: Color(0xFF2563EB), shape: BoxShape.circle),
-                  child: const Icon(Icons.verified, color: Colors.white, size: 24),
+                  decoration: BoxDecoration(
+                    color: _kycStatus.toLowerCase() == 'verified' ? const Color(0xFF2563EB) : const Color(0xFF64748B),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    _kycStatus.toLowerCase() == 'verified' ? Icons.verified : Icons.verified_user_outlined,
+                    color: Colors.white,
+                    size: 24,
+                  ),
                 ),
                 const SizedBox(width: 14),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Full KYC Active',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF1E3A8A)),
+                        _kycStatus.toLowerCase() == 'verified'
+                            ? 'Full KYC Active'
+                            : 'KYC Status: $_kycStatus',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF1E3A8A)),
                       ),
-                      SizedBox(height: 2),
+                      const SizedBox(height: 2),
                       Text(
-                        'Your identity is verified. Valid until Jan 2030.',
-                        style: TextStyle(color: Color(0xFF1E40AF), fontSize: 12),
+                        _kycStatus.toLowerCase() == 'verified'
+                            ? 'Your identity is verified on SkayHigh.'
+                            : 'Complete or await admin review to unlock Verified Badge.',
+                        style: const TextStyle(color: Color(0xFF1E40AF), fontSize: 12),
                       ),
                     ],
                   ),

@@ -32,7 +32,13 @@ class GalaxyHomeScreen extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const SizedBox(width: 32),
+                  Navigator.of(context).canPop()
+                      ? IconButton(
+                          tooltip: 'Back',
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
+                        )
+                      : const SizedBox(width: 32),
                   Column(
                     children: [
                       Row(

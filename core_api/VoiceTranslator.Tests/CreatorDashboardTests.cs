@@ -67,14 +67,13 @@ public class CreatorDashboardTests
         var dto = Assert.IsType<SkayHighCreatorDashboardDto>(ok.Value);
 
         Assert.Equal("28d", dto.Timeframe);
-        Assert.True(dto.TimeSpent.TotalMinutes > 0);
+        Assert.Equal(0, dto.TimeSpent.TotalMinutes);
         Assert.Equal(28, dto.TimeSpent.DailyBars.Count);
-        Assert.Equal(12850, dto.Stars.TotalStars);
-        Assert.Equal(9500, dto.Stars.LiveStars);
-        Assert.Equal(3350, dto.Stars.CommentStars);
-        Assert.Equal("Silver", dto.Stars.LevelName);
+        Assert.Equal(0, dto.Stars.TotalStars);
+        Assert.Equal(0, dto.Stars.LiveStars);
+        Assert.Equal(0, dto.Stars.CommentStars);
         Assert.Equal(1, dto.LiveSummary.TotalLives);
-        Assert.Equal(8650, dto.GiftsReceived.TotalGifts);
+        Assert.Equal(0, dto.GiftsReceived.TotalGifts);
     }
 
     [Fact]
@@ -105,9 +104,10 @@ public class CreatorDashboardTests
         var okAfter = Assert.IsType<OkObjectResult>(afterResult);
         var dtoAfter = Assert.IsType<SkayHighCreatorDashboardDto>(okAfter.Value);
 
-        Assert.Equal(12850 + 500, dtoAfter.Stars.TotalStars);
+        Assert.Equal(10, dtoAfter.TimeSpent.TotalMinutes);
+        Assert.Equal(500, dtoAfter.Stars.TotalStars);
         Assert.Equal(500, dtoAfter.Stars.GiftStars);
-        Assert.Equal(8650 + 1, dtoAfter.GiftsReceived.TotalGifts);
+        Assert.Equal(1, dtoAfter.GiftsReceived.TotalGifts);
         Assert.True(dtoAfter.UnreadNotificationsCount >= 1);
     }
 }

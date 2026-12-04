@@ -24,7 +24,7 @@ public sealed class UsersController(
         var users = await dbContext.Users
             .Where(x => !x.IsDeactivated && x.DisplayName != "Deleted User")
             .OrderBy(x => x.DisplayName)
-            .Select(x => new SocialUserProfileDto(
+            .Select(x => new UserProfileResponse(
                 x.Id,
                 x.DisplayName,
                 x.Email,
@@ -54,11 +54,81 @@ public sealed class UsersController(
                 x.IsPrivateProfile,
                 x.AllowDirectMessages,
                 x.ShowOnlineStatus,
-                x.ShowLastSeen
+                x.ShowLastSeen,
+                x.PhoneNumber,
+                x.Latitude,
+                x.Longitude,
+                x.Role
             ))
             .ToListAsync(cancellationToken);
 
         return Ok(users);
+    }
+
+    [HttpGet("lookup-by-phone")]
+    public async Task<IActionResult> LookupByPhone([FromQuery] string? phone, CancellationToken cancellationToken)
+    {
+        var normalizedPhone = NormalizePhone(phone) ?? string.Empty;
+        if (string.IsNullOrEmpty(normalizedPhone))
+        {
+            return Ok(new { found = false, normalizedPhone = string.Empty });
+        }
+
+        var user = await dbContext.Users
+            .AsNoTracking()
+            .Where(x => !x.IsDeactivated && x.DisplayName != "Deleted User" && x.PhoneNumber == normalizedPhone)
+            .Select(x => new
+            {
+                found = true,
+                normalizedPhone,
+                id = x.Id,
+                userId = x.Id,
+                displayName = x.DisplayName,
+                username = x.Username ?? ("@" + x.DisplayName.ToLower().Replace(" ", "")),
+                phoneNumber = x.PhoneNumber,
+                avatarUrl = x.AvatarUrl,
+                isVerified = x.IsVerified,
+                preferredSourceLanguage = x.PreferredSourceLanguage,
+                preferredTargetLanguage = x.PreferredTargetLanguage,
+                country = x.Country ?? "Bangladesh"
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (user is null)
+        {
+            return Ok(new { found = false, normalizedPhone });
+        }
+
+        return Ok(user);
+    }
+
+    [HttpPut("location")]
+    public async Task<IActionResult> UpdateLocation([FromBody] UpdateUserLocationRequest request, CancellationToken cancellationToken)
+    {
+        if (!request.Latitude.HasValue || !request.Longitude.HasValue ||
+            double.IsNaN(request.Latitude.Value) || double.IsInfinity(request.Latitude.Value) ||
+            double.IsNaN(request.Longitude.Value) || double.IsInfinity(request.Longitude.Value) ||
+            request.Latitude.Value < -90 || request.Latitude.Value > 90 ||
+            request.Longitude.Value < -180 || request.Longitude.Value > 180)
+        {
+            return BadRequest("Valid latitude (-90..90) and longitude (-180..180) are required.");
+        }
+
+        var userId = GetUserId();
+        var user = await dbContext.Users
+            .FirstOrDefaultAsync(x => x.Id == userId && !x.IsDeactivated && x.DisplayName != "Deleted User", cancellationToken);
+        if (user is null) return NotFound("User not found.");
+
+        user.Latitude = request.Latitude.Value;
+        user.Longitude = request.Longitude.Value;
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        return Ok(new
+        {
+            updated = true,
+            latitude = user.Latitude,
+            longitude = user.Longitude
+        });
     }
 
     [HttpGet("nearby")]
@@ -92,7 +162,8 @@ public sealed class UsersController(
     public async Task<IActionResult> GetMyProfile(CancellationToken cancellationToken)
     {
         var userId = GetUserId();
-        var user = await dbContext.Users.FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
+        var user = await dbContext.Users
+            .FirstOrDefaultAsync(x => x.Id == userId && !x.IsDeactivated && x.DisplayName != "Deleted User", cancellationToken);
         if (user is null) return NotFound("User not found.");
 
         var followersCount = await dbContext.UserFollowers.CountAsync(f => f.FollowingUserId == userId, cancellationToken);
@@ -102,7 +173,7 @@ public sealed class UsersController(
         var videosCount = await dbContext.VideoItems.CountAsync(v => v.AuthorId == userId, cancellationToken);
         var liveStreamsCount = await dbContext.LiveStreams.CountAsync(l => l.HostUserId == userId, cancellationToken);
 
-        var dto = new SocialUserProfileDto(
+        var dto = new UserProfileResponse(
             user.Id,
             user.DisplayName,
             user.Email,
@@ -132,7 +203,11 @@ public sealed class UsersController(
             user.IsPrivateProfile,
             user.AllowDirectMessages,
             user.ShowOnlineStatus,
-            user.ShowLastSeen
+            user.ShowLastSeen,
+            user.PhoneNumber,
+            user.Latitude,
+            user.Longitude,
+            user.Role
         );
 
         return Ok(dto);
@@ -142,7 +217,8 @@ public sealed class UsersController(
     public async Task<IActionResult> GetUserProfile(Guid id, CancellationToken cancellationToken)
     {
         var currentUserId = GetUserId();
-        var user = await dbContext.Users.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        var user = await dbContext.Users
+            .FirstOrDefaultAsync(x => x.Id == id && !x.IsDeactivated && x.DisplayName != "Deleted User", cancellationToken);
         if (user is null) return NotFound("User not found.");
 
         var followersCount = await dbContext.UserFollowers.CountAsync(f => f.FollowingUserId == id, cancellationToken);
@@ -159,7 +235,7 @@ public sealed class UsersController(
             .Select(f => f.Status)
             .FirstOrDefaultAsync(cancellationToken) ?? "None";
 
-        var dto = new SocialUserProfileDto(
+        var dto = new UserProfileResponse(
             user.Id,
             user.DisplayName,
             user.Email,
@@ -189,7 +265,11 @@ public sealed class UsersController(
             user.IsPrivateProfile,
             user.AllowDirectMessages,
             user.ShowOnlineStatus,
-            user.ShowLastSeen
+            user.ShowLastSeen,
+            user.PhoneNumber,
+            user.Latitude,
+            user.Longitude,
+            user.Role
         );
 
         return Ok(dto);
@@ -222,7 +302,8 @@ public sealed class UsersController(
         var normalized = usernameValidator.Normalize(username);
         var currentUserId = GetUserId();
 
-        var user = await dbContext.Users.FirstOrDefaultAsync(u => u.NormalizedUsername == normalized, cancellationToken);
+        var user = await dbContext.Users
+            .FirstOrDefaultAsync(u => u.NormalizedUsername == normalized && !u.IsDeactivated && u.DisplayName != "Deleted User", cancellationToken);
         if (user is null) return NotFound($"User with username '@{normalized}' not found.");
 
         var followersCount = await dbContext.UserFollowers.CountAsync(f => f.FollowingUserId == user.Id, cancellationToken);
@@ -234,8 +315,14 @@ public sealed class UsersController(
 
         var isFollowing = currentUserId != Guid.Empty && await dbContext.UserFollowers.AnyAsync(f => f.FollowerUserId == currentUserId && f.FollowingUserId == user.Id, cancellationToken);
         var isFriend = currentUserId != Guid.Empty && await dbContext.FriendRequests.AnyAsync(f => f.Status == "Accepted" && ((f.SenderUserId == currentUserId && f.ReceiverUserId == user.Id) || (f.SenderUserId == user.Id && f.ReceiverUserId == currentUserId)), cancellationToken);
+        var reqStatus = currentUserId != Guid.Empty
+            ? await dbContext.FriendRequests
+                .Where(f => (f.SenderUserId == currentUserId && f.ReceiverUserId == user.Id) || (f.SenderUserId == user.Id && f.ReceiverUserId == currentUserId))
+                .Select(f => f.Status)
+                .FirstOrDefaultAsync(cancellationToken) ?? "None"
+            : "None";
 
-        var dto = new SocialUserProfileDto(
+        var dto = new UserProfileResponse(
             user.Id,
             user.DisplayName,
             user.Email,
@@ -255,7 +342,7 @@ public sealed class UsersController(
             liveStreamsCount,
             isFollowing,
             isFriend,
-            "None",
+            reqStatus,
             user.CreatedAt,
             user.Profession,
             user.Company,
@@ -265,7 +352,11 @@ public sealed class UsersController(
             user.IsPrivateProfile,
             user.AllowDirectMessages,
             user.ShowOnlineStatus,
-            user.ShowLastSeen
+            user.ShowLastSeen,
+            user.PhoneNumber,
+            user.Latitude,
+            user.Longitude,
+            user.Role
         );
 
         return Ok(dto);
@@ -391,7 +482,12 @@ public sealed class UsersController(
             user.ShowOnlineStatus,
             user.ShowLastSeen,
             user.PreferredSourceLanguage,
-            user.PreferredTargetLanguage
+            user.PreferredTargetLanguage,
+            user.PhoneNumber,
+            user.IsVerified,
+            user.Latitude,
+            user.Longitude,
+            user.Role
         });
     }
 
@@ -617,7 +713,56 @@ public sealed class UsersController(
         var val = User.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
         return Guid.TryParse(val, out var id) ? id : Guid.Empty;
     }
+
+    private static string? NormalizePhone(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var trimmed = raw.Trim();
+        var hasPlus = trimmed.StartsWith('+');
+        var digits = new string(trimmed.Where(char.IsDigit).ToArray());
+        if (string.IsNullOrEmpty(digits)) return null;
+        return hasPlus ? "+" + digits : digits;
+    }
 }
+
+public record UpdateUserLocationRequest(double? Latitude, double? Longitude);
+
+public record UserProfileResponse(
+    Guid Id,
+    string DisplayName,
+    string Email,
+    string PreferredSourceLanguage,
+    string PreferredTargetLanguage,
+    string? AvatarUrl,
+    string? CoverPhotoUrl,
+    string? Bio,
+    string? Country,
+    string? Username,
+    bool IsVerified,
+    int FollowersCount,
+    int FollowingCount,
+    int FriendsCount,
+    int PostsCount,
+    int VideosCount,
+    int LiveStreamsCount,
+    bool IsFollowing,
+    bool IsFriend,
+    string FriendRequestStatus,
+    DateTimeOffset CreatedAt,
+    string? Profession = null,
+    string? Company = null,
+    string? SkillsJson = null,
+    string? WebsiteUrl = null,
+    string? SocialLinksJson = null,
+    bool IsPrivateProfile = false,
+    string AllowDirectMessages = "Everyone",
+    bool ShowOnlineStatus = true,
+    bool ShowLastSeen = true,
+    string? PhoneNumber = null,
+    double? Latitude = null,
+    double? Longitude = null,
+    string Role = "User"
+);
 
 public record UpdateUserSettingsRequest(
     bool? IsPrivateProfile = null,

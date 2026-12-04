@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -16,6 +17,7 @@ import '../models.dart';
 import '../services/audio_playback_queue.dart';
 import '../services/client_vad.dart';
 import '../services/language_config.dart';
+import '../services/live_tv_conference_service.dart';
 import '../services/realtime_voice_changer_service.dart';
 import '../widgets/region_language_selector_dialog.dart';
 import '../widgets/voice_changer_sheet.dart';
@@ -77,6 +79,7 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
   final List<String> _recentReactions = [];
   final List<Map<String, dynamic>> _activeGuests = [];
   final List<Map<String, dynamic>> _pendingGuestRequests = [];
+  LiveTvConferenceService? _tvConf;
 
   void _acceptGuest(String guestUserId) {
     if (_liveStream == null || _hub == null) return;
@@ -162,6 +165,33 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
                   }),
                   const Divider(color: Colors.white12, height: 24),
                 ],
+                const SizedBox(height: 8),
+                const Text('Invite Online Friend to Co-Host (Up to 3 Guests)', style: TextStyle(color: Color(0xFF38BDF8), fontSize: 12.5, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                Builder(builder: (_) {
+                  final friends = Provider.of<AppState>(context, listen: false).users.take(5).toList();
+                  if (friends.isEmpty) {
+                    return const Text('Viewers can tap "+ Join" or invite any friend.', style: TextStyle(color: Colors.white38, fontSize: 11.5));
+                  }
+                  return Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: friends.map((u) => ActionChip(
+                      backgroundColor: const Color(0xFF1E293B),
+                      avatar: const Icon(Icons.person_add_alt_1, size: 15, color: Color(0xFF38BDF8)),
+                      label: Text('Invite ${u.displayName}', style: const TextStyle(color: Colors.white, fontSize: 11.5)),
+                      onPressed: () {
+                        if (_liveStream != null && _hub != null) {
+                          _hub!.invoke('InviteLiveGuest', args: <Object>[_liveStream!.id, u.id, u.displayName]);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Invited ${u.displayName} to join live TV!')),
+                          );
+                        }
+                      },
+                    )).toList(),
+                  );
+                }),
+                const SizedBox(height: 12),
                 const Text('Active Co-Hosts', style: TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
                 if (_activeGuests.isEmpty)
@@ -222,6 +252,7 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
     _durationTimer?.cancel();
     _giftBannerTimer?.cancel();
     _audioSub?.cancel();
+    _tvConf?.dispose();
     _recorder.dispose();
     _playbackQueue.dispose();
     _leaveHub();
@@ -234,9 +265,11 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
   Future<void> _initCamera() async {
     try {
       await _localRenderer.initialize();
-      try {
-        await [Permission.camera, Permission.microphone].request();
-      } catch (_) {}
+      if (!kIsWeb) {
+        try {
+          await [Permission.camera, Permission.microphone].request();
+        } catch (_) {}
+      }
 
       final stream = await navigator.mediaDevices.getUserMedia({
         'audio': true,
@@ -277,7 +310,7 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
   Future<void> _flipCamera() async {
     setState(() => _isFrontCamera = !_isFrontCamera);
     final tracks = _localStream?.getVideoTracks() ?? const [];
-    if (tracks.isNotEmpty) {
+    if (!kIsWeb && tracks.isNotEmpty) {
       try {
         await Helper.switchCamera(tracks.first);
         return;
@@ -639,9 +672,23 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
         }
       });
 
+      final currentUser = Provider.of<AppState>(context, listen: false).currentUser;
       await conn.start();
       await conn.invoke('JoinLiveStream', args: <Object>[streamId]);
       _hub = conn;
+
+      final tv = LiveTvConferenceService(
+        streamId: streamId,
+        myUserId: currentUser?.userId ?? 'host',
+        myDisplayName: currentUser?.displayName ?? 'Host',
+        hub: conn,
+        getLocalStream: () => _localStream,
+      );
+      tv.addListener(() {
+        if (mounted) setState(() {});
+      });
+      await tv.joinRoom();
+      _tvConf = tv;
     } catch (e) {
       if (mounted) {
         setState(() => _hubError = 'SignalR live sync degraded ($e)');
@@ -813,8 +860,24 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // 1. Live WebRTC Camera Feed OR Honest Camera Status Card
-          if (_isCameraReady && !_isCameraOff)
+          // 1. Live WebRTC Multi-Guest TV Split Screen (Up to 4 simultaneous speakers) OR Solo Studio View
+          if (_activeGuests.isNotEmpty)
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 56, 4, 150),
+                child: buildTvBroadcastSplitGrid(
+                  hostName: Provider.of<AppState>(context, listen: false).currentUser?.displayName ?? 'Host',
+                  hostAvatar: Provider.of<AppState>(context, listen: false).currentUser?.avatarUrl,
+                  localRenderer: _localRenderer,
+                  showLocalVideo: _isCameraReady && !_isCameraOff,
+                  mirrorLocal: _isFrontCamera,
+                  guests: _activeGuests,
+                  remoteRendererLookup: (uid) => _tvConf?.rendererFor(uid),
+                  onTapRemoveGuest: (gid) => () => _removeGuest(gid),
+                ),
+              ),
+            )
+          else if (_isCameraReady && !_isCameraOff)
             RTCVideoView(
               _localRenderer,
               mirror: _isFrontCamera,
@@ -888,61 +951,6 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
               ),
             ),
           ),
-
-          // Co-Host Pip Box (Multi-guest live stream)
-          if (_activeGuests.isNotEmpty)
-            Positioned(
-              top: MediaQuery.of(context).padding.top + 90,
-              right: 14,
-              width: 120,
-              height: 160,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1E293B),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFF38BDF8), width: 1.5),
-                  boxShadow: const [
-                    BoxShadow(color: Colors.black45, blurRadius: 10),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(15),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      CircleAvatar(
-                        radius: 30,
-                        backgroundColor: const Color(0xFF334155),
-                        backgroundImage: (_activeGuests.first['guestAvatar']?.toString().isNotEmpty == true)
-                            ? NetworkImage(_activeGuests.first['guestAvatar'].toString())
-                            : null,
-                        child: (_activeGuests.first['guestAvatar']?.toString().isEmpty ?? true)
-                            ? const Icon(Icons.person, color: Colors.white, size: 30)
-                            : null,
-                      ),
-                      Positioned(
-                        bottom: 6,
-                        left: 4,
-                        right: 4,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.6),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            'Co-Host: ${_activeGuests.first['guestName'] ?? 'Guest'}',
-                            style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
-                            textAlign: TextAlign.center,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
 
           // 2. Top Studio Header
           Positioned(

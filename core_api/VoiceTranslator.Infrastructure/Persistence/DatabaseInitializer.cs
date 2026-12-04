@@ -25,6 +25,7 @@ BEGIN
         Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_Users PRIMARY KEY,
         DisplayName NVARCHAR(120) NOT NULL,
         Email NVARCHAR(180) NOT NULL,
+        PhoneNumber NVARCHAR(32) NULL,
         PasswordHash NVARCHAR(500) NOT NULL,
         PreferredSourceLanguage NVARCHAR(12) NOT NULL,
         PreferredTargetLanguage NVARCHAR(12) NOT NULL,
@@ -32,6 +33,8 @@ BEGIN
         CoverPhotoUrl NVARCHAR(MAX) NULL,
         Bio NVARCHAR(1000) NULL,
         Country NVARCHAR(100) NULL,
+        Latitude FLOAT NULL,
+        Longitude FLOAT NULL,
         Username NVARCHAR(100) NULL,
         IsVerified BIT NOT NULL DEFAULT 0,
         FollowersCount INT NOT NULL DEFAULT 0,
@@ -76,6 +79,14 @@ IF COL_LENGTH('dbo.tbltrans_Users', 'Role') IS NULL ALTER TABLE dbo.tbltrans_Use
 IF COL_LENGTH('dbo.tbltrans_Users', 'IsDeactivated') IS NULL ALTER TABLE dbo.tbltrans_Users ADD IsDeactivated BIT NOT NULL DEFAULT 0;
 IF COL_LENGTH('dbo.tbltrans_Users', 'TwoFactorEnabled') IS NULL ALTER TABLE dbo.tbltrans_Users ADD TwoFactorEnabled BIT NOT NULL DEFAULT 0;
 IF COL_LENGTH('dbo.tbltrans_Users', 'NotificationSettingsJson') IS NULL ALTER TABLE dbo.tbltrans_Users ADD NotificationSettingsJson NVARCHAR(MAX) NULL;
+IF COL_LENGTH('dbo.tbltrans_Users', 'PhoneNumber') IS NULL ALTER TABLE dbo.tbltrans_Users ADD PhoneNumber NVARCHAR(32) NULL;
+IF COL_LENGTH('dbo.tbltrans_Users', 'Latitude') IS NULL ALTER TABLE dbo.tbltrans_Users ADD Latitude FLOAT NULL;
+IF COL_LENGTH('dbo.tbltrans_Users', 'Longitude') IS NULL ALTER TABLE dbo.tbltrans_Users ADD Longitude FLOAT NULL;
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_tbltrans_Users_PhoneNumber' AND object_id = OBJECT_ID('dbo.tbltrans_Users'))
+   AND COL_LENGTH('dbo.tbltrans_Users', 'PhoneNumber') IS NOT NULL
+BEGIN
+    EXEC('CREATE UNIQUE NONCLUSTERED INDEX UX_tbltrans_Users_PhoneNumber ON dbo.tbltrans_Users (PhoneNumber) WHERE PhoneNumber IS NOT NULL AND PhoneNumber <> ''''');
+END
 """, cancellationToken);
 
         // Username History Table
@@ -262,6 +273,12 @@ IF COL_LENGTH('dbo.tbltrans_ChatMessages', 'GroupId') IS NULL ALTER TABLE dbo.tb
 IF COL_LENGTH('dbo.tbltrans_ChatMessages', 'VoiceDurationSeconds') IS NULL ALTER TABLE dbo.tbltrans_ChatMessages ADD VoiceDurationSeconds INT NULL;
 IF COL_LENGTH('dbo.tbltrans_ChatMessages', 'FileName') IS NULL ALTER TABLE dbo.tbltrans_ChatMessages ADD FileName NVARCHAR(250) NULL;
 IF COL_LENGTH('dbo.tbltrans_ChatMessages', 'FileSize') IS NULL ALTER TABLE dbo.tbltrans_ChatMessages ADD FileSize BIGINT NULL;
+IF COL_LENGTH('dbo.tbltrans_ChatMessages', 'RecipientPhone') IS NULL ALTER TABLE dbo.tbltrans_ChatMessages ADD RecipientPhone NVARCHAR(32) NULL;
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_tbltrans_ChatMessages_Sender_RecipientPhone_CreatedAt' AND object_id = OBJECT_ID('dbo.tbltrans_ChatMessages'))
+   AND COL_LENGTH('dbo.tbltrans_ChatMessages', 'RecipientPhone') IS NOT NULL
+BEGIN
+    EXEC('CREATE INDEX IX_tbltrans_ChatMessages_Sender_RecipientPhone_CreatedAt ON dbo.tbltrans_ChatMessages (SenderUserId, RecipientPhone, CreatedAt)');
+END
 """, cancellationToken);
 
         await dbContext.Database.ExecuteSqlRawAsync("""
@@ -377,6 +394,7 @@ BEGIN
         LikesCount INT NOT NULL DEFAULT 0,
         CommentsCount INT NOT NULL DEFAULT 0,
         SharesCount INT NOT NULL DEFAULT 0,
+        ViewsCount INT NOT NULL DEFAULT 0,
         CreatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
         UpdatedAt DATETIME2 NULL,
         CONSTRAINT FK_tbltrans_ChannelPosts_Channels FOREIGN KEY (ChannelId) REFERENCES dbo.tbltrans_Channels(Id) ON DELETE SET NULL,
@@ -395,6 +413,7 @@ IF COL_LENGTH('dbo.tbltrans_ChannelPosts', 'FilterConfig') IS NULL ALTER TABLE d
 IF COL_LENGTH('dbo.tbltrans_ChannelPosts', 'OriginalLanguage') IS NULL ALTER TABLE dbo.tbltrans_ChannelPosts ADD OriginalLanguage NVARCHAR(12) NOT NULL DEFAULT 'bn';
 IF COL_LENGTH('dbo.tbltrans_ChannelPosts', 'CommentsCount') IS NULL ALTER TABLE dbo.tbltrans_ChannelPosts ADD CommentsCount INT NOT NULL DEFAULT 0;
 IF COL_LENGTH('dbo.tbltrans_ChannelPosts', 'SharesCount') IS NULL ALTER TABLE dbo.tbltrans_ChannelPosts ADD SharesCount INT NOT NULL DEFAULT 0;
+IF COL_LENGTH('dbo.tbltrans_ChannelPosts', 'ViewsCount') IS NULL ALTER TABLE dbo.tbltrans_ChannelPosts ADD ViewsCount INT NOT NULL DEFAULT 0;
 IF COL_LENGTH('dbo.tbltrans_ChannelPosts', 'UpdatedAt') IS NULL ALTER TABLE dbo.tbltrans_ChannelPosts ADD UpdatedAt DATETIME2 NULL;
 """, cancellationToken);
 
@@ -452,6 +471,7 @@ BEGIN
         Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_VideoComments PRIMARY KEY,
         VideoId UNIQUEIDENTIFIER NOT NULL,
         UserId UNIQUEIDENTIFIER NOT NULL,
+        ParentCommentId UNIQUEIDENTIFIER NULL,
         CommentText NVARCHAR(2000) NOT NULL,
         LikesCount INT NOT NULL DEFAULT 0,
         CreatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
@@ -460,6 +480,13 @@ BEGIN
         CONSTRAINT FK_tbltrans_VideoComments_User FOREIGN KEY (UserId) REFERENCES dbo.tbltrans_Users(Id)
     );
     CREATE NONCLUSTERED INDEX IX_tbltrans_VideoComments_Video ON dbo.tbltrans_VideoComments (VideoId, CreatedAt DESC);
+END
+IF COL_LENGTH('dbo.tbltrans_VideoComments', 'ParentCommentId') IS NULL
+    ALTER TABLE dbo.tbltrans_VideoComments ADD ParentCommentId UNIQUEIDENTIFIER NULL;
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_tbltrans_VideoComments_ParentCommentId' AND object_id = OBJECT_ID('dbo.tbltrans_VideoComments'))
+   AND COL_LENGTH('dbo.tbltrans_VideoComments', 'ParentCommentId') IS NOT NULL
+BEGIN
+    EXEC('CREATE NONCLUSTERED INDEX IX_tbltrans_VideoComments_ParentCommentId ON dbo.tbltrans_VideoComments (ParentCommentId)');
 END
 """, cancellationToken);
 
@@ -1321,6 +1348,8 @@ CREATE OR ALTER PROCEDURE dbo.sp_trans_CreateEscrowWithdrawOrder
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
+    IF @AmountUSD <= 0
+    BEGIN RAISERROR('Withdrawal amount must be greater than zero.', 16, 1); RETURN; END
     BEGIN TRANSACTION;
     DECLARE @WalletId UNIQUEIDENTIFIER, @AvailableBalance DECIMAL(18,2), @ExchangeId NVARCHAR(20);
     SELECT @WalletId = Id, @AvailableBalance = AvailableBalance, @ExchangeId = ExchangeId
@@ -1385,13 +1414,15 @@ CREATE OR ALTER PROCEDURE dbo.sp_trans_CreatorConfirmReceive
 AS
 BEGIN
     SET NOCOUNT ON; SET XACT_ABORT ON;
-    BEGIN TRANSACTION;
     DECLARE @AmountUSD DECIMAL(18,2), @Status NVARCHAR(30), @AgentId UNIQUEIDENTIFIER;
+    BEGIN TRANSACTION;
     SELECT @AmountUSD = AmountUSD, @Status = Status, @AgentId = AgentId
     FROM dbo.tbltrans_EscrowOrders WITH (UPDLOCK, ROWLOCK)
     WHERE OrderId = @OrderId AND CreatorUserId = @CreatorUserId;
-    IF @Status NOT IN ('AgentPaymentSent', 'EscrowLocked')
+    IF @Status IS NULL OR @Status NOT IN ('AgentPaymentSent', 'EscrowLocked')
     BEGIN ROLLBACK TRANSACTION; RAISERROR('Order is not in a valid state for release confirmation.', 16, 1); RETURN; END
+    IF @AmountUSD IS NULL OR @AmountUSD <= 0
+    BEGIN ROLLBACK TRANSACTION; RAISERROR('Withdrawal amount must be greater than zero.', 16, 1); RETURN; END
     UPDATE dbo.tbltrans_EscrowOrders SET Status = 'Completed', CreatorConfirmedAt = SYSUTCDATETIME(), CompletedAt = SYSUTCDATETIME() WHERE OrderId = @OrderId;
     UPDATE dbo.tbltrans_ExchangeWallets SET TotalBalance = TotalBalance - @AmountUSD, PendingBalance = PendingBalance - @AmountUSD, UpdatedAt = SYSUTCDATETIME() WHERE UserId = @CreatorUserId;
     UPDATE dbo.tbltrans_ExchangeAgents SET TotalOrders = TotalOrders + 1 WHERE Id = @AgentId;
@@ -2411,6 +2442,262 @@ BEGIN
     );
 
     SELECT * FROM dbo.tbltrans_CommunityAnnouncements WHERE Id = @Id;
+END
+""", cancellationToken);
+
+        // ── SecureDeal, SocialPages, MarketOrders, LiveStreamGuests, GroupPosts, StoryInteractions ──
+        await dbContext.Database.ExecuteSqlRawAsync("""
+IF OBJECT_ID('dbo.tbltrans_SecureDeals', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbltrans_SecureDeals (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_SecureDeals PRIMARY KEY DEFAULT NEWID(),
+        DealCode NVARCHAR(32) NOT NULL,
+        CreatorUserId UNIQUEIDENTIFIER NOT NULL,
+        BuyerUserId UNIQUEIDENTIFIER NULL,
+        SellerUserId UNIQUEIDENTIFIER NULL,
+        Title NVARCHAR(200) NOT NULL,
+        Description NVARCHAR(4000) NOT NULL,
+        Category NVARCHAR(100) NOT NULL DEFAULT 'General',
+        UserRole NVARCHAR(20) NOT NULL DEFAULT 'buyer',
+        CounterpartyName NVARCHAR(150) NOT NULL,
+        CounterpartyAvatar NVARCHAR(500) NULL,
+        Amount DECIMAL(18,2) NOT NULL,
+        Currency NVARCHAR(10) NOT NULL DEFAULT 'BDT',
+        Status NVARCHAR(32) NOT NULL DEFAULT 'created',
+        Deadline DATETIMEOFFSET NOT NULL,
+        DeliveryProofUrl NVARCHAR(1000) NULL,
+        DeliveryNotes NVARCHAR(2000) NULL,
+        DisputeReason NVARCHAR(1000) NULL,
+        CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
+        UpdatedAt DATETIMEOFFSET NULL,
+        CONSTRAINT FK_tbltrans_SecureDeals_Creator FOREIGN KEY (CreatorUserId) REFERENCES dbo.tbltrans_Users(Id),
+        CONSTRAINT UX_tbltrans_SecureDeals_DealCode UNIQUE (DealCode)
+    );
+    CREATE NONCLUSTERED INDEX IX_tbltrans_SecureDeals_CreatorCreated
+        ON dbo.tbltrans_SecureDeals (CreatorUserId, CreatedAt DESC);
+END
+
+IF OBJECT_ID('dbo.tbltrans_DealTransactions', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbltrans_DealTransactions (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_DealTransactions PRIMARY KEY DEFAULT NEWID(),
+        DealId UNIQUEIDENTIFIER NOT NULL,
+        UserId UNIQUEIDENTIFIER NOT NULL,
+        Title NVARCHAR(250) NOT NULL,
+        Amount DECIMAL(18,2) NOT NULL,
+        Currency NVARCHAR(10) NOT NULL DEFAULT 'BDT',
+        Type NVARCHAR(32) NOT NULL DEFAULT 'escrow_lock',
+        Status NVARCHAR(32) NOT NULL DEFAULT 'Completed',
+        ReferenceId NVARCHAR(120) NULL,
+        CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_tbltrans_DealTransactions_Deal FOREIGN KEY (DealId) REFERENCES dbo.tbltrans_SecureDeals(Id) ON DELETE CASCADE,
+        CONSTRAINT FK_tbltrans_DealTransactions_User FOREIGN KEY (UserId) REFERENCES dbo.tbltrans_Users(Id)
+    );
+    CREATE NONCLUSTERED INDEX IX_tbltrans_DealTransactions_DealCreated
+        ON dbo.tbltrans_DealTransactions (DealId, CreatedAt DESC);
+    CREATE NONCLUSTERED INDEX IX_tbltrans_DealTransactions_UserCreated
+        ON dbo.tbltrans_DealTransactions (UserId, CreatedAt DESC);
+END
+
+IF OBJECT_ID('dbo.tbltrans_DealProposals', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbltrans_DealProposals (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_DealProposals PRIMARY KEY DEFAULT NEWID(),
+        DealId UNIQUEIDENTIFIER NULL,
+        AuthorUserId UNIQUEIDENTIFIER NOT NULL,
+        AuthorName NVARCHAR(150) NOT NULL,
+        AuthorAvatar NVARCHAR(500) NULL,
+        Title NVARCHAR(200) NOT NULL,
+        Category NVARCHAR(100) NOT NULL DEFAULT 'General',
+        Budget DECIMAL(18,2) NOT NULL,
+        Currency NVARCHAR(10) NOT NULL DEFAULT 'BDT',
+        Description NVARCHAR(4000) NOT NULL,
+        EstimatedDays INT NOT NULL DEFAULT 7,
+        ProposalsCount INT NOT NULL DEFAULT 0,
+        Status NVARCHAR(32) NOT NULL DEFAULT 'Open',
+        CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_tbltrans_DealProposals_Deal FOREIGN KEY (DealId) REFERENCES dbo.tbltrans_SecureDeals(Id) ON DELETE SET NULL,
+        CONSTRAINT FK_tbltrans_DealProposals_Author FOREIGN KEY (AuthorUserId) REFERENCES dbo.tbltrans_Users(Id)
+    );
+    CREATE NONCLUSTERED INDEX IX_tbltrans_DealProposals_StatusCreated
+        ON dbo.tbltrans_DealProposals (Status, CreatedAt DESC);
+    CREATE NONCLUSTERED INDEX IX_tbltrans_DealProposals_AuthorCreated
+        ON dbo.tbltrans_DealProposals (AuthorUserId, CreatedAt DESC);
+END
+
+IF OBJECT_ID('dbo.tbltrans_SocialPages', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbltrans_SocialPages (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_SocialPages PRIMARY KEY DEFAULT NEWID(),
+        OwnerUserId UNIQUEIDENTIFIER NOT NULL,
+        Name NVARCHAR(150) NOT NULL,
+        Handle NVARCHAR(100) NOT NULL,
+        Category NVARCHAR(80) NOT NULL DEFAULT 'Business',
+        Bio NVARCHAR(1000) NULL,
+        AvatarUrl NVARCHAR(1000) NULL,
+        CoverPhotoUrl NVARCHAR(1000) NULL,
+        WebsiteUrl NVARCHAR(500) NULL,
+        Location NVARCHAR(200) NULL,
+        IsVerified BIT NOT NULL DEFAULT 0,
+        FollowersCount INT NOT NULL DEFAULT 0,
+        LikesCount INT NOT NULL DEFAULT 0,
+        PostsCount INT NOT NULL DEFAULT 0,
+        CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_tbltrans_SocialPages_Owner FOREIGN KEY (OwnerUserId) REFERENCES dbo.tbltrans_Users(Id),
+        CONSTRAINT UX_tbltrans_SocialPages_Handle UNIQUE (Handle)
+    );
+    CREATE NONCLUSTERED INDEX IX_tbltrans_SocialPages_OwnerCreated
+        ON dbo.tbltrans_SocialPages (OwnerUserId, CreatedAt DESC);
+END
+
+IF OBJECT_ID('dbo.tbltrans_SocialPagePosts', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbltrans_SocialPagePosts (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_SocialPagePosts PRIMARY KEY DEFAULT NEWID(),
+        PageId UNIQUEIDENTIFIER NOT NULL,
+        AuthorUserId UNIQUEIDENTIFIER NOT NULL,
+        Content NVARCHAR(4000) NOT NULL,
+        MediaUrl NVARCHAR(MAX) NULL,
+        PostType NVARCHAR(32) NOT NULL DEFAULT 'Text',
+        LikesCount INT NOT NULL DEFAULT 0,
+        CommentsCount INT NOT NULL DEFAULT 0,
+        SharesCount INT NOT NULL DEFAULT 0,
+        CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_tbltrans_SocialPagePosts_Page FOREIGN KEY (PageId) REFERENCES dbo.tbltrans_SocialPages(Id) ON DELETE CASCADE,
+        CONSTRAINT FK_tbltrans_SocialPagePosts_Author FOREIGN KEY (AuthorUserId) REFERENCES dbo.tbltrans_Users(Id)
+    );
+    CREATE NONCLUSTERED INDEX IX_tbltrans_SocialPagePosts_PageCreated
+        ON dbo.tbltrans_SocialPagePosts (PageId, CreatedAt DESC);
+END
+
+IF OBJECT_ID('dbo.tbltrans_SocialPageAdmins', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbltrans_SocialPageAdmins (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_SocialPageAdmins PRIMARY KEY DEFAULT NEWID(),
+        PageId UNIQUEIDENTIFIER NOT NULL,
+        UserId UNIQUEIDENTIFIER NOT NULL,
+        Role NVARCHAR(32) NOT NULL DEFAULT 'Admin',
+        AssignedAt DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_tbltrans_SocialPageAdmins_Page FOREIGN KEY (PageId) REFERENCES dbo.tbltrans_SocialPages(Id) ON DELETE CASCADE,
+        CONSTRAINT FK_tbltrans_SocialPageAdmins_User FOREIGN KEY (UserId) REFERENCES dbo.tbltrans_Users(Id),
+        CONSTRAINT UX_tbltrans_SocialPageAdmins_PageUser UNIQUE (PageId, UserId)
+    );
+END
+
+IF OBJECT_ID('dbo.tbltrans_SocialPageFollowers', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbltrans_SocialPageFollowers (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_SocialPageFollowers PRIMARY KEY DEFAULT NEWID(),
+        PageId UNIQUEIDENTIFIER NOT NULL,
+        UserId UNIQUEIDENTIFIER NOT NULL,
+        IsLiked BIT NOT NULL DEFAULT 1,
+        FollowedAt DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_tbltrans_SocialPageFollowers_Page FOREIGN KEY (PageId) REFERENCES dbo.tbltrans_SocialPages(Id) ON DELETE CASCADE,
+        CONSTRAINT FK_tbltrans_SocialPageFollowers_User FOREIGN KEY (UserId) REFERENCES dbo.tbltrans_Users(Id),
+        CONSTRAINT UX_tbltrans_SocialPageFollowers_PageUser UNIQUE (PageId, UserId)
+    );
+END
+
+IF OBJECT_ID('dbo.tbltrans_MarketOrders', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbltrans_MarketOrders (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_MarketOrders PRIMARY KEY DEFAULT NEWID(),
+        OrderNumber NVARCHAR(40) NOT NULL,
+        ListingId UNIQUEIDENTIFIER NOT NULL,
+        BuyerId UNIQUEIDENTIFIER NOT NULL,
+        SellerId UNIQUEIDENTIFIER NOT NULL,
+        Quantity INT NOT NULL DEFAULT 1,
+        UnitPrice DECIMAL(18,2) NOT NULL,
+        TotalAmount DECIMAL(18,2) NOT NULL,
+        Currency NVARCHAR(10) NOT NULL DEFAULT 'BDT',
+        PaymentMethod NVARCHAR(60) NOT NULL DEFAULT 'CashOnDelivery',
+        PaymentStatus NVARCHAR(32) NOT NULL DEFAULT 'Pending',
+        OrderStatus NVARCHAR(32) NOT NULL DEFAULT 'Placed',
+        ShippingAddress NVARCHAR(500) NOT NULL,
+        ContactPhone NVARCHAR(32) NULL,
+        Notes NVARCHAR(1000) NULL,
+        CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
+        UpdatedAt DATETIMEOFFSET NULL,
+        CONSTRAINT FK_tbltrans_MarketOrders_Listing FOREIGN KEY (ListingId) REFERENCES dbo.tbltrans_MarketListings(Id),
+        CONSTRAINT FK_tbltrans_MarketOrders_Buyer FOREIGN KEY (BuyerId) REFERENCES dbo.tbltrans_Users(Id),
+        CONSTRAINT FK_tbltrans_MarketOrders_Seller FOREIGN KEY (SellerId) REFERENCES dbo.tbltrans_Users(Id),
+        CONSTRAINT UX_tbltrans_MarketOrders_OrderNumber UNIQUE (OrderNumber)
+    );
+    CREATE NONCLUSTERED INDEX IX_tbltrans_MarketOrders_BuyerCreated
+        ON dbo.tbltrans_MarketOrders (BuyerId, CreatedAt DESC);
+    CREATE NONCLUSTERED INDEX IX_tbltrans_MarketOrders_SellerCreated
+        ON dbo.tbltrans_MarketOrders (SellerId, CreatedAt DESC);
+END
+
+IF OBJECT_ID('dbo.tbltrans_LiveStreamGuests', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbltrans_LiveStreamGuests (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_LiveStreamGuests PRIMARY KEY DEFAULT NEWID(),
+        LiveStreamId UNIQUEIDENTIFIER NOT NULL,
+        GuestUserId UNIQUEIDENTIFIER NOT NULL,
+        GuestName NVARCHAR(150) NOT NULL,
+        GuestAvatar NVARCHAR(500) NULL,
+        Role NVARCHAR(32) NOT NULL DEFAULT 'CoHost',
+        Status NVARCHAR(32) NOT NULL DEFAULT 'Requested',
+        IsMuted BIT NOT NULL DEFAULT 0,
+        IsVideoEnabled BIT NOT NULL DEFAULT 1,
+        RequestedAt DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
+        JoinedAt DATETIMEOFFSET NULL,
+        LeftAt DATETIMEOFFSET NULL,
+        CONSTRAINT FK_tbltrans_LiveStreamGuests_Stream FOREIGN KEY (LiveStreamId) REFERENCES dbo.tbltrans_LiveStreams(Id) ON DELETE CASCADE,
+        CONSTRAINT FK_tbltrans_LiveStreamGuests_User FOREIGN KEY (GuestUserId) REFERENCES dbo.tbltrans_Users(Id),
+        CONSTRAINT UX_tbltrans_LiveStreamGuests_StreamUser UNIQUE (LiveStreamId, GuestUserId)
+    );
+END
+
+IF OBJECT_ID('dbo.tbltrans_GroupPosts', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbltrans_GroupPosts (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_GroupPosts PRIMARY KEY DEFAULT NEWID(),
+        GroupId UNIQUEIDENTIFIER NOT NULL,
+        AuthorUserId UNIQUEIDENTIFIER NOT NULL,
+        Content NVARCHAR(4000) NOT NULL,
+        MediaUrl NVARCHAR(MAX) NULL,
+        PostType NVARCHAR(32) NOT NULL DEFAULT 'Text',
+        LikesCount INT NOT NULL DEFAULT 0,
+        CommentsCount INT NOT NULL DEFAULT 0,
+        IsPinned BIT NOT NULL DEFAULT 0,
+        CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
+        UpdatedAt DATETIMEOFFSET NULL,
+        CONSTRAINT FK_tbltrans_GroupPosts_Group FOREIGN KEY (GroupId) REFERENCES dbo.tbltrans_ChatGroups(Id) ON DELETE CASCADE,
+        CONSTRAINT FK_tbltrans_GroupPosts_Author FOREIGN KEY (AuthorUserId) REFERENCES dbo.tbltrans_Users(Id)
+    );
+    CREATE NONCLUSTERED INDEX IX_tbltrans_GroupPosts_GroupCreated
+        ON dbo.tbltrans_GroupPosts (GroupId, CreatedAt DESC);
+END
+
+IF OBJECT_ID('dbo.tbltrans_StoryReactions', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbltrans_StoryReactions (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_StoryReactions PRIMARY KEY DEFAULT NEWID(),
+        StoryId UNIQUEIDENTIFIER NOT NULL,
+        UserId UNIQUEIDENTIFIER NOT NULL,
+        ReactionType NVARCHAR(32) NOT NULL DEFAULT 'Heart',
+        CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_tbltrans_StoryReactions_Story FOREIGN KEY (StoryId) REFERENCES dbo.tbltrans_UserStories(Id) ON DELETE CASCADE,
+        CONSTRAINT FK_tbltrans_StoryReactions_User FOREIGN KEY (UserId) REFERENCES dbo.tbltrans_Users(Id),
+        CONSTRAINT UX_tbltrans_StoryReactions_StoryUser UNIQUE (StoryId, UserId)
+    );
+END
+
+IF OBJECT_ID('dbo.tbltrans_StoryReplies', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.tbltrans_StoryReplies (
+        Id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_tbltrans_StoryReplies PRIMARY KEY DEFAULT NEWID(),
+        StoryId UNIQUEIDENTIFIER NOT NULL,
+        SenderUserId UNIQUEIDENTIFIER NOT NULL,
+        Message NVARCHAR(1000) NOT NULL,
+        CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSUTCDATETIME(),
+        CONSTRAINT FK_tbltrans_StoryReplies_Story FOREIGN KEY (StoryId) REFERENCES dbo.tbltrans_UserStories(Id) ON DELETE CASCADE,
+        CONSTRAINT FK_tbltrans_StoryReplies_User FOREIGN KEY (SenderUserId) REFERENCES dbo.tbltrans_Users(Id)
+    );
+    CREATE NONCLUSTERED INDEX IX_tbltrans_StoryReplies_StoryCreated
+        ON dbo.tbltrans_StoryReplies (StoryId, CreatedAt ASC);
 END
 """, cancellationToken);
 

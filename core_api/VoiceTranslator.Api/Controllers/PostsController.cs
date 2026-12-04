@@ -84,7 +84,8 @@ public sealed class PostsController(
                     ? dbContext.PostReactions.Where(r => r.PostId == p.Id && r.UserId == currentUserId).Select(r => r.ReactionType).FirstOrDefault()
                     : null,
                 currentUserId != Guid.Empty && dbContext.SavedContents.Any(s => s.UserId == currentUserId && s.ContentType == "Post" && s.ContentId == p.Id),
-                p.CreatedAt
+                p.CreatedAt,
+                p.ViewsCount
             ))
             .ToListAsync(ct);
 
@@ -177,7 +178,8 @@ public sealed class PostsController(
                 ? await dbContext.PostReactions.Where(r => r.PostId == post.Id && r.UserId == currentUserId).Select(r => r.ReactionType).FirstOrDefaultAsync(ct)
                 : null,
             currentUserId != Guid.Empty && await dbContext.SavedContents.AnyAsync(s => s.UserId == currentUserId && s.ContentType == "Post" && s.ContentId == post.Id, ct),
-            post.CreatedAt
+            post.CreatedAt,
+            post.ViewsCount
         );
 
         return Ok(dto);
@@ -202,6 +204,8 @@ public sealed class PostsController(
             channel = await dbContext.Channels.FirstOrDefaultAsync(c => c.Id == request.ChannelId.Value && c.UserId == userId, ct);
         }
 
+        var normalizedPollJson = string.IsNullOrWhiteSpace(request.PollDataJson) ? null : request.PollDataJson.Trim();
+
         var post = new ChannelPost
         {
             AuthorId = userId,
@@ -209,8 +213,10 @@ public sealed class PostsController(
             Content = request.Content?.Trim() ?? string.Empty,
             ImageUrl = request.ImageUrl,
             MediaUrlsJson = request.MediaUrlsJson,
-            PostType = request.PostType ?? (request.ImageUrl != null ? "Image" : (request.PollDataJson != null ? "Poll" : "Text")),
-            PollDataJson = request.PollDataJson,
+            PostType = !string.IsNullOrWhiteSpace(request.PostType)
+                ? request.PostType
+                : (!string.IsNullOrWhiteSpace(request.ImageUrl) ? "Image" : (normalizedPollJson != null ? "Poll" : "Text")),
+            PollDataJson = normalizedPollJson,
             LocationName = request.LocationName,
             Privacy = request.Privacy ?? (channel != null ? "Public" : "Public"),
             FilterConfig = request.FilterConfig ?? "Original",
@@ -218,6 +224,7 @@ public sealed class PostsController(
             LikesCount = 0,
             CommentsCount = 0,
             SharesCount = 0,
+            ViewsCount = 0,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -247,7 +254,8 @@ public sealed class PostsController(
             post.FilterConfig,
             post.OriginalLanguage,
             0, 0, 0, null, false,
-            post.CreatedAt
+            post.CreatedAt,
+            post.ViewsCount
         ));
     }
 
@@ -255,17 +263,57 @@ public sealed class PostsController(
     public async Task<IActionResult> EditPost(Guid id, [FromBody] CreatePostRequest request, CancellationToken ct = default)
     {
         var userId = GetUserId();
-        var post = await dbContext.ChannelPosts.FirstOrDefaultAsync(p => p.Id == id && p.AuthorId == userId, ct);
+        var post = await dbContext.ChannelPosts
+            .Include(p => p.Author)
+            .Include(p => p.Channel)
+            .FirstOrDefaultAsync(p => p.Id == id && p.AuthorId == userId, ct);
         if (post is null) return NotFound("Post not found or unauthorized.");
 
         if (!string.IsNullOrWhiteSpace(request.Content)) post.Content = request.Content.Trim();
         if (request.ImageUrl != null) post.ImageUrl = request.ImageUrl;
+        if (request.MediaUrlsJson != null) post.MediaUrlsJson = request.MediaUrlsJson;
+        if (request.PollDataJson != null) post.PollDataJson = string.IsNullOrWhiteSpace(request.PollDataJson) ? null : request.PollDataJson.Trim();
+        if (request.LocationName != null) post.LocationName = request.LocationName;
+        if (request.PostType != null) post.PostType = request.PostType;
         if (request.FilterConfig != null) post.FilterConfig = request.FilterConfig;
         if (request.Privacy != null) post.Privacy = request.Privacy;
         post.UpdatedAt = DateTime.UtcNow;
 
         await dbContext.SaveChangesAsync(ct);
-        return Ok(new { post.Id, post.Content, post.FilterConfig, post.Privacy, post.UpdatedAt });
+
+        var userReaction = await dbContext.PostReactions
+            .Where(r => r.PostId == post.Id && r.UserId == userId)
+            .Select(r => r.ReactionType)
+            .FirstOrDefaultAsync(ct);
+        var isSaved = await dbContext.SavedContents
+            .AnyAsync(s => s.UserId == userId && s.ContentType == "Post" && s.ContentId == post.Id, ct);
+
+        return Ok(new PostDto(
+            post.Id,
+            post.ChannelId,
+            post.AuthorId,
+            post.Author != null ? post.Author.DisplayName : "Creator",
+            post.Author != null ? (post.Author.AvatarUrl ?? "https://i.pravatar.cc/150?img=3") : "https://i.pravatar.cc/150?img=3",
+            post.Channel != null ? post.Channel.Name : null,
+            post.Channel != null ? post.Channel.Handle : null,
+            post.Channel != null ? post.Channel.AvatarUrl : null,
+            post.Content,
+            post.ImageUrl,
+            post.MediaUrlsJson,
+            post.PostType,
+            post.PollDataJson,
+            post.LocationName,
+            post.Privacy,
+            post.FilterConfig ?? "Original",
+            post.OriginalLanguage ?? "en",
+            post.LikesCount,
+            post.CommentsCount,
+            post.SharesCount,
+            userReaction,
+            isSaved,
+            post.CreatedAt,
+            post.ViewsCount
+        ));
     }
 
     [HttpDelete("{id:guid}")]
@@ -481,6 +529,19 @@ public sealed class PostsController(
             0,
             reply.CreatedAt
         ));
+    }
+
+    [HttpPost("{id:guid}/view")]
+    [AllowAnonymous]
+    public async Task<IActionResult> IncrementView(Guid id, CancellationToken ct = default)
+    {
+        var post = await dbContext.ChannelPosts.FirstOrDefaultAsync(p => p.Id == id, ct);
+        if (post is null) return NotFound("Post not found.");
+
+        post.ViewsCount++;
+        await dbContext.SaveChangesAsync(ct);
+
+        return Ok(new { postId = post.Id, viewsCount = post.ViewsCount });
     }
 
     [HttpPost("{id:guid}/share")]

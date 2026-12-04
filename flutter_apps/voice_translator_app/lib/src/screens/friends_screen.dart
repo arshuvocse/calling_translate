@@ -113,23 +113,31 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
   Future<void> _toggleSuggestionRequest(String sugId, String name) async {
     final alreadySent = _sentSuggestionIds.contains(sugId);
+    final appState = context.read<AppState>();
+    final token = appState.currentUser?.token;
+    final isRealGuid = sugId.isNotEmpty && !sugId.startsWith('sug-');
+
     if (alreadySent) {
-      setState(() => _sentSuggestionIds.remove(sugId));
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Friend request to $name cancelled'),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      var cancelledOk = true;
+      if (token != null && token.isNotEmpty && !token.startsWith('demo-') && isRealGuid) {
+        cancelledOk = await appState.api.cancelFriendRequest(token, sugId);
+      }
+      if (!mounted) return;
+      if (cancelledOk) {
+        setState(() => _sentSuggestionIds.remove(sugId));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Friend request to $name cancelled'),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
       return;
     }
 
     setState(() => _sentSuggestionIds.add(sugId));
 
-    final appState = context.read<AppState>();
-    final token = appState.currentUser?.token;
     var ok = true;
-    final isRealGuid = sugId.isNotEmpty && !sugId.startsWith('sug-');
     if (token != null && token.isNotEmpty && !token.startsWith('demo-') && isRealGuid) {
       ok = await appState.api.sendFriendRequest(token, sugId);
     }
@@ -161,14 +169,22 @@ class _FriendsScreenState extends State<FriendsScreen> {
     super.dispose();
   }
 
-  void _confirmRequest(String id, String name) {
-    setState(() {
-      _acceptedRequestIds.add(id);
-    });
+  Future<void> _confirmRequest(String id, String name) async {
+    final appState = context.read<AppState>();
+    final token = appState.currentUser?.token;
+    setState(() => _acceptedRequestIds.add(id));
 
-    final token = context.read<AppState>().currentUser?.token;
-    if (token != null) {
-      context.read<AppState>().api.acceptFriendRequest(token, id);
+    bool ok = true;
+    if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+      ok = await appState.api.acceptFriendRequest(token, id);
+    }
+    if (!mounted) return;
+    if (!ok) {
+      setState(() => _acceptedRequestIds.remove(id));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(backgroundColor: Colors.redAccent, content: Text('Could not confirm request from $name')),
+      );
+      return;
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
@@ -180,31 +196,35 @@ class _FriendsScreenState extends State<FriendsScreen> {
     );
   }
 
-  void _deleteRequest(String id, String name) {
+  Future<void> _deleteRequest(String id, String name) async {
+    final removedIndex = _requests.indexWhere((r) => (r['id'] ?? r['senderUserId']) == id);
+    final removedItem = removedIndex >= 0 ? _requests[removedIndex] : null;
     setState(() {
       _deletedRequestIds.add(id);
       _requests.removeWhere((r) => (r['id'] ?? r['senderUserId']) == id);
     });
 
     final token = context.read<AppState>().currentUser?.token;
-    if (token != null) {
-      context.read<AppState>().api.rejectFriendRequest(token, id);
+    bool ok = true;
+    if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+      ok = await context.read<AppState>().api.rejectFriendRequest(token, id);
+    }
+    if (!mounted) return;
+    if (!ok && removedItem != null) {
+      setState(() {
+        _deletedRequestIds.remove(id);
+        _requests.insert(removedIndex.clamp(0, _requests.length), removedItem);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(backgroundColor: Colors.redAccent, content: Text('Could not reject request.')),
+      );
+      return;
     }
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('Request from $name removed'),
-        action: SnackBarAction(
-          label: 'UNDO',
-          textColor: const Color(0xFF1877F2),
-          onPressed: () {
-            setState(() {
-              _deletedRequestIds.remove(id);
-              final item = _initialRequests.firstWhere((r) => r['id'] == id, orElse: () => {});
-              if (item.isNotEmpty) _requests.add(item);
-            });
-          },
-        ),
+        duration: const Duration(seconds: 2),
       ),
     );
   }
@@ -385,6 +405,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
         children: [
           if (canPop) ...[
             IconButton(
+              tooltip: 'Back',
               icon: const Icon(Icons.arrow_back_ios_new, color: Color(0xFF050505), size: 20),
               onPressed: () => Navigator.of(context).maybePop(),
             ),
@@ -736,7 +757,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
             final distance = u['distanceKm'] != null ? '${u['distanceKm']} km away' : 'Nearby';
             final country = (u['country'] ?? 'Bangladesh').toString();
             final isOnline = u['isOnline'] == true;
-            final isSent = _sentSuggestionIds.contains(id);
+            final isVerified = u['isVerified'] == true;
+            final reqStatus = (u['friendRequestStatus'] ?? 'None').toString();
+            final isSent = _sentSuggestionIds.contains(id) || reqStatus == 'Sent';
 
             return Card(
               margin: const EdgeInsets.symmetric(vertical: 6),
@@ -797,8 +820,10 @@ class _FriendsScreenState extends State<FriendsScreen> {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                              const SizedBox(width: 4),
-                              const Icon(Icons.verified, color: Color(0xFF1877F2), size: 14),
+                              if (isVerified) ...[
+                                const SizedBox(width: 4),
+                                const Icon(Icons.verified, color: Color(0xFF1877F2), size: 14),
+                              ],
                             ],
                           ),
                           const SizedBox(height: 2),
@@ -1530,17 +1555,25 @@ class _FriendsScreenState extends State<FriendsScreen> {
             ListTile(
               leading: const Icon(Icons.person_remove_outlined, color: Colors.red),
               title: Text('Unfriend ${user.displayName}', style: const TextStyle(color: Colors.red)),
-              onTap: () {
+              onTap: () async {
                 Navigator.pop(ctx);
+                final appState = context.read<AppState>();
+                final token = appState.currentUser?.token;
                 setState(() => _unfriendedIds.add(user.id));
+                bool ok = true;
+                if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+                  ok = await appState.api.unfriend(token, user.id);
+                }
+                if (!mounted) return;
+                if (!ok) {
+                  setState(() => _unfriendedIds.remove(user.id));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(backgroundColor: Colors.redAccent, content: Text('Could not unfriend right now.')),
+                  );
+                  return;
+                }
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Unfriended ${user.displayName}'),
-                    action: SnackBarAction(
-                      label: 'UNDO',
-                      onPressed: () => setState(() => _unfriendedIds.remove(user.id)),
-                    ),
-                  ),
+                  SnackBar(content: Text('Unfriended ${user.displayName}')),
                 );
               },
             ),

@@ -24,6 +24,25 @@ external JSObject? get _skayHighAudio;
 class PlatformAudioBridge {
   PlatformAudioBridge._();
 
+  static bool _asBool(JSAny? value) =>
+      value != null && value.isA<JSBoolean>() && (value as JSBoolean).toDart;
+
+  static String _propString(JSObject obj, String key, [String fallback = '']) {
+    final val = obj.getProperty(key.toJS);
+    if (val != null && val.isA<JSString>()) {
+      return (val as JSString).toDart;
+    }
+    return fallback;
+  }
+
+  static int _propInt(JSObject obj, String key, [int fallback = 0]) {
+    final val = obj.getProperty(key.toJS);
+    if (val != null && val.isA<JSNumber>()) {
+      return (val as JSNumber).toDartInt;
+    }
+    return fallback;
+  }
+
   static JSObject? _presetToJs(VoiceChangerPreset preset) {
     final obj = JSObject();
     obj.setProperty('id'.toJS, preset.id.toJS);
@@ -51,7 +70,7 @@ class PlatformAudioBridge {
             }).toJS
           : null;
       final res = bridge.callMethod('attachVoiceChanger'.toJS, jsStream, cb);
-      return (res as JSBoolean?)?.toDart ?? false;
+      return _asBool(res);
     } catch (e) {
       debugPrint('Web voice changer attach skipped: $e');
       return false;
@@ -91,7 +110,7 @@ class PlatformAudioBridge {
   static bool isWebAudioPlaybackBlocked() {
     try {
       final res = _skayHighAudio?.callMethod('isAudioPlaybackBlocked'.toJS);
-      return (res as JSBoolean?)?.toDart ?? false;
+      return _asBool(res);
     } catch (_) {
       return false;
     }
@@ -121,7 +140,7 @@ class PlatformAudioBridge {
         jsPreset,
         doneCb,
       );
-      return (res as JSBoolean?)?.toDart ?? false;
+      return _asBool(res);
     } catch (_) {
       return false;
     }
@@ -143,14 +162,20 @@ class PlatformAudioBridge {
         pitch.toJS,
         rate.toJS,
       );
-      return (res as JSBoolean?)?.toDart ?? false;
+      return _asBool(res);
     } catch (_) {
       return false;
     }
   }
 
   static Future<void> stopSpeaking() async {
-    // speechSynthesis.cancel handled inside speakText on next call
+    final bridge = _skayHighAudio;
+    if (bridge == null) return;
+    try {
+      if (bridge.has('stopSpeaking')) {
+        bridge.callMethod('stopSpeaking'.toJS);
+      }
+    } catch (_) {}
   }
 
   static bool startWebIncomingRingtone() {
@@ -203,10 +228,10 @@ class PlatformAudioBridge {
           return;
         }
         try {
-          final name = (fileObj.getProperty('name'.toJS) as JSString?)?.toDart ?? 'media';
-          final type = (fileObj.getProperty('type'.toJS) as JSString?)?.toDart ?? '';
-          final size = (fileObj.getProperty('size'.toJS) as JSNumber?)?.toDartInt ?? 0;
-          final dataUrl = (fileObj.getProperty('dataUrl'.toJS) as JSString?)?.toDart ?? '';
+          final name = _propString(fileObj, 'name', 'media');
+          final type = _propString(fileObj, 'type');
+          final size = _propInt(fileObj, 'size');
+          final dataUrl = _propString(fileObj, 'dataUrl');
           if (!completer.isCompleted) {
             completer.complete(dataUrl.isEmpty
                 ? null
@@ -238,10 +263,10 @@ class PlatformAudioBridge {
           return;
         }
         try {
-          final name = (fileObj.getProperty('name'.toJS) as JSString?)?.toDart ?? 'media';
-          final type = (fileObj.getProperty('type'.toJS) as JSString?)?.toDart ?? '';
-          final size = (fileObj.getProperty('size'.toJS) as JSNumber?)?.toDartInt ?? 0;
-          final dataUrl = (fileObj.getProperty('dataUrl'.toJS) as JSString?)?.toDart ?? '';
+          final name = _propString(fileObj, 'name', 'media');
+          final type = _propString(fileObj, 'type');
+          final size = _propInt(fileObj, 'size');
+          final dataUrl = _propString(fileObj, 'dataUrl');
           if (!completer.isCompleted) {
             completer.complete(dataUrl.isEmpty
                 ? null
@@ -272,7 +297,7 @@ class PlatformAudioBridge {
         onMessage(msg.toDart);
       }).toJS;
       final res = bridge.callMethod('initMeshChannel'.toJS, cb);
-      return (res as JSBoolean?)?.toDart ?? false;
+      return _asBool(res);
     } catch (_) {
       return false;
     }
@@ -283,7 +308,7 @@ class PlatformAudioBridge {
     if (bridge == null) return false;
     try {
       final res = bridge.callMethod('postMeshMessage'.toJS, jsonPayload.toJS);
-      return (res as JSBoolean?)?.toDart ?? false;
+      return _asBool(res);
     } catch (_) {
       return false;
     }
@@ -309,7 +334,7 @@ class PlatformAudioBridge {
         txCb,
         stCb,
       );
-      return (res as JSBoolean?)?.toDart ?? false;
+      return _asBool(res);
     } catch (_) {
       return false;
     }
@@ -326,7 +351,7 @@ class PlatformAudioBridge {
     if (bridge == null) return false;
     try {
       final res = bridge.callMethod('toggleFullscreen'.toJS);
-      return (res as JSBoolean?)?.toDart ?? false;
+      return _asBool(res);
     } catch (_) {
       return false;
     }

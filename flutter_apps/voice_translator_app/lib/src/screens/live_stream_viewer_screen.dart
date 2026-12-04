@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:provider/provider.dart';
 import 'package:signalr_netcore/signalr_client.dart' as signalr;
 
@@ -9,6 +10,7 @@ import '../api_client.dart';
 import '../app_state.dart';
 import '../config.dart';
 import '../models.dart';
+import '../services/live_tv_conference_service.dart';
 import '../theme/app_theme.dart';
 
 /// Implements the exact Live Stream Viewer screen shown in Screen 6 of the mockup,
@@ -47,6 +49,46 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
   final List<_ReactionItem> _activeReactionParticles = [];
   int _reactionParticleId = 0;
   final List<Map<String, dynamic>> _activeGuests = [];
+  LiveTvConferenceService? _tvConf;
+  MediaStream? _coHostLocalStream;
+  final RTCVideoRenderer _coHostLocalRenderer = RTCVideoRenderer();
+  bool _isJoinedAsCoHost = false;
+
+  Future<void> _joinAsCoHostSpeaker() async {
+    if (_isJoinedAsCoHost || _viewerHub == null) return;
+    _isJoinedAsCoHost = true;
+    try {
+      await _coHostLocalRenderer.initialize();
+      final stream = await navigator.mediaDevices.getUserMedia({'audio': true, 'video': true});
+      _coHostLocalStream = stream;
+      _coHostLocalRenderer.srcObject = stream;
+    } catch (_) {}
+    if (!mounted) return;
+    final user = Provider.of<AppState>(context, listen: false).currentUser;
+    final tv = LiveTvConferenceService(
+      streamId: _stream.id,
+      myUserId: user?.userId ?? 'guest',
+      myDisplayName: user?.displayName ?? 'Co-Host',
+      hub: _viewerHub!,
+      getLocalStream: () => _coHostLocalStream,
+    );
+    tv.addListener(() {
+      if (mounted) setState(() {});
+    });
+    await tv.joinRoom();
+    if (mounted) setState(() => _tvConf = tv);
+  }
+
+  Future<void> _leaveCoHostSpeaker() async {
+    await _tvConf?.leaveRoom();
+    _tvConf?.dispose();
+    _tvConf = null;
+    _coHostLocalStream?.getTracks().forEach((t) => t.stop());
+    await _coHostLocalStream?.dispose();
+    _coHostLocalStream = null;
+    _isJoinedAsCoHost = false;
+    if (mounted) setState(() {});
+  }
 
   final List<Map<String, dynamic>> _liveGiftsList = [
     {'name': 'Rose', 'icon': '🌹', 'stars': 10, 'subtitle': 'Cheer'},
@@ -524,6 +566,30 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
             _activeGuests.removeWhere((g) => g['guestUserId'] == guest['guestUserId']);
             _activeGuests.add(guest);
           });
+          final myId = Provider.of<AppState>(context, listen: false).currentUser?.userId ?? '';
+          if (myId.isNotEmpty && guest['guestUserId']?.toString() == myId) {
+            _joinAsCoHostSpeaker();
+          }
+        }
+      });
+
+      conn.on('LiveGuestInvited', (args) {
+        if (args == null || args.isEmpty || !mounted) return;
+        final raw = args.first;
+        if (raw is Map && mounted) {
+          final streamTitle = raw['title']?.toString() ?? _stream.title;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              backgroundColor: const Color(0xFF7C3AED),
+              duration: const Duration(seconds: 8),
+              content: Text('You were invited to join "$streamTitle" LIVE!'),
+              action: SnackBarAction(
+                label: 'Join Live TV',
+                textColor: Colors.white,
+                onPressed: _joinAsCoHostSpeaker,
+              ),
+            ),
+          );
         }
       });
 
@@ -535,12 +601,29 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
           setState(() {
             _activeGuests.removeWhere((g) => g['guestUserId'] == gid);
           });
+          final myId = Provider.of<AppState>(context, listen: false).currentUser?.userId ?? '';
+          if (myId.isNotEmpty && gid == myId) {
+            _leaveCoHostSpeaker();
+          }
         }
       });
 
       await conn.start();
       await conn.invoke('JoinLiveStream', args: <Object>[_stream.id]);
       _viewerHub = conn;
+
+      // Sync existing live guests from REST + join signaling listener
+      final initialGuests = await _api.fetchLiveStreamGuests(
+        _stream.id,
+        token: token,
+      );
+      if (mounted && initialGuests.isNotEmpty) {
+        setState(() {
+          _activeGuests
+            ..clear()
+            ..addAll(initialGuests);
+        });
+      }
     } catch (_) {}
   }
 
@@ -564,6 +647,10 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
 
   @override
   void dispose() {
+    _tvConf?.dispose();
+    _coHostLocalStream?.getTracks().forEach((t) => t.stop());
+    _coHostLocalStream?.dispose();
+    _coHostLocalRenderer.dispose();
     final conn = _viewerHub;
     _viewerHub = null;
     if (conn != null) {
@@ -692,57 +779,22 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
             ),
           ),
 
-          // Co-Host Pip Box (Multi-guest live stream)
-          if (_activeGuests.isNotEmpty)
-            Positioned(
-              top: MediaQuery.of(context).padding.top + 115,
-              right: 16,
-              width: 110,
-              height: 150,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1E293B),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFF38BDF8), width: 1.5),
-                  boxShadow: const [
-                    BoxShadow(color: Colors.black45, blurRadius: 10),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(15),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      CircleAvatar(
-                        radius: 28,
-                        backgroundColor: const Color(0xFF334155),
-                        backgroundImage: (_activeGuests.first['guestAvatar']?.toString().isNotEmpty == true)
-                            ? NetworkImage(_activeGuests.first['guestAvatar'].toString())
-                            : null,
-                        child: (_activeGuests.first['guestAvatar']?.toString().isEmpty ?? true)
-                            ? const Icon(Icons.person, color: Colors.white, size: 28)
-                            : null,
-                      ),
-                      Positioned(
-                        bottom: 6,
-                        left: 4,
-                        right: 4,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.6),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            'Co-Host: ${_activeGuests.first['guestName'] ?? 'Guest'}',
-                            style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
-                            textAlign: TextAlign.center,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+          // Multi-Guest Live TV Split Screen (when co-hosts/speakers are live)
+          if (_activeGuests.isNotEmpty || _isJoinedAsCoHost)
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(6, 106, 6, 145),
+                child: buildTvBroadcastSplitGrid(
+                  hostName: _stream.hostName,
+                  hostAvatar: _stream.hostAvatar,
+                  localRenderer: _isJoinedAsCoHost ? _coHostLocalRenderer : _tvConf?.rendererFor(_stream.hostUserId),
+                  showLocalVideo: _isJoinedAsCoHost
+                      ? (_coHostLocalStream != null)
+                      : (_tvConf?.rendererFor(_stream.hostUserId)?.srcObject != null),
+                  mirrorLocal: _isJoinedAsCoHost,
+                  guests: _activeGuests,
+                  remoteRendererLookup: (uid) => _tvConf?.rendererFor(uid),
+                  myUserId: appState.currentUser?.userId,
                 ),
               ),
             ),

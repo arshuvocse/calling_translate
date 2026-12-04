@@ -432,18 +432,36 @@ public sealed class VideosController(
     {
         var comments = await dbContext.VideoComments
             .AsNoTracking()
-            .Where(c => c.VideoId == id)
+            .Where(c => c.VideoId == id && c.ParentCommentId == null)
             .Include(c => c.User)
+            .Include(c => c.Replies)
+            .ThenInclude(r => r.User)
             .OrderByDescending(c => c.CreatedAt)
             .Select(c => new
             {
                 c.Id,
                 c.VideoId,
+                c.ParentCommentId,
                 c.UserId,
                 UserName = c.User != null ? c.User.DisplayName : "Viewer",
                 UserAvatar = c.User != null ? (c.User.AvatarUrl ?? "https://i.pravatar.cc/150") : "https://i.pravatar.cc/150",
                 c.CommentText,
-                c.CreatedAt
+                c.CreatedAt,
+                RepliesCount = c.Replies.Count,
+                Replies = c.Replies
+                    .OrderBy(r => r.CreatedAt)
+                    .Select(r => new
+                    {
+                        r.Id,
+                        r.VideoId,
+                        r.ParentCommentId,
+                        r.UserId,
+                        UserName = r.User != null ? r.User.DisplayName : "Viewer",
+                        UserAvatar = r.User != null ? (r.User.AvatarUrl ?? "https://i.pravatar.cc/150") : "https://i.pravatar.cc/150",
+                        r.CommentText,
+                        r.CreatedAt
+                    })
+                    .ToList()
             })
             .ToListAsync(ct);
 
@@ -515,6 +533,56 @@ public sealed class VideosController(
         });
     }
 
+    [HttpPost("{id:guid}/comments/{commentId:guid}/replies")]
+    [Authorize]
+    public async Task<IActionResult> AddVideoCommentReply(
+        Guid id,
+        Guid commentId,
+        [FromBody] AddVideoReplyRequest request,
+        CancellationToken ct = default)
+    {
+        var userId = GetUserId();
+        if (userId == Guid.Empty) return Unauthorized();
+
+        var text = !string.IsNullOrWhiteSpace(request.CommentText) ? request.CommentText : request.Content;
+        if (string.IsNullOrWhiteSpace(text))
+            return BadRequest("Reply text is required.");
+
+        var video = await dbContext.VideoItems.FirstOrDefaultAsync(v => v.Id == id, ct);
+        if (video == null) return NotFound("Video not found.");
+
+        var parentComment = await dbContext.VideoComments.FirstOrDefaultAsync(c => c.Id == commentId && c.VideoId == id, ct);
+        if (parentComment == null) return NotFound("Parent comment not found.");
+
+        var reply = new VideoComment
+        {
+            Id = Guid.NewGuid(),
+            VideoId = id,
+            UserId = userId,
+            ParentCommentId = commentId,
+            CommentText = text.Trim(),
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+
+        dbContext.VideoComments.Add(reply);
+        video.CommentsCount++;
+        await dbContext.SaveChangesAsync(ct);
+
+        var user = await dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
+
+        return Ok(new
+        {
+            reply.Id,
+            reply.VideoId,
+            reply.ParentCommentId,
+            reply.UserId,
+            UserName = user?.DisplayName ?? "Viewer",
+            UserAvatar = user?.AvatarUrl ?? "https://i.pravatar.cc/150",
+            reply.CommentText,
+            reply.CreatedAt
+        });
+    }
+
     [HttpDelete("{id:guid}")]
     [Authorize]
     public async Task<IActionResult> DeleteVideo(Guid id, CancellationToken ct = default)
@@ -560,10 +628,10 @@ public sealed class VideosController(
 
         var resolutions = new List<VideoResolutionDto>
         {
-            new("1080p", video.VideoUrl.Replace(".mp4", "_1080p.mp4"), 4500, "1920x1080"),
-            new("720p", video.VideoUrl.Replace(".mp4", "_720p.mp4"), 2500, "1280x720"),
-            new("480p", video.VideoUrl.Replace(".mp4", "_480p.mp4"), 1200, "854x480"),
-            new("360p", video.VideoUrl.Replace(".mp4", "_360p.mp4"), 600, "640x360")
+            new("1080p", ResolveQualityUrl(video.VideoUrl, "_1080p"), 4500, "1920x1080"),
+            new("720p", ResolveQualityUrl(video.VideoUrl, "_720p"), 2500, "1280x720"),
+            new("480p", ResolveQualityUrl(video.VideoUrl, "_480p"), 1200, "854x480"),
+            new("360p", ResolveQualityUrl(video.VideoUrl, "_360p"), 600, "640x360")
         };
 
         video.QualityLevelsJson = JsonSerializer.Serialize(resolutions);
@@ -575,6 +643,26 @@ public sealed class VideosController(
             status = video.ProcessingStatus,
             resolutions
         });
+    }
+
+    private static string ResolveQualityUrl(string? baseUrl, string suffix)
+    {
+        if (string.IsNullOrWhiteSpace(baseUrl)) return string.Empty;
+
+        if (!baseUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            && !baseUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            && baseUrl.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase))
+        {
+            var candidateUrl = baseUrl[..^4] + suffix + ".mp4";
+            var relativePath = candidateUrl.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
+            var physicalPath = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", relativePath);
+            if (System.IO.File.Exists(physicalPath))
+            {
+                return candidateUrl;
+            }
+        }
+
+        return baseUrl;
     }
 
     [HttpGet("{id:guid}/resolutions")]
@@ -678,3 +766,5 @@ public record CreateVideoUploadRequest(
 );
 
 public record AddVideoCommentRequest(string CommentText, Guid? UserId);
+
+public record AddVideoReplyRequest(string? CommentText, string? Content = null);

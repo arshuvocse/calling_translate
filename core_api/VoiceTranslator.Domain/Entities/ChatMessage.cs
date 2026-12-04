@@ -5,6 +5,7 @@ public sealed class ChatMessage
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid SenderUserId { get; set; }
     public Guid? RecipientUserId { get; set; }
+    public string? RecipientPhone { get; set; }
     public string Message { get; set; } = string.Empty;
     public string MessageType { get; set; } = "Text"; // Text, Audio, Video
     public string? MediaUrl { get; set; }

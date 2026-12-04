@@ -76,9 +76,9 @@ class _MeshSosScreenState extends State<MeshSosScreen> with SingleTickerProvider
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Your emergency alert and GPS location have been broadcasted to 12 nearby mesh devices.',
-              style: TextStyle(color: Color(0xFF475569), fontSize: 13),
+            Text(
+              'Your emergency alert and GPS location have been broadcasted to ${MeshNetworkManager.instance.devices.length} nearby mesh devices.',
+              style: const TextStyle(color: Color(0xFF475569), fontSize: 13),
             ),
             const SizedBox(height: 12),
             Container(

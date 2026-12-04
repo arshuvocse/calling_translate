@@ -222,12 +222,17 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
 
   Future<void> _loadDynamicVideos() async {
     setState(() => _isLoading = true);
-    final fetched = await _apiClient.fetchVideos();
+    final results = await Future.wait([
+      _apiClient.fetchVideos(),
+      _apiClient.fetchShorts(),
+    ]);
+    final fetchedFull = results[0] as List<FullVideoModel>;
+    final fetchedShorts = results[1] as List<QuickVideoModel>;
     if (mounted) {
       setState(() {
         _quickVideos.clear();
         _fullVideos.clear();
-        for (final item in fetched) {
+        for (final item in fetchedFull) {
           final authorLabel = item.channelName ?? item.authorName;
           final realChannelId = (item.channelId != null && item.channelId!.isNotEmpty)
               ? item.channelId!
@@ -238,7 +243,7 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
           if (item.isSubscribed) {
             _followedChannels.add(authorLabel);
           }
-          final mapItem = {
+          _fullVideos.add({
             'id': item.id,
             'authorId': item.authorId,
             'channelId': realChannelId,
@@ -259,9 +264,36 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
             'avatar': item.authorAvatar,
             'thumbnail': item.thumbnailUrl,
             'videoUrl': item.videoUrl,
-          };
-          _fullVideos.add(mapItem);
-          _quickVideos.add(mapItem);
+          });
+        }
+        for (final s in fetchedShorts) {
+          final authorLabel = s.channelName ?? s.authorName;
+          final realChannelId = (s.channelId != null && s.channelId!.isNotEmpty)
+              ? s.channelId!
+              : s.authorId;
+          _quickVideos.add({
+            'id': s.id,
+            'authorId': s.authorId,
+            'channelId': realChannelId,
+            'title': s.title,
+            'description': s.description ?? '',
+            'author': authorLabel,
+            'views': '${s.viewsCount} views',
+            'viewsCount': s.viewsCount,
+            'likesCount': s.likesCount,
+            'commentsCount': s.commentsCount,
+            'sharesCount': s.sharesCount,
+            'isLiked': s.isLiked,
+            'isSaved': s.isSaved,
+            'isSubscribed': s.isFollowing,
+            'isVerified': s.isVerified,
+            'timeAgo': 'Recently',
+            'duration': s.duration,
+            'category': s.category.isNotEmpty ? s.category : 'Shorts',
+            'avatar': s.authorAvatar,
+            'thumbnail': s.thumbnailUrl,
+            'videoUrl': s.videoUrl,
+          });
         }
         _isLoading = false;
       });
@@ -593,19 +625,35 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         // If Grid View is active: render 2-column video grid matching user screenshot
         if (_isGridView) {
           final List<Map<String, dynamic>> combinedGridItems = [];
+          final seenIds = <String>{};
           for (var u in uploaded) {
-            combinedGridItems.add({
-              'title': u.title,
-              'author': u.authorName,
-              'views': '${u.viewsCount} views',
-              'duration': u.duration,
-              'avatar': u.authorAvatar,
-              'thumbnail': u.thumbnailUrl,
-              'isVerified': true,
-            });
+            if (seenIds.add(u.id)) {
+              combinedGridItems.add({
+                'id': u.id,
+                'authorId': u.authorId,
+                'channelId': u.channelId ?? u.authorId,
+                'title': u.title,
+                'description': u.description ?? '',
+                'author': u.authorName,
+                'views': '${u.viewsCount} views',
+                'viewsCount': u.viewsCount,
+                'likesCount': u.likesCount,
+                'commentsCount': u.commentsCount,
+                'sharesCount': u.sharesCount,
+                'duration': u.duration,
+                'avatar': u.authorAvatar,
+                'thumbnail': u.thumbnailUrl,
+                'videoUrl': u.videoUrl,
+                'isVerified': false,
+              });
+            }
           }
-          combinedGridItems.addAll(filteredShorts);
-          combinedGridItems.addAll(filteredFullVideos);
+          for (final item in [...filteredShorts, ...filteredFullVideos]) {
+            final vid = item['id']?.toString() ?? '';
+            if (vid.isEmpty || seenIds.add(vid)) {
+              combinedGridItems.add(item);
+            }
+          }
           return _buildVideoGrid(combinedGridItems);
         }
 

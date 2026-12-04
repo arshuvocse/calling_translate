@@ -375,6 +375,12 @@ class _ShortItemViewState extends State<_ShortItemView> {
 
   void _showCommentsSheet(BuildContext context, QuickVideoModel short) {
     final textController = TextEditingController();
+    List<VideoCommentModel> comments = [];
+    bool loading = true;
+    bool fetchedOnce = false;
+    String? replyingToId;
+    String? replyingToUser;
+
     showModalBottomSheet(
       context: context,
       backgroundColor: AppTheme.cosmicCardBg,
@@ -382,96 +388,206 @@ class _ShortItemViewState extends State<_ShortItemView> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (context) {
-        return DraggableScrollableSheet(
-          initialChildSize: 0.6,
-          maxChildSize: 0.85,
-          minChildSize: 0.4,
-          expand: false,
-          builder: (context, scrollController) {
-            return Column(
-              children: [
-                Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.symmetric(vertical: 10),
-                  decoration: BoxDecoration(color: Colors.white30, borderRadius: BorderRadius.circular(2)),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('${short.commentsCount} Comments', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
-                      IconButton(icon: const Icon(Icons.close, color: Colors.white70), onPressed: () => Navigator.pop(context)),
-                    ],
-                  ),
-                ),
-                const Divider(color: AppTheme.cosmicCardBorder, height: 1),
-                Expanded(
-                  child: ListView(
-                    controller: scrollController,
-                    padding: const EdgeInsets.all(16),
-                    children: const [
-                      Padding(
-                        padding: EdgeInsets.symmetric(vertical: 24),
-                        child: Center(
-                          child: Text(
-                            'No comments yet — be the first to comment!',
-                            style: TextStyle(color: Colors.white60, fontSize: 13),
-                          ),
+      builder: (modalCtx) {
+        return StatefulBuilder(
+          builder: (sCtx, setModalState) {
+            if (!fetchedOnce) {
+              fetchedOnce = true;
+              final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+              _api.fetchVideoComments(short.id, token: token).then((list) {
+                if (sCtx.mounted) {
+                  setModalState(() {
+                    comments = list;
+                    loading = false;
+                  });
+                }
+              }).catchError((_) {
+                if (sCtx.mounted) setModalState(() => loading = false);
+              });
+            }
+
+            return DraggableScrollableSheet(
+              initialChildSize: 0.6,
+              maxChildSize: 0.85,
+              minChildSize: 0.4,
+              expand: false,
+              builder: (_, scrollController) {
+                return Column(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 4,
+                      margin: const EdgeInsets.symmetric(vertical: 10),
+                      decoration: BoxDecoration(color: Colors.white30, borderRadius: BorderRadius.circular(2)),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('${comments.isNotEmpty ? comments.length : short.commentsCount} Comments',
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                          IconButton(icon: const Icon(Icons.close, color: Colors.white70), onPressed: () => Navigator.pop(modalCtx)),
+                        ],
+                      ),
+                    ),
+                    const Divider(color: AppTheme.cosmicCardBorder, height: 1),
+                    Expanded(
+                      child: loading
+                          ? const Center(child: CircularProgressIndicator(color: AppTheme.cosmicAccentPurple))
+                          : comments.isEmpty
+                              ? const Center(
+                                  child: Text('No comments yet — be the first to comment!',
+                                      style: TextStyle(color: Colors.white60, fontSize: 13)),
+                                )
+                              : ListView.separated(
+                                  controller: scrollController,
+                                  padding: const EdgeInsets.all(16),
+                                  itemCount: comments.length,
+                                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                                  itemBuilder: (_, idx) {
+                                    final c = comments[idx];
+                                    return Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            CircleAvatar(
+                                              radius: 14,
+                                              backgroundColor: const Color(0xFF334155),
+                                              child: Text(c.userName.isNotEmpty ? c.userName[0].toUpperCase() : 'U',
+                                                  style: const TextStyle(color: Colors.white, fontSize: 11)),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(c.userName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                                                  const SizedBox(height: 2),
+                                                  Text(c.commentText, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                                                  const SizedBox(height: 4),
+                                                  InkWell(
+                                                    onTap: () => setModalState(() {
+                                                      replyingToId = c.id;
+                                                      replyingToUser = c.userName;
+                                                    }),
+                                                    child: const Text('Reply', style: TextStyle(color: AppTheme.cosmicAccentCyan, fontSize: 11, fontWeight: FontWeight.bold)),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        if (c.replies.isNotEmpty)
+                                          Padding(
+                                            padding: const EdgeInsets.only(left: 36, top: 6),
+                                            child: Column(
+                                              children: c.replies
+                                                  .map((r) => Padding(
+                                                        padding: const EdgeInsets.only(bottom: 4),
+                                                        child: Row(
+                                                          children: [
+                                                            const Icon(Icons.subdirectory_arrow_right, color: Colors.white38, size: 14),
+                                                            const SizedBox(width: 4),
+                                                            Expanded(
+                                                              child: Text('${r.userName}: ${r.commentText}',
+                                                                  style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ))
+                                                  .toList(),
+                                            ),
+                                          ),
+                                      ],
+                                    );
+                                  },
+                                ),
+                    ),
+                    if (replyingToId != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                        color: const Color(0xFF1E293B),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text('Replying to ${replyingToUser ?? 'comment'}',
+                                  style: const TextStyle(color: AppTheme.cosmicAccentCyan, fontSize: 12)),
+                            ),
+                            InkWell(
+                              onTap: () => setModalState(() {
+                                replyingToId = null;
+                                replyingToUser = null;
+                              }),
+                              child: const Icon(Icons.close, color: Colors.white60, size: 16),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: EdgeInsets.only(
-                    left: 16,
-                    right: 16,
-                    top: 8,
-                    bottom: MediaQuery.of(context).viewInsets.bottom + 12,
-                  ),
-                  decoration: const BoxDecoration(
-                    color: AppTheme.cosmicBackground,
-                    border: Border(top: BorderSide(color: AppTheme.cosmicCardBorder)),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: textController,
-                          style: const TextStyle(color: Colors.white, fontSize: 13),
-                          decoration: InputDecoration(
-                            hintText: 'Add a comment...',
-                            hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
-                            filled: true,
-                            fillColor: AppTheme.cosmicCardBg,
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    Container(
+                      padding: EdgeInsets.only(
+                        left: 16,
+                        right: 16,
+                        top: 8,
+                        bottom: MediaQuery.of(modalCtx).viewInsets.bottom + 12,
+                      ),
+                      decoration: const BoxDecoration(
+                        color: AppTheme.cosmicBackground,
+                        border: Border(top: BorderSide(color: AppTheme.cosmicCardBorder)),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: textController,
+                              style: const TextStyle(color: Colors.white, fontSize: 13),
+                              decoration: InputDecoration(
+                                hintText: replyingToUser != null ? 'Reply to $replyingToUser...' : 'Add a comment...',
+                                hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+                                filled: true,
+                                fillColor: AppTheme.cosmicCardBg,
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                              ),
+                            ),
                           ),
-                        ),
+                          const SizedBox(width: 8),
+                          IconButton(
+                            icon: const Icon(Icons.send, color: AppTheme.cosmicAccentPurple),
+                            onPressed: () async {
+                              final txt = textController.text.trim();
+                              if (txt.isEmpty) return;
+                              final appState = Provider.of<AppState>(context, listen: false);
+                              final token = appState.currentUser?.token;
+                              final uid = appState.currentUser?.userId;
+                              textController.clear();
+                              if (replyingToId != null && token != null && !token.startsWith('demo-')) {
+                                await _api.replyToVideoComment(token, short.id, replyingToId!, txt);
+                                replyingToId = null;
+                                replyingToUser = null;
+                              } else {
+                                await _api.postVideoComment(short.id, txt, uid, token: token);
+                              }
+                              final refreshed = await _api.fetchVideoComments(short.id, token: token);
+                              if (sCtx.mounted) {
+                                setModalState(() {
+                                  comments = refreshed;
+                                });
+                              }
+                            },
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      IconButton(
-                        icon: const Icon(Icons.send, color: AppTheme.cosmicAccentPurple),
-                        onPressed: () async {
-                          if (textController.text.trim().isNotEmpty) {
-                            final navigator = Navigator.of(context);
-                            await _api.postVideoComment(short.id, textController.text.trim(), null);
-                            textController.clear();
-                            navigator.pop();
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+                    ),
+                  ],
+                );
+              },
             );
           },
         );
       },
-    );
+    ).whenComplete(textController.dispose);
   }
 }

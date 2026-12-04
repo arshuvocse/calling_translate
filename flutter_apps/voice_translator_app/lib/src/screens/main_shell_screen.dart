@@ -28,6 +28,7 @@ class MainShellScreen extends StatefulWidget {
 
 class _MainShellScreenState extends State<MainShellScreen> {
   int _currentIndex = 0;
+  final ValueNotifier<int> _homeRefreshSignal = ValueNotifier<int>(0);
 
   // Global SignalR incoming call listener
   signalr.HubConnection? _hub;
@@ -52,6 +53,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
 
   @override
   void dispose() {
+    _homeRefreshSignal.dispose();
     _disconnectIncomingCalls();
     super.dispose();
   }
@@ -231,11 +233,15 @@ class _MainShellScreenState extends State<MainShellScreen> {
                   children: [
                     // Tab 0: Home Feed (Moodko Social Interface)
                     HomeFeedScreen(
+                      refreshSignal: _homeRefreshSignal,
                       onNavigate: (route, {args}) {
                         if (route == 'translate') {
                           setState(() => _currentIndex = 1);
                         } else if (route == 'create') {
-                          CreateComposerModal.show(context);
+                          CreateComposerModal.show(
+                            context,
+                            onContentCreated: () => _homeRefreshSignal.value++,
+                          );
                         } else if (route == 'shorts') {
                           setState(() => _currentIndex = 3);
                         } else if (route == 'profile') {
@@ -286,7 +292,10 @@ class _MainShellScreenState extends State<MainShellScreen> {
                             backgroundColor: AppTheme.cosmicAccentPurple,
                             foregroundColor: Colors.white,
                             tooltip: 'Create Post / Video / Live',
-                            onPressed: () => CreateComposerModal.show(context),
+                            onPressed: () => CreateComposerModal.show(
+                              context,
+                              onContentCreated: () => _homeRefreshSignal.value++,
+                            ),
                             child: const Icon(Icons.add),
                           ),
                         ),
@@ -343,7 +352,10 @@ class _MainShellScreenState extends State<MainShellScreen> {
                     child: IconButton(
                       tooltip: 'Create Post / Video / Live',
                       icon: const Icon(Icons.add, color: Colors.white, size: 30),
-                      onPressed: () => CreateComposerModal.show(context),
+                      onPressed: () => CreateComposerModal.show(
+                        context,
+                        onContentCreated: () => _homeRefreshSignal.value++,
+                      ),
                     ),
                   ),
 

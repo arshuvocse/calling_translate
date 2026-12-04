@@ -222,22 +222,29 @@ class GroupConferenceService extends ChangeNotifier {
     return '$m:$s';
   }
 
+  void _safeNotify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
   Future<void> connect() async {
     _clockTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
       if (_disposed) return;
       _elapsedSeconds += 1;
-      notifyListeners();
+      _safeNotify();
     });
 
     if (token.isEmpty || token == 'demo-token-qa') {
       _connected = true;
       _statusLabel = 'Live Multi-Language Room (${_myLanguage.flagEmoji} ${_myLanguage.code})';
-      notifyListeners();
+      _safeNotify();
       return;
     }
 
     try {
       await _initLocalWebRtcMedia();
+      if (_disposed) return;
       final connection = signalr.HubConnectionBuilder()
           .withUrl(
             AppConfig.hub('/hubs/calls'),
@@ -334,19 +341,24 @@ class GroupConferenceService extends ChangeNotifier {
       });
 
       await connection.start();
+      if (_disposed) {
+        unawaited(connection.stop().catchError((_) {}));
+        return;
+      }
       _connection = connection;
       await _joinHubRoom(connection);
+      if (_disposed) return;
       _connected = true;
       _statusLabel = 'Live Global Conference • ${_myLanguage.flagEmoji} ${_myLanguage.displayName}';
       _applyRemoteAudioRouting();
-      notifyListeners();
+      _safeNotify();
       if (!_isMuted) {
         unawaited(startLiveMicTranslation());
       }
     } catch (e) {
       _connected = false;
       _statusLabel = 'Conference offline/local mode (${_myLanguage.flagEmoji} ${_myLanguage.code})';
-      notifyListeners();
+      _safeNotify();
     }
   }
 
@@ -375,9 +387,11 @@ class GroupConferenceService extends ChangeNotifier {
 
       if (_disposed) {
         for (final t in stream.getTracks()) {
-          unawaited(t.stop());
+          unawaited(t.stop().catchError((_) {}));
         }
-        await stream.dispose();
+        try {
+          await stream.dispose();
+        } catch (_) {}
         return;
       }
 
@@ -396,10 +410,15 @@ class GroupConferenceService extends ChangeNotifier {
       if (isVideoRoom && stream.getVideoTracks().isNotEmpty) {
         final localRen = RTCVideoRenderer();
         await localRen.initialize();
+        if (_disposed) {
+          localRen.srcObject = null;
+          unawaited(localRen.dispose().catchError((_) {}));
+          return;
+        }
         localRen.srcObject = stream;
         _localRenderer = localRen;
       }
-      notifyListeners();
+      _safeNotify();
     } catch (e) {
       debugPrint('Group WebRTC local media unavailable: $e');
     }
@@ -842,10 +861,15 @@ class GroupConferenceService extends ChangeNotifier {
     // Native / non-WebAudio fallback: record PCM16 stream & send via test-pipeline STT with low latency
     try {
       final hasPerm = await _recorder.hasPermission();
+      if (_disposed) return;
       if (!hasPerm) {
         _statusLabel = 'Mic permission needed — you can also type below to translate & speak live';
         _isCapturingLiveSpeech = false;
-        notifyListeners();
+        final self = _participants[myUserId];
+        if (self != null) {
+          _participants[myUserId] = self.copyWith(isSpeaking: false);
+        }
+        _safeNotify();
         return;
       }
 
@@ -874,7 +898,11 @@ class GroupConferenceService extends ChangeNotifier {
     } catch (_) {
       _statusLabel = 'Live mic stream unavailable — use quick speech bar below';
       _isCapturingLiveSpeech = false;
-      notifyListeners();
+      final self = _participants[myUserId];
+      if (self != null) {
+        _participants[myUserId] = self.copyWith(isSpeaking: false);
+      }
+      _safeNotify();
     }
   }
 
@@ -919,7 +947,7 @@ class GroupConferenceService extends ChangeNotifier {
   }
 
   Future<void> _flushPcmToSpeech() async {
-    if (_pcmBuffer.isEmpty || token.isEmpty || token == 'demo-token-qa') {
+    if (_disposed || _pcmBuffer.isEmpty || token.isEmpty || token == 'demo-token-qa') {
       _pcmBuffer.clear();
       return;
     }
@@ -927,21 +955,24 @@ class GroupConferenceService extends ChangeNotifier {
     _pcmBuffer.clear();
     _sequence += 1;
 
-    final result = await api.testSpeechTranslationPipeline(
-      token: token,
-      callSessionId: roomGuid,
-      senderUserId: myUserId,
-      sourceLanguage: _myLanguage.code,
-      targetLanguage: _myLanguage.code,
-      audioBase64: base64Encode(bytes),
-      sequence: _sequence,
-      audioFormat: 'pcm16',
-    );
+    try {
+      final result = await api.testSpeechTranslationPipeline(
+        token: token,
+        callSessionId: roomGuid,
+        senderUserId: myUserId,
+        sourceLanguage: _myLanguage.code,
+        targetLanguage: _myLanguage.code,
+        audioBase64: base64Encode(bytes),
+        sequence: _sequence,
+        audioFormat: 'pcm16',
+      );
 
-    final recognized = result?['recognizedText']?.toString().trim() ?? '';
-    if (recognized.isNotEmpty) {
-      await speakAndBroadcast(recognized);
-    }
+      if (_disposed) return;
+      final recognized = result?['recognizedText']?.toString().trim() ?? '';
+      if (recognized.isNotEmpty) {
+        await speakAndBroadcast(recognized);
+      }
+    } catch (_) {}
   }
 
   /// Speaks / broadcasts a phrase from the current user in [_myLanguage.code]
@@ -1404,9 +1435,15 @@ class GroupConferenceService extends ChangeNotifier {
     _micFlushTimer?.cancel();
     PlatformAudioBridge.stopWebSpeechRecognition();
     PlatformAudioBridge.detachWebVoiceChanger();
-    unawaited(PlatformAudioBridge.stopSpeaking());
-    unawaited(_audioStreamSub?.cancel());
-    unawaited(_recorder.dispose());
+    unawaited(PlatformAudioBridge.stopSpeaking().catchError((_) {}));
+    final audioSub = _audioStreamSub;
+    _audioStreamSub = null;
+    if (audioSub != null) {
+      unawaited(audioSub.cancel().catchError((_) {}));
+    }
+    try {
+      unawaited(_recorder.dispose().catchError((_) {}));
+    } catch (_) {}
     for (final peerId in _peerConnections.keys.toList()) {
       unawaited(_closePeer(peerId));
     }
@@ -1414,7 +1451,7 @@ class GroupConferenceService extends ChangeNotifier {
     _localRenderer = null;
     if (localRen != null) {
       localRen.srcObject = null;
-      unawaited(localRen.dispose());
+      unawaited(localRen.dispose().catchError((_) {}));
     }
     final stream = _localStream;
     _localStream = null;
@@ -1422,17 +1459,22 @@ class GroupConferenceService extends ChangeNotifier {
     _screenStream = null;
     for (final track in screen?.getTracks() ?? const <MediaStreamTrack>[]) {
       try {
-        track.stop();
+        unawaited(track.stop().catchError((_) {}));
       } catch (_) {}
     }
-    unawaited(screen?.dispose() ?? Future.value());
+    if (screen != null) {
+      unawaited(screen.dispose().catchError((_) {}));
+    }
     if (stream != null) {
       for (final track in stream.getTracks()) {
-        unawaited(track.stop());
+        try {
+          unawaited(track.stop().catchError((_) {}));
+        } catch (_) {}
       }
-      unawaited(stream.dispose());
+      unawaited(stream.dispose().catchError((_) {}));
     }
     final conn = _connection;
+    _connection = null;
     if (conn != null) {
       unawaited(conn.invoke('LeaveMeeting', args: <Object>[roomGuid]).catchError((_) => null));
       unawaited(conn.stop().catchError((_) => null));

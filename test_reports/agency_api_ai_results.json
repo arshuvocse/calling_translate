@@ -6,97 +6,97 @@
     {
       "name": "Root Health Endpoint",
       "status": 200,
-      "latency_ms": 18.450700000357756,
+      "latency_ms": 528.8989000036963,
       "pass": true
     },
     {
       "name": "OpenAPI Contract Spec",
       "status": 200,
-      "latency_ms": 303.85130000013305,
+      "latency_ms": 310.72190000122646,
       "pass": true
     },
     {
       "name": "Analytics Leaderboard",
       "status": 200,
-      "latency_ms": 1366.6919000002054,
+      "latency_ms": 775.6831000006059,
       "pass": true
     },
     {
       "name": "Analytics Trending Topics",
       "status": 200,
-      "latency_ms": 57.0093999999699,
+      "latency_ms": 17.656899995927233,
       "pass": true
     },
     {
       "name": "Authentication Registration Flow",
       "status": 200,
-      "latency_ms": 1663.3302999998705,
+      "latency_ms": 980.8123000038904,
       "pass": true
     },
     {
       "name": "Conference Rooms API (Authenticated)",
       "status": 200,
-      "latency_ms": 278.17959999993036,
+      "latency_ms": 196.03320000169333,
       "pass": true
     },
     {
       "name": "SignalR Calls Hub Negotiate (Authenticated)",
       "status": 200,
-      "latency_ms": 49.16090000006079,
+      "latency_ms": 41.46709999622544,
       "pass": true
     },
     {
       "name": "Boundary Probe: Empty Text Safe Handling",
       "status": 200,
-      "latency_ms": 21.908499999881315,
+      "latency_ms": 24.99330000136979,
       "pass": true
     },
     {
       "name": "Security Probe: Invalid Token Rejection",
       "status": 401,
-      "latency_ms": 16.37399999981426,
+      "latency_ms": 6.830300000729039,
       "pass": true
     },
     {
       "name": "AI Translation [EN -> BN]",
       "status": 200,
-      "latency_ms": 2637.5583999997616,
+      "latency_ms": 1814.2714999994496,
       "pass": true,
       "output": "SkayHigh গ্লোবাল লাইভ ভয়েস ট্রান্সলেটারে স্বাগতম।"
     },
     {
       "name": "AI Translation [BN -> EN]",
       "status": 200,
-      "latency_ms": 686.6140000001906,
+      "latency_ms": 623.8068999955431,
       "pass": true,
       "output": "How are you? I hope everything is fine."
     },
     {
       "name": "AI Translation [ES -> EN]",
       "status": 200,
-      "latency_ms": 842.2516000000542,
+      "latency_ms": 801.6506000058143,
       "pass": true,
       "output": "Hi, my friend. Nice to meet you on the call."
     },
     {
       "name": "AI Translation [HI -> EN]",
       "status": 200,
-      "latency_ms": 714.6170999999413,
+      "latency_ms": 696.4593000011519,
       "pass": true,
       "output": "Hi, friend. How are you?"
     },
     {
       "name": "AI Translation [AR -> EN]",
       "status": 200,
-      "latency_ms": 1097.406200000023,
+      "latency_ms": 972.4186999956146,
       "pass": true,
       "output": "Welcome to the simultaneous translation app."
     },
     {
       "name": "Performance Benchmark (15 requests)",
-      "p50_ms": 11.232199999994918,
-      "p95_ms": 41.12520000035147,
-      "avg_ms": 18.73102000002594,
+      "p50_ms": 6.921600004716311,
+      "p95_ms": 38.79180000512861,
+      "avg_ms": 15.876899999663388,
       "error_rate_pct": 0.0,
       "pass": true
     }

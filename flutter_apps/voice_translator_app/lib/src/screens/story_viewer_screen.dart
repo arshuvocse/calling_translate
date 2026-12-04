@@ -1,15 +1,21 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../api_client.dart';
+import '../app_state.dart';
 
 class StoryViewerScreen extends StatefulWidget {
+  final String? storyId;
   final String authorName;
   final String authorAvatar;
   final List<String> storyImages;
+  final String? caption;
   final String? musicTitle;
   final String? musicArtist;
 
   const StoryViewerScreen({
     super.key,
+    this.storyId,
     this.authorName = 'Ahmad Hossain',
     this.authorAvatar = 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80',
     this.storyImages = const [
@@ -17,6 +23,7 @@ class StoryViewerScreen extends StatefulWidget {
       'https://images.unsplash.com/photo-1519046904884-53103b34b206?auto=format&fit=crop&w=800&q=80',
       'https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?auto=format&fit=crop&w=800&q=80',
     ],
+    this.caption,
     this.musicTitle,
     this.musicArtist,
   });
@@ -37,6 +44,16 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> with SingleTicker
   void initState() {
     super.initState();
     _startStoryTimer();
+    if (widget.storyId != null && widget.storyId!.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        String? token;
+        try {
+          token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+        } catch (_) {}
+        ApiClient().viewStory(widget.storyId!, token: token);
+      });
+    }
   }
 
   @override
@@ -276,12 +293,22 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> with SingleTicker
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: Colors.white24)),
                           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                         ),
-                        onSubmitted: (val) {
-                          if (val.trim().isNotEmpty) {
+                        onSubmitted: (val) async {
+                          final msg = val.trim();
+                          if (msg.isNotEmpty) {
+                            final messenger = ScaffoldMessenger.of(context);
+                            final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
                             _replyController.clear();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Reply sent!')),
-                            );
+                            if (widget.storyId != null && widget.storyId!.isNotEmpty) {
+                              if (token.isNotEmpty && !token.startsWith('demo-')) {
+                                await ApiClient().replyStory(token, widget.storyId!, msg);
+                              }
+                            }
+                            if (mounted) {
+                              messenger.showSnackBar(
+                                const SnackBar(content: Text('Reply sent!')),
+                              );
+                            }
                           }
                         },
                       ),
@@ -302,7 +329,9 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> with SingleTicker
                               : Colors.white,
                           size: 24,
                         ),
-                        onPressed: () {
+                        onPressed: () async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
                           final nowLiked = !_likedStoryIndices.contains(_currentIndex);
                           setState(() {
                             if (nowLiked) {
@@ -311,7 +340,13 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> with SingleTicker
                               _likedStoryIndices.remove(_currentIndex);
                             }
                           });
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          if (widget.storyId != null && widget.storyId!.isNotEmpty) {
+                            if (token.isNotEmpty && !token.startsWith('demo-')) {
+                              await ApiClient().toggleStoryLike(token, widget.storyId!);
+                            }
+                          }
+                          if (!mounted) return;
+                          messenger.showSnackBar(
                             SnackBar(
                               content: Text(nowLiked ? 'Liked story! ❤️' : 'Story like removed'),
                               duration: const Duration(seconds: 1),
@@ -328,12 +363,22 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> with SingleTicker
                       ),
                       child: IconButton(
                         icon: const Icon(Icons.send_rounded, color: Colors.white, size: 22),
-                        onPressed: () {
-                          if (_replyController.text.trim().isNotEmpty) {
+                        onPressed: () async {
+                          final msg = _replyController.text.trim();
+                          if (msg.isNotEmpty) {
+                            final messenger = ScaffoldMessenger.of(context);
+                            final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
                             _replyController.clear();
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Reply sent!')),
-                            );
+                            if (widget.storyId != null && widget.storyId!.isNotEmpty) {
+                              if (token.isNotEmpty && !token.startsWith('demo-')) {
+                                await ApiClient().replyStory(token, widget.storyId!, msg);
+                              }
+                            }
+                            if (mounted) {
+                              messenger.showSnackBar(
+                                const SnackBar(content: Text('Reply sent!')),
+                              );
+                            }
                           }
                         },
                       ),

@@ -154,16 +154,24 @@ public sealed class SocialRelationsController(IApplicationDbContext dbContext) :
         {
             if (existing.Status == "Accepted") return Ok(new { status = "Accepted", message = "Already friends." });
             if (existing.Status == "Pending") return Ok(new { status = "Pending", message = "Friend request already pending." });
-        }
 
-        var req = new FriendRequest
+            existing.SenderUserId = currentUserId;
+            existing.ReceiverUserId = targetUserId;
+            existing.Status = "Pending";
+            existing.CreatedAt = DateTime.UtcNow;
+            existing.RespondedAt = null;
+        }
+        else
         {
-            SenderUserId = currentUserId,
-            ReceiverUserId = targetUserId,
-            Status = "Pending",
-            CreatedAt = DateTime.UtcNow
-        };
-        dbContext.FriendRequests.Add(req);
+            var req = new FriendRequest
+            {
+                SenderUserId = currentUserId,
+                ReceiverUserId = targetUserId,
+                Status = "Pending",
+                CreatedAt = DateTime.UtcNow
+            };
+            dbContext.FriendRequests.Add(req);
+        }
 
         var currentUser = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == currentUserId, ct);
         dbContext.Notifications.Add(new NotificationItem
@@ -232,6 +240,43 @@ public sealed class SocialRelationsController(IApplicationDbContext dbContext) :
         req.RespondedAt = DateTime.UtcNow;
         await dbContext.SaveChangesAsync(ct);
         return Ok(new { status = "Rejected", message = "Friend request rejected." });
+    }
+
+    [HttpDelete("friends/request/{targetUserId:guid}")]
+    public async Task<IActionResult> CancelFriendRequest(Guid targetUserId, CancellationToken ct = default)
+    {
+        var currentUserId = GetUserId();
+        var req = await dbContext.FriendRequests
+            .FirstOrDefaultAsync(f => f.SenderUserId == currentUserId && f.ReceiverUserId == targetUserId && f.Status == "Pending", ct);
+
+        if (req == null) return NotFound("Pending friend request not found.");
+
+        dbContext.FriendRequests.Remove(req);
+        await dbContext.SaveChangesAsync(ct);
+        return Ok(new { status = "Cancelled", message = "Friend request cancelled." });
+    }
+
+    [HttpDelete("friends/{friendUserId:guid}")]
+    public async Task<IActionResult> Unfriend(Guid friendUserId, CancellationToken ct = default)
+    {
+        var currentUserId = GetUserId();
+        var acceptedRequests = await dbContext.FriendRequests
+            .Where(f => f.Status == "Accepted" &&
+                        ((f.SenderUserId == currentUserId && f.ReceiverUserId == friendUserId) ||
+                         (f.SenderUserId == friendUserId && f.ReceiverUserId == currentUserId)))
+            .ToListAsync(ct);
+
+        if (acceptedRequests.Count == 0) return NotFound("Friendship not found.");
+
+        dbContext.FriendRequests.RemoveRange(acceptedRequests);
+
+        var user1 = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == currentUserId, ct);
+        var user2 = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == friendUserId, ct);
+        if (user1 != null) user1.FriendsCount = Math.Max(0, user1.FriendsCount - 1);
+        if (user2 != null) user2.FriendsCount = Math.Max(0, user2.FriendsCount - 1);
+
+        await dbContext.SaveChangesAsync(ct);
+        return Ok(new { isFriend = false, status = "None", message = "Unfriended successfully." });
     }
 
     [HttpGet("friends/requests")]
@@ -349,7 +394,7 @@ public sealed class SocialRelationsController(IApplicationDbContext dbContext) :
 
         var candidateUsers = await dbContext.Users
             .AsNoTracking()
-            .Where(u => u.Id != currentUserId && !existingFriendIds.Contains(u.Id) && !u.IsDeactivated)
+            .Where(u => u.Id != currentUserId && !existingFriendIds.Contains(u.Id) && !u.IsDeactivated && u.DisplayName != "Deleted User")
             .Take(25)
             .ToListAsync(ct);
 
@@ -385,28 +430,62 @@ public sealed class SocialRelationsController(IApplicationDbContext dbContext) :
 
     [HttpGet("friends/nearby")]
     public async Task<IActionResult> GetNearbyFriends(
-        [FromQuery] double? lat = 23.8103,
-        [FromQuery] double? lng = 90.4125,
-        [FromQuery] double radiusKm = 50.0,
+        [FromQuery] double? lat = null,
+        [FromQuery] double? lng = null,
+        [FromQuery] double? radiusKm = null,
         CancellationToken ct = default)
     {
         var currentUserId = GetUserId();
         var currentUser = await dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == currentUserId, ct);
         var userCountry = currentUser?.Country ?? "Bangladesh";
+        var callerLat = lat ?? currentUser?.Latitude;
+        var callerLng = lng ?? currentUser?.Longitude;
 
-        var existingFriendIds = await dbContext.FriendRequests
+        var relations = await dbContext.FriendRequests
             .AsNoTracking()
-            .Where(f => (f.ReceiverUserId == currentUserId || f.SenderUserId == currentUserId) && f.Status == "Accepted")
-            .Select(f => f.SenderUserId == currentUserId ? f.ReceiverUserId : f.SenderUserId)
+            .Where(f => f.ReceiverUserId == currentUserId || f.SenderUserId == currentUserId)
+            .Select(f => new { f.SenderUserId, f.ReceiverUserId, f.Status })
             .ToListAsync(ct);
 
-        var nearbyUsers = await dbContext.Users
+        var candidates = await dbContext.Users
             .AsNoTracking()
-            .Where(u => u.Id != currentUserId && !u.IsDeactivated)
-            .OrderByDescending(u => u.Country == userCountry)
-            .ThenByDescending(u => u.ShowOnlineStatus)
-            .Take(30)
+            .Where(u => u.Id != currentUserId && !u.IsDeactivated && u.DisplayName != "Deleted User")
             .Select(u => new
+            {
+                u.Id,
+                u.DisplayName,
+                u.Username,
+                u.AvatarUrl,
+                u.Bio,
+                u.Country,
+                u.PreferredSourceLanguage,
+                u.IsVerified,
+                u.ShowOnlineStatus,
+                u.Latitude,
+                u.Longitude
+            })
+            .ToListAsync(ct);
+
+        var computed = candidates.Select(u =>
+        {
+            double? distanceKm = (callerLat.HasValue && callerLng.HasValue && u.Latitude.HasValue && u.Longitude.HasValue)
+                ? CalculateHaversineKm(callerLat.Value, callerLng.Value, u.Latitude.Value, u.Longitude.Value)
+                : null;
+
+            var userRelations = relations
+                .Where(f => f.SenderUserId == u.Id || f.ReceiverUserId == u.Id)
+                .ToList();
+
+            var isFriend = userRelations.Any(f => f.Status == "Accepted");
+            var friendRequestStatus = isFriend
+                ? "Friends"
+                : userRelations.Any(f => f.Status == "Pending" && f.SenderUserId == currentUserId)
+                    ? "PendingSent"
+                    : userRelations.Any(f => f.Status == "Pending" && f.ReceiverUserId == currentUserId)
+                        ? "PendingReceived"
+                        : "None";
+
+            return new
             {
                 id = u.Id,
                 displayName = u.DisplayName,
@@ -415,13 +494,41 @@ public sealed class SocialRelationsController(IApplicationDbContext dbContext) :
                 bio = u.Bio,
                 country = u.Country ?? "Bangladesh",
                 preferredSourceLanguage = u.PreferredSourceLanguage ?? "bn-BD",
-                isFriend = existingFriendIds.Contains(u.Id),
+                isVerified = u.IsVerified,
+                isFriend,
+                friendRequestStatus,
                 isOnline = u.ShowOnlineStatus,
-                distanceKm = (double?)null
-            })
-            .ToListAsync(ct);
+                distanceKm
+            };
+        });
+
+        if (radiusKm.HasValue && radiusKm.Value > 0)
+        {
+            computed = computed.Where(x => !x.distanceKm.HasValue || x.distanceKm.Value <= radiusKm.Value);
+        }
+
+        var nearbyUsers = computed
+            .OrderBy(x => x.distanceKm ?? double.MaxValue)
+            .ThenByDescending(x => x.country == userCountry)
+            .ThenByDescending(x => x.isOnline)
+            .Take(30)
+            .ToList();
 
         return Ok(nearbyUsers);
+    }
+
+    private static double CalculateHaversineKm(double lat1, double lng1, double lat2, double lng2)
+    {
+        const double earthRadiusKm = 6371.0;
+        var dLat = (lat2 - lat1) * Math.PI / 180.0;
+        var dLng = (lng2 - lng1) * Math.PI / 180.0;
+        var rLat1 = lat1 * Math.PI / 180.0;
+        var rLat2 = lat2 * Math.PI / 180.0;
+        var a = Math.Sin(dLat / 2) * Math.Sin(dLat / 2) +
+                Math.Cos(rLat1) * Math.Cos(rLat2) *
+                Math.Sin(dLng / 2) * Math.Sin(dLng / 2);
+        var c = 2 * Math.Atan2(Math.Sqrt(a), Math.Sqrt(1 - a));
+        return Math.Round(earthRadiusKm * c, 2);
     }
 
     [HttpGet("friends/active")]

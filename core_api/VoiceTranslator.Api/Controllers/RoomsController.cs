@@ -125,7 +125,7 @@ public sealed class RoomsController(IApplicationDbContext dbContext) : Controlle
             {
                 var targetId = request.TargetUserId ?? currentUserId;
                 if (targetId != currentUserId && !isHost)
-                    return Forbid("Only hosts can mute other participants.");
+                    return StatusCode(StatusCodes.Status403Forbidden, new { error = "Only hosts can mute other participants." });
 
                 var target = room.Participants.FirstOrDefault(p => p.UserId == targetId && p.LeftAt is null);
                 if (target is not null) target.IsMuted = true;
@@ -147,7 +147,7 @@ public sealed class RoomsController(IApplicationDbContext dbContext) : Controlle
             {
                 var targetId = request.TargetUserId ?? currentUserId;
                 if (targetId != currentUserId && !isHost)
-                    return Forbid("Only hosts can lower another participant's hand.");
+                    return StatusCode(StatusCodes.Status403Forbidden, new { error = "Only hosts can lower another participant's hand." });
 
                 var target = room.Participants.FirstOrDefault(p => p.UserId == targetId && p.LeftAt is null);
                 if (target is not null) target.IsHandRaised = false;
@@ -155,7 +155,7 @@ public sealed class RoomsController(IApplicationDbContext dbContext) : Controlle
             }
             case "kick":
             {
-                if (!isHost) return Forbid("Only hosts can remove participants.");
+                if (!isHost) return StatusCode(StatusCodes.Status403Forbidden, new { error = "Only hosts can remove participants." });
                 if (!request.TargetUserId.HasValue) return BadRequest("TargetUserId is required for kick.");
 
                 var target = room.Participants.FirstOrDefault(p => p.UserId == request.TargetUserId.Value && p.LeftAt is null);

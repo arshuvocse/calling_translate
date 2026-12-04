@@ -536,7 +536,20 @@ void main() {
       expect(connected, isNotNull);
       expect(connected!.dealCode, 'SD-CONNECT-TEST');
 
-      // Verify Marketplace Posts
+      // Publish & verify Marketplace Posts
+      service.addMarketplacePost(
+        DealPostItem(
+          id: 'test-gig-1',
+          title: 'Integration Test Gig',
+          authorName: 'Web QA Partner',
+          authorAvatar: '',
+          category: 'Mobile Dev',
+          budget: 15000.0,
+          description: 'Test marketplace gig contract',
+          proposalsCount: 1,
+          postedAt: DateTime.now(),
+        ),
+      );
       expect(service.marketplacePosts.isNotEmpty, isTrue);
       final post = service.marketplacePosts.first;
       expect(post.budget, greaterThan(0));

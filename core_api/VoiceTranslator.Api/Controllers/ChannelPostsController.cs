@@ -67,10 +67,13 @@ public sealed class ChannelPostsController(IApplicationDbContext dbContext) : Co
 
         var userId = GetUserId();
         var channel = await dbContext.Channels.FirstOrDefaultAsync(x => x.UserId == userId, ct);
+        var resolvedChannelId = channel?.Id ?? request.ChannelId;
+        if (resolvedChannelId is null || resolvedChannelId == Guid.Empty)
+            return BadRequest(new { message = "A valid channel is required before creating a channel post." });
 
         var post = new ChannelPost
         {
-            ChannelId = channel?.Id ?? request.ChannelId ?? Guid.NewGuid(),
+            ChannelId = resolvedChannelId.Value,
             AuthorId = userId,
             Content = request.Content.Trim(),
             ImageUrl = request.ImageUrl,

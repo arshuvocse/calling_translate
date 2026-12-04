@@ -246,6 +246,7 @@ public sealed class ExchangeEscrowController(
     {
         var userId = GetUserId();
         if (userId == Guid.Empty) return Unauthorized(new { Message = "Authentication token is required to create a withdrawal order." });
+        if (request.AmountUSD <= 0) return BadRequest(new { Message = "Withdrawal amount must be greater than zero." });
 
         try
         {
@@ -351,8 +352,50 @@ public sealed class ExchangeEscrowController(
         [FromBody] AgentSendPaymentRequest request,
         CancellationToken cancellationToken)
     {
+        var userId = GetUserId();
+        var isAdmin = await IsAdminAsync(cancellationToken);
+
         try
         {
+            var orderInfo = (await dapperRepo.QuerySqlAsync<OrderAuthInfo>(
+                "SELECT TOP 1 AgentId, AgentCode, Status FROM dbo.tbltrans_EscrowOrders WHERE OrderId = @OrderId",
+                new { OrderId = orderId },
+                cancellationToken)).FirstOrDefault();
+
+            if (!isAdmin)
+            {
+                var roleClaim = User.FindFirstValue(ClaimTypes.Role) ?? User.FindFirstValue("role");
+                var isAgentRole = User.IsInRole("Agent") || string.Equals(roleClaim, "Agent", StringComparison.OrdinalIgnoreCase);
+
+                var agentRow = (await dapperRepo.QuerySqlAsync<AgentAuthInfo>(
+                    "SELECT TOP 1 Id, AgentCode FROM dbo.tbltrans_ExchangeAgents WHERE UserId = @UserId AND IsActive = 1",
+                    new { UserId = userId },
+                    cancellationToken)).FirstOrDefault();
+
+                if (agentRow == null && !isAgentRole)
+                    return Forbid();
+
+                if (orderInfo != null && agentRow != null
+                    && orderInfo.AgentId != agentRow.Id
+                    && !string.Equals(orderInfo.AgentCode, agentRow.AgentCode, StringComparison.OrdinalIgnoreCase))
+                {
+                    return Forbid();
+                }
+
+                if (agentRow == null && isAgentRole)
+                {
+                    var dbRole = (await dapperRepo.QuerySqlAsync<string>(
+                        "SELECT TOP 1 Role FROM dbo.tbltrans_Users WHERE Id = @UserId",
+                        new { UserId = userId },
+                        cancellationToken)).FirstOrDefault();
+                    if (!string.Equals(dbRole, "Agent", StringComparison.OrdinalIgnoreCase) && !string.Equals(dbRole, "Admin", StringComparison.OrdinalIgnoreCase))
+                        return Forbid();
+                }
+            }
+
+            if (orderInfo == null)
+                return NotFound(new { Message = "Order not found." });
+
             var order = await dapperRepo.QueryFirstSpAsync<EscrowOrderDto>(
                 "sp_trans_AgentSendPayment",
                 new { OrderId = orderId, AgentTrxId = request.AgentTrxId },
@@ -395,6 +438,9 @@ public sealed class ExchangeEscrowController(
     [HttpGet("admin/dashboard")]
     public async Task<IActionResult> GetAdminDashboard(CancellationToken cancellationToken)
     {
+        if (!await IsAdminAsync(cancellationToken))
+            return Forbid();
+
         try
         {
             var stats = await dapperRepo.QueryFirstSpAsync<AdminDashboardStatsDto>(
@@ -405,25 +451,278 @@ public sealed class ExchangeEscrowController(
                 "SELECT TOP 1 CompanyFeePercent, AgentFeeFixedBDT, ExchangeMarginPercent, IsAutoUpdate, RateSource FROM dbo.tbltrans_ExchangeRates WHERE CountryCode = 'BD'",
                 cancellationToken: cancellationToken)).FirstOrDefault();
 
+            var realCounts = (await dapperRepo.QuerySqlAsync<AdminRealCountsRow>(
+                """
+                SELECT
+                    (SELECT COUNT(1) FROM dbo.tbltrans_EscrowOrders) AS TotalOrders,
+                    (SELECT COUNT(1) FROM dbo.tbltrans_EscrowOrders WHERE Status IN ('EscrowLocked', 'AgentPaymentSent')) AS PendingOrders,
+                    (SELECT COUNT(1) FROM dbo.tbltrans_EscrowOrders WHERE Status IN ('Disputed', 'Cancelled')) AS SuspiciousCount,
+                    (SELECT COUNT(1) FROM dbo.tbltrans_ExchangeAgents WHERE IsActive = 1) AS ActiveAgents,
+                    (SELECT COUNT(1) FROM dbo.tbltrans_ExchangeAgents WHERE IsActive = 0) AS PendingAgents,
+                    ((SELECT COUNT(1) FROM dbo.tbltrans_Users WHERE IsDeactivated = 1)
+                     + (SELECT COUNT(1) FROM dbo.tbltrans_ExchangeWallets WHERE IsActive = 0)) AS BlockedAccounts
+                """,
+                cancellationToken: cancellationToken)).FirstOrDefault();
+
+            var suspiciousCount = realCounts?.SuspiciousCount ?? 0;
+            var blockedCount = realCounts?.BlockedAccounts ?? 0;
+            var riskLevel = suspiciousCount > 5 ? "High" : suspiciousCount > 0 ? "Elevated" : "Optimal";
+
             return Ok(new AdminExchangeDashboardDto(
-                stats?.TotalTransactions ?? 0,
+                stats?.TotalTransactions ?? realCounts?.TotalOrders ?? 0,
                 stats?.TotalVolumeUSD ?? 0.00m,
                 stats?.TotalFeesEarnedBDT ?? 0.00m,
-                stats?.ActiveAgentsCount ?? 0,
+                stats?.ActiveAgentsCount ?? realCounts?.ActiveAgents ?? 0,
                 rates?.CompanyFeePercent ?? 1.50m,
                 rates?.AgentFeeFixedBDT ?? 50.00m,
                 rates?.ExchangeMarginPercent ?? 0.80m,
                 rates?.IsAutoUpdate ?? true,
                 rates?.RateSource ?? "Real-time Market",
-                0,
-                0,
-                "Optimal"
-            ));
+                suspiciousCount,
+                blockedCount,
+                riskLevel
+            )
+            {
+                PendingOrdersCount = realCounts?.PendingOrders ?? 0,
+                PendingAgentsCount = realCounts?.PendingAgents ?? 0
+            });
         }
         catch (Exception ex)
         {
             return StatusCode(500, new { Message = "Database error loading admin dashboard.", Error = ex.Message });
         }
+    }
+
+    [HttpPut("admin/rates")]
+    public async Task<IActionResult> UpdateAdminRates([FromBody] UpdateExchangeRatesRequest request, CancellationToken cancellationToken)
+    {
+        if (!await IsAdminAsync(cancellationToken))
+            return Forbid();
+
+        var countryCode = string.IsNullOrWhiteSpace(request.CountryCode) ? "BD" : request.CountryCode.Trim().ToUpperInvariant();
+
+        try
+        {
+            var existing = (await dapperRepo.QuerySqlAsync<ExchangeRateDetailDto>(
+                "SELECT TOP 1 Id, CountryCode, CountryName, BaseCurrency, LocalCurrency, RatePerUSD, CompanyFeePercent, AgentFeeFixedBDT, ExchangeMarginPercent, MinWithdrawalUSD, MaxWithdrawalUSD, IsAutoUpdate, RateSource FROM dbo.tbltrans_ExchangeRates WHERE CountryCode = @CountryCode",
+                new { CountryCode = countryCode },
+                cancellationToken)).FirstOrDefault();
+
+            if (existing == null)
+            {
+                await dapperRepo.ExecuteSqlAsync(
+                    """
+                    INSERT INTO dbo.tbltrans_ExchangeRates (
+                        Id, CountryCode, CountryName, BaseCurrency, LocalCurrency, RatePerUSD,
+                        CompanyFeePercent, AgentFeeFixedBDT, ExchangeMarginPercent, MinWithdrawalUSD, MaxWithdrawalUSD,
+                        IsAutoUpdate, RateSource, SupportedMethodsJson, UpdatedAt
+                    ) VALUES (
+                        NEWID(), @CountryCode, @CountryName, 'USD', @LocalCurrency, @RatePerUSD,
+                        @CompanyFeePercent, @AgentFeeFixedBDT, @ExchangeMarginPercent, @MinWithdrawalUSD, @MaxWithdrawalUSD,
+                        @IsAutoUpdate, @RateSource, '["bKash", "Nagad", "Bank", "Rocket"]', SYSUTCDATETIME()
+                    )
+                    """,
+                    new
+                    {
+                        CountryCode = countryCode,
+                        CountryName = request.CountryName ?? (countryCode == "BD" ? "Bangladesh" : countryCode),
+                        LocalCurrency = request.LocalCurrency ?? "BDT",
+                        RatePerUSD = request.RatePerUSD ?? 110.20m,
+                        CompanyFeePercent = request.CompanyFeePercent ?? 1.50m,
+                        AgentFeeFixedBDT = request.AgentFeeFixedBDT ?? 50.00m,
+                        ExchangeMarginPercent = request.ExchangeMarginPercent ?? 0.80m,
+                        MinWithdrawalUSD = request.MinWithdrawalUSD ?? 5.00m,
+                        MaxWithdrawalUSD = request.MaxWithdrawalUSD ?? 5000.00m,
+                        IsAutoUpdate = request.IsAutoUpdate ?? true,
+                        RateSource = request.RateSource ?? "Admin Override"
+                    },
+                    cancellationToken);
+            }
+            else
+            {
+                await dapperRepo.ExecuteSqlAsync(
+                    """
+                    UPDATE dbo.tbltrans_ExchangeRates
+                    SET RatePerUSD = @RatePerUSD,
+                        CompanyFeePercent = @CompanyFeePercent,
+                        AgentFeeFixedBDT = @AgentFeeFixedBDT,
+                        ExchangeMarginPercent = @ExchangeMarginPercent,
+                        MinWithdrawalUSD = @MinWithdrawalUSD,
+                        MaxWithdrawalUSD = @MaxWithdrawalUSD,
+                        IsAutoUpdate = @IsAutoUpdate,
+                        RateSource = @RateSource,
+                        UpdatedAt = SYSUTCDATETIME()
+                    WHERE CountryCode = @CountryCode
+                    """,
+                    new
+                    {
+                        CountryCode = countryCode,
+                        RatePerUSD = request.RatePerUSD ?? existing.RatePerUSD,
+                        CompanyFeePercent = request.CompanyFeePercent ?? existing.CompanyFeePercent,
+                        AgentFeeFixedBDT = request.AgentFeeFixedBDT ?? existing.AgentFeeFixedBDT,
+                        ExchangeMarginPercent = request.ExchangeMarginPercent ?? existing.ExchangeMarginPercent,
+                        MinWithdrawalUSD = request.MinWithdrawalUSD ?? existing.MinWithdrawalUSD,
+                        MaxWithdrawalUSD = request.MaxWithdrawalUSD ?? existing.MaxWithdrawalUSD,
+                        IsAutoUpdate = request.IsAutoUpdate ?? existing.IsAutoUpdate,
+                        RateSource = string.IsNullOrWhiteSpace(request.RateSource) ? existing.RateSource : request.RateSource.Trim()
+                    },
+                    cancellationToken);
+            }
+
+            var updated = (await dapperRepo.QuerySqlAsync<ExchangeRateDetailDto>(
+                "SELECT TOP 1 Id, CountryCode, CountryName, BaseCurrency, LocalCurrency, RatePerUSD, CompanyFeePercent, AgentFeeFixedBDT, ExchangeMarginPercent, MinWithdrawalUSD, MaxWithdrawalUSD, IsAutoUpdate, RateSource FROM dbo.tbltrans_ExchangeRates WHERE CountryCode = @CountryCode",
+                new { CountryCode = countryCode },
+                cancellationToken)).FirstOrDefault();
+
+            return Ok(updated);
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { Message = "Database error updating exchange rates.", Error = ex.Message });
+        }
+    }
+
+    [HttpPost("agents/apply")]
+    public async Task<IActionResult> ApplyAsAgent([FromBody] ApplyExchangeAgentRequest request, CancellationToken cancellationToken)
+    {
+        var userId = GetUserId();
+
+        try
+        {
+            var existing = (await dapperRepo.QuerySqlAsync<ExchangeAgentDto>(
+                "SELECT TOP 1 * FROM dbo.tbltrans_ExchangeAgents WHERE UserId = @UserId",
+                new { UserId = userId },
+                cancellationToken)).FirstOrDefault();
+
+            if (existing != null)
+            {
+                return Conflict(new { Message = "An agent application or profile already exists for this user.", Agent = existing });
+            }
+
+            var userDisplayName = (await dapperRepo.QuerySqlAsync<string>(
+                "SELECT TOP 1 DisplayName FROM dbo.tbltrans_Users WHERE Id = @UserId",
+                new { UserId = userId },
+                cancellationToken)).FirstOrDefault();
+
+            var countryCode = string.IsNullOrWhiteSpace(request.CountryCode) ? "BD" : request.CountryCode.Trim().ToUpperInvariant();
+            var agentCode = $"AG-{countryCode}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
+            var displayName = !string.IsNullOrWhiteSpace(request.DisplayName)
+                ? request.DisplayName.Trim()
+                : (userDisplayName ?? "P2P Agent");
+            var supportedMethodsJson = request.SupportedMethods is { Count: > 0 }
+                ? System.Text.Json.JsonSerializer.Serialize(request.SupportedMethods)
+                : "[\"bKash\",\"Nagad\",\"Bank\"]";
+
+            await dapperRepo.ExecuteSqlAsync(
+                """
+                INSERT INTO dbo.tbltrans_ExchangeAgents (
+                    Id, UserId, AgentCode, DisplayName, CountryCode, Currency, Tier,
+                    Rating, ReviewCount, TotalOrders, SuccessRate, AvgResponseTime,
+                    AvailableLiquidityBDT, SupportedMethodsJson, MinTradeLimitBDT, MaxTradeLimitBDT,
+                    PricePerUsdtBDT, IsOnline, IsActive, CreatedAt
+                ) VALUES (
+                    NEWID(), @UserId, @AgentCode, @DisplayName, @CountryCode, @Currency, 'Pending Verification',
+                    5.00, 0, 0, 100.00, @AvgResponseTime,
+                    @AvailableLiquidityBDT, @SupportedMethodsJson, @MinTradeLimitBDT, @MaxTradeLimitBDT,
+                    @PricePerUsdtBDT, 0, 0, SYSUTCDATETIME()
+                )
+                """,
+                new
+                {
+                    UserId = userId,
+                    AgentCode = agentCode,
+                    DisplayName = displayName,
+                    CountryCode = countryCode,
+                    Currency = string.IsNullOrWhiteSpace(request.Currency) ? "BDT" : request.Currency.Trim().ToUpperInvariant(),
+                    AvgResponseTime = string.IsNullOrWhiteSpace(request.AvgResponseTime) ? "5-10 min" : request.AvgResponseTime.Trim(),
+                    AvailableLiquidityBDT = Math.Max(0m, request.AvailableLiquidityBDT),
+                    SupportedMethodsJson = supportedMethodsJson,
+                    MinTradeLimitBDT = Math.Max(100m, request.MinTradeLimitBDT),
+                    MaxTradeLimitBDT = Math.Max(500m, request.MaxTradeLimitBDT),
+                    PricePerUsdtBDT = request.PricePerUsdtBDT > 0 ? request.PricePerUsdtBDT : 120.00m
+                },
+                cancellationToken);
+
+            var created = (await dapperRepo.QuerySqlAsync<ExchangeAgentDto>(
+                "SELECT TOP 1 * FROM dbo.tbltrans_ExchangeAgents WHERE AgentCode = @AgentCode",
+                new { AgentCode = agentCode },
+                cancellationToken)).FirstOrDefault();
+
+            return Ok(created);
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { Message = "Database error submitting agent application.", Error = ex.Message });
+        }
+    }
+
+    [HttpPost("admin/agents/{agentCode}/verify")]
+    public async Task<IActionResult> VerifyAgent(
+        string agentCode,
+        [FromBody] VerifyExchangeAgentRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!await IsAdminAsync(cancellationToken))
+            return Forbid();
+
+        try
+        {
+            var agent = (await dapperRepo.QuerySqlAsync<ExchangeAgentDto>(
+                "SELECT TOP 1 * FROM dbo.tbltrans_ExchangeAgents WHERE AgentCode = @AgentCode",
+                new { AgentCode = agentCode },
+                cancellationToken)).FirstOrDefault();
+
+            if (agent == null)
+                return NotFound(new { Message = $"Agent '{agentCode}' was not found." });
+
+            var approve = request?.Approve ?? true;
+            var tier = !string.IsNullOrWhiteSpace(request?.Tier)
+                ? request.Tier.Trim()
+                : (approve ? "Verified Pro" : "Suspended");
+
+            await dapperRepo.ExecuteSqlAsync(
+                """
+                UPDATE dbo.tbltrans_ExchangeAgents
+                SET IsActive = @IsActive,
+                    IsOnline = @IsOnline,
+                    Tier = @Tier
+                WHERE AgentCode = @AgentCode
+                """,
+                new
+                {
+                    AgentCode = agent.AgentCode,
+                    IsActive = approve ? 1 : 0,
+                    IsOnline = approve ? 1 : 0,
+                    Tier = tier
+                },
+                cancellationToken);
+
+            var updated = (await dapperRepo.QuerySqlAsync<ExchangeAgentDto>(
+                "SELECT TOP 1 * FROM dbo.tbltrans_ExchangeAgents WHERE AgentCode = @AgentCode",
+                new { AgentCode = agent.AgentCode },
+                cancellationToken)).FirstOrDefault();
+
+            return Ok(updated);
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { Message = "Database error verifying agent.", Error = ex.Message });
+        }
+    }
+
+    private async Task<bool> IsAdminAsync(CancellationToken ct)
+    {
+        if (User.IsInRole("Admin")) return true;
+        var roleClaim = User.FindFirstValue(ClaimTypes.Role) ?? User.FindFirstValue("role");
+        if (string.Equals(roleClaim, "Admin", StringComparison.OrdinalIgnoreCase)) return true;
+
+        var userId = GetUserId();
+        var dbRole = (await dapperRepo.QuerySqlAsync<string>(
+            "SELECT TOP 1 Role FROM dbo.tbltrans_Users WHERE Id = @UserId",
+            new { UserId = userId },
+            ct)).FirstOrDefault();
+
+        return string.Equals(dbRole, "Admin", StringComparison.OrdinalIgnoreCase);
     }
 }
 
@@ -599,7 +898,79 @@ public record AdminExchangeDashboardDto(
     int SuspiciousActivityCount,
     int BlockedAccountsCount,
     string RiskLevel
+)
+{
+    public int PendingOrdersCount { get; init; }
+    public int PendingAgentsCount { get; init; }
+}
+
+public sealed class OrderAuthInfo
+{
+    public Guid AgentId { get; set; }
+    public string AgentCode { get; set; } = "";
+    public string Status { get; set; } = "";
+}
+
+public sealed class AgentAuthInfo
+{
+    public Guid Id { get; set; }
+    public string AgentCode { get; set; } = "";
+}
+
+public sealed class AdminRealCountsRow
+{
+    public int TotalOrders { get; set; }
+    public int PendingOrders { get; set; }
+    public int SuspiciousCount { get; set; }
+    public int ActiveAgents { get; set; }
+    public int PendingAgents { get; set; }
+    public int BlockedAccounts { get; set; }
+}
+
+public sealed class ExchangeRateDetailDto
+{
+    public Guid Id { get; set; }
+    public string CountryCode { get; set; } = "BD";
+    public string CountryName { get; set; } = "Bangladesh";
+    public string BaseCurrency { get; set; } = "USD";
+    public string LocalCurrency { get; set; } = "BDT";
+    public decimal RatePerUSD { get; set; }
+    public decimal CompanyFeePercent { get; set; }
+    public decimal AgentFeeFixedBDT { get; set; }
+    public decimal ExchangeMarginPercent { get; set; }
+    public decimal MinWithdrawalUSD { get; set; }
+    public decimal MaxWithdrawalUSD { get; set; }
+    public bool IsAutoUpdate { get; set; }
+    public string RateSource { get; set; } = "";
+}
+
+public record UpdateExchangeRatesRequest(
+    string? CountryCode = "BD",
+    string? CountryName = null,
+    string? LocalCurrency = null,
+    decimal? RatePerUSD = null,
+    decimal? CompanyFeePercent = null,
+    decimal? AgentFeeFixedBDT = null,
+    decimal? ExchangeMarginPercent = null,
+    decimal? MinWithdrawalUSD = null,
+    decimal? MaxWithdrawalUSD = null,
+    bool? IsAutoUpdate = null,
+    string? RateSource = null
 );
+
+public record ApplyExchangeAgentRequest(
+    string? DisplayName = null,
+    string? CountryCode = "BD",
+    string? Currency = "BDT",
+    decimal AvailableLiquidityBDT = 50000m,
+    decimal MinTradeLimitBDT = 500m,
+    decimal MaxTradeLimitBDT = 100000m,
+    decimal PricePerUsdtBDT = 123.00m,
+    string? AvgResponseTime = "5-10 min",
+    List<string>? SupportedMethods = null
+);
+
+public record VerifyExchangeAgentRequest(bool Approve = true, string? Tier = null);
 
 public record EscrowTopUpRequest(decimal AmountUsd, string? PaymentMethod = "Card");
 public record EscrowWithdrawRequest(decimal AmountUsd, string? PayoutMethod = "Bkash", string? AccountNumber = null);

@@ -599,6 +599,41 @@ public sealed class CallHub(
         await Clients.Groups(UserGroups(session)).SendAsync("CallEnded", new CallStatusMessage(callSessionId, "ended"), Context.ConnectionAborted);
     }
 
+    public async Task ToggleCallHold(Guid callSessionId, bool isOnHold)
+    {
+        var userId = CurrentUserId();
+        var session = await LoadSession(callSessionId);
+        EnsureParticipant(session, userId);
+
+        session.Status = isOnHold ? "on_hold" : "live";
+        await dbContext.SaveChangesAsync(Context.ConnectionAborted);
+
+        await Clients.Groups(UserGroups(session)).SendAsync("CallHoldChanged", new
+        {
+            callSessionId,
+            userId,
+            isOnHold,
+            status = session.Status
+        }, Context.ConnectionAborted);
+    }
+
+    public async Task UpgradeCallToVideo(Guid callSessionId, bool isVideo)
+    {
+        var userId = CurrentUserId();
+        var session = await LoadSession(callSessionId);
+        EnsureParticipant(session, userId);
+
+        session.IsVideo = isVideo;
+        await dbContext.SaveChangesAsync(Context.ConnectionAborted);
+
+        await Clients.Groups(UserGroups(session)).SendAsync("CallVideoModeChanged", new
+        {
+            callSessionId,
+            userId,
+            isVideo
+        }, Context.ConnectionAborted);
+    }
+
     public async Task JoinLiveStream(Guid liveStreamId)
     {
         var groupName = $"livestream:{liveStreamId:N}";
@@ -690,26 +725,159 @@ public sealed class CallHub(
 
     public async Task AcceptLiveGuest(Guid liveStreamId, Guid guestUserId)
     {
-        var guestUser = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == guestUserId, Context.ConnectionAborted);
-        var groupName = $"livestream:{liveStreamId:N}";
+        var callerId = CurrentUserId();
+        var stream = await dbContext.LiveStreams.FirstOrDefaultAsync(l => l.Id == liveStreamId, Context.ConnectionAborted);
+        if (stream == null)
+            throw new HubException("Live stream not found.");
+
+        if (stream.HostUserId != callerId && guestUserId != callerId)
+            throw new HubException("Only the host or invited guest can accept a live guest slot.");
+
+        var guestUser = await dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == guestUserId, Context.ConnectionAborted);
+        if (guestUser == null)
+            throw new HubException("Guest user not found.");
+
+        var existingGuest = await dbContext.LiveStreamGuests
+            .FirstOrDefaultAsync(g => g.LiveStreamId == liveStreamId && g.GuestUserId == guestUserId, Context.ConnectionAborted);
+
+        if (existingGuest == null || existingGuest.Status != "Active")
+        {
+            // Enforce max 4 live speakers: 1 Host + up to 3 active guests
+            var activeGuestsCount = await dbContext.LiveStreamGuests
+                .CountAsync(g => g.LiveStreamId == liveStreamId && g.Status == "Active", Context.ConnectionAborted);
+
+            if (activeGuestsCount >= 3)
+                throw new HubException("Maximum 4 live speakers reached (host + 3 active guests).");
+        }
+
+        if (existingGuest == null)
+        {
+            existingGuest = new LiveStreamGuest
+            {
+                Id = Guid.NewGuid(),
+                LiveStreamId = liveStreamId,
+                GuestUserId = guestUserId,
+                GuestName = guestUser.DisplayName,
+                GuestAvatar = guestUser.AvatarUrl,
+                Role = "CoHost",
+                Status = "Active",
+                IsMuted = false,
+                IsVideoEnabled = true,
+                RequestedAt = DateTimeOffset.UtcNow,
+                JoinedAt = DateTimeOffset.UtcNow
+            };
+            dbContext.LiveStreamGuests.Add(existingGuest);
+        }
+        else
+        {
+            existingGuest.GuestName = guestUser.DisplayName;
+            existingGuest.GuestAvatar = guestUser.AvatarUrl;
+            existingGuest.Status = "Active";
+            existingGuest.JoinedAt = DateTimeOffset.UtcNow;
+            existingGuest.LeftAt = null;
+        }
+
+        await dbContext.SaveChangesAsync(Context.ConnectionAborted);
 
         var joinedDto = new
         {
             liveStreamId,
             guestUserId,
-            guestName = guestUser?.DisplayName ?? "Co-Host Guest",
-            guestAvatar = guestUser?.AvatarUrl ?? "https://i.pravatar.cc/150?img=12",
-            joinedAt = DateTime.UtcNow
+            guestName = existingGuest.GuestName,
+            guestAvatar = existingGuest.GuestAvatar ?? "https://i.pravatar.cc/150?img=12",
+            role = existingGuest.Role,
+            isMuted = existingGuest.IsMuted,
+            isVideoEnabled = existingGuest.IsVideoEnabled,
+            joinedAt = existingGuest.JoinedAt
         };
 
-        // Broadcast to all viewers that co-host has joined the live stream
-        await Clients.Group(groupName).SendAsync("LiveGuestJoined", joinedDto, Context.ConnectionAborted);
+        // Broadcast to all viewers and broadcast room peers that co-host has joined the live stream
+        await Clients.Group($"livestream:{liveStreamId:N}").SendAsync("LiveGuestJoined", joinedDto, Context.ConnectionAborted);
+        await Clients.Group($"livebroadcast:{liveStreamId:N}").SendAsync("LiveGuestJoined", joinedDto, Context.ConnectionAborted);
     }
 
     public async Task RemoveLiveGuest(Guid liveStreamId, Guid guestUserId)
     {
-        var groupName = $"livestream:{liveStreamId:N}";
-        await Clients.Group(groupName).SendAsync("LiveGuestLeft", new { liveStreamId, guestUserId }, Context.ConnectionAborted);
+        var guest = await dbContext.LiveStreamGuests
+            .FirstOrDefaultAsync(g => g.LiveStreamId == liveStreamId && g.GuestUserId == guestUserId, Context.ConnectionAborted);
+        if (guest != null)
+        {
+            guest.Status = "Left";
+            guest.LeftAt = DateTimeOffset.UtcNow;
+            await dbContext.SaveChangesAsync(Context.ConnectionAborted);
+        }
+
+        await Clients.Group($"livestream:{liveStreamId:N}").SendAsync("LiveGuestLeft", new { liveStreamId, guestUserId }, Context.ConnectionAborted);
+        await Clients.Group($"livebroadcast:{liveStreamId:N}").SendAsync("LiveGuestLeft", new { liveStreamId, guestUserId }, Context.ConnectionAborted);
+    }
+
+    public async Task JoinLiveBroadcastRoom(Guid liveStreamId)
+    {
+        var userId = CurrentUserId();
+        var broadcastGroup = $"livebroadcast:{liveStreamId:N}";
+        await Groups.AddToGroupAsync(Context.ConnectionId, broadcastGroup);
+        await Clients.OthersInGroup(broadcastGroup).SendAsync("LiveBroadcastPeerJoined", new { liveStreamId, userId }, Context.ConnectionAborted);
+    }
+
+    public async Task LeaveLiveBroadcastRoom(Guid liveStreamId)
+    {
+        var userId = CurrentUserId();
+        var broadcastGroup = $"livebroadcast:{liveStreamId:N}";
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, broadcastGroup);
+        await Clients.OthersInGroup(broadcastGroup).SendAsync("LiveBroadcastPeerLeft", new { liveStreamId, userId }, Context.ConnectionAborted);
+    }
+
+    public async Task SendLiveOffer(Guid liveStreamId, Guid targetUserId, string sdp)
+    {
+        var senderUserId = CurrentUserId();
+        await Clients.Group(UserGroup(targetUserId)).SendAsync("ReceiveLiveOffer", new
+        {
+            liveStreamId,
+            senderUserId,
+            targetUserId,
+            sdp
+        }, Context.ConnectionAborted);
+    }
+
+    public async Task SendLiveAnswer(Guid liveStreamId, Guid targetUserId, string sdp)
+    {
+        var senderUserId = CurrentUserId();
+        await Clients.Group(UserGroup(targetUserId)).SendAsync("ReceiveLiveAnswer", new
+        {
+            liveStreamId,
+            senderUserId,
+            targetUserId,
+            sdp
+        }, Context.ConnectionAborted);
+    }
+
+    public async Task SendLiveIceCandidate(Guid liveStreamId, Guid targetUserId, string candidateJson)
+    {
+        var senderUserId = CurrentUserId();
+        await Clients.Group(UserGroup(targetUserId)).SendAsync("ReceiveLiveIceCandidate", new
+        {
+            liveStreamId,
+            senderUserId,
+            targetUserId,
+            candidateJson
+        }, Context.ConnectionAborted);
+    }
+
+    public async Task UpdateLiveGuestMedia(Guid liveStreamId, bool isMuted, bool isCameraOff)
+    {
+        var userId = CurrentUserId();
+        var guest = await dbContext.LiveStreamGuests
+            .FirstOrDefaultAsync(g => g.LiveStreamId == liveStreamId && g.GuestUserId == userId && g.Status == "Active", Context.ConnectionAborted);
+        if (guest != null)
+        {
+            guest.IsMuted = isMuted;
+            guest.IsVideoEnabled = !isCameraOff;
+            await dbContext.SaveChangesAsync(Context.ConnectionAborted);
+        }
+
+        var payload = new { liveStreamId, userId, isMuted, isCameraOff };
+        await Clients.Group($"livebroadcast:{liveStreamId:N}").SendAsync("LiveGuestMediaUpdated", payload, Context.ConnectionAborted);
+        await Clients.Group($"livestream:{liveStreamId:N}").SendAsync("LiveGuestMediaUpdated", payload, Context.ConnectionAborted);
     }
 
     public async Task SendLiveReaction(Guid liveStreamId, string reactionType)

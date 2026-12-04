@@ -6,7 +6,9 @@ public sealed record RegisterRequest(
     string Password,
     string SourceLanguage = "bn",
     string TargetLanguage = "en",
-    string? Username = null
+    string? Username = null,
+    string? PhoneNumber = null,
+    string? Phone = null
 );
 
 public sealed record LoginRequest(
@@ -22,5 +24,9 @@ public sealed record AuthResponse(
     string Token,
     string? Username = null,
     string? PreferredSourceLanguage = null,
-    string? PreferredTargetLanguage = null
+    string? PreferredTargetLanguage = null,
+    string? PhoneNumber = null,
+    bool IsVerified = false,
+    string? AvatarUrl = null,
+    string Role = "User"
 );

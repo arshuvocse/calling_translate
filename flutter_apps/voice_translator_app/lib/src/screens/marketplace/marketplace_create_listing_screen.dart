@@ -1,13 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../app_state.dart';
+import '../../config.dart';
+import '../../services/platform_audio_bridge.dart';
 import 'marketplace_models.dart';
 import 'marketplace_service.dart';
 
 class MarketPlaceCreateListingScreen extends StatefulWidget {
   final String initialType; // 'Sell' or 'Buy'
+  final MarketListingModel? editingListing;
 
-  const MarketPlaceCreateListingScreen({super.key, this.initialType = 'Sell'});
+  const MarketPlaceCreateListingScreen({
+    super.key,
+    this.initialType = 'Sell',
+    this.editingListing,
+  });
 
   @override
   State<MarketPlaceCreateListingScreen> createState() => _MarketPlaceCreateListingScreenState();
@@ -38,8 +45,21 @@ class _MarketPlaceCreateListingScreenState extends State<MarketPlaceCreateListin
   @override
   void initState() {
     super.initState();
-    _selectedType = widget.initialType;
-    _selectedPhotos.add(_samplePhotoPresets[0]);
+    final editing = widget.editingListing;
+    if (editing != null) {
+      _selectedType = editing.type;
+      _selectedCategory = editing.category;
+      _selectedCondition = editing.condition;
+      _titleController.text = editing.title;
+      _priceController.text = editing.price.toStringAsFixed(0);
+      _locationController.text = editing.location;
+      _descController.text = editing.description;
+      _enableSecureDeal = editing.isDealProtected;
+      _selectedPhotos.addAll(editing.images);
+    } else {
+      _selectedType = widget.initialType;
+      _selectedPhotos.add(_samplePhotoPresets[0]);
+    }
   }
 
   @override
@@ -66,6 +86,31 @@ class _MarketPlaceCreateListingScreenState extends State<MarketPlaceCreateListin
     final user = appState.currentUser;
 
     setState(() => _isPublishing = true);
+
+    final editing = widget.editingListing;
+    if (editing != null) {
+      final ok = await MarketPlaceService.instance.updateListingRemote(
+        editing.id,
+        token: user?.token,
+        title: title,
+        price: price,
+        category: _selectedCategory,
+        condition: _selectedCondition,
+        location: _locationController.text.trim().isNotEmpty ? _locationController.text.trim() : 'Dhaka',
+        description: _descController.text.trim().isNotEmpty ? _descController.text.trim() : editing.description,
+        images: List<String>.from(_selectedPhotos),
+      );
+      if (!mounted) return;
+      setState(() => _isPublishing = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: ok ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+          content: Text(ok ? 'Listing "$title" updated!' : 'Could not update listing.'),
+        ),
+      );
+      if (ok) Navigator.pop(context, true);
+      return;
+    }
 
     final newListing = MarketListingModel(
       id: 'market-item-${DateTime.now().millisecondsSinceEpoch}',
@@ -128,9 +173,9 @@ class _MarketPlaceCreateListingScreenState extends State<MarketPlaceCreateListin
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF0F172A), size: 20),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
-          'New Listing',
-          style: TextStyle(color: Color(0xFF0F172A), fontSize: 18, fontWeight: FontWeight.bold),
+        title: Text(
+          widget.editingListing != null ? 'Edit Listing' : 'New Listing',
+          style: const TextStyle(color: Color(0xFF0F172A), fontSize: 18, fontWeight: FontWeight.bold),
         ),
         centerTitle: true,
       ),
@@ -313,8 +358,21 @@ class _MarketPlaceCreateListingScreenState extends State<MarketPlaceCreateListin
                 children: [
                   // Add Photo Button
                   InkWell(
-                    onTap: () {
-                      if (_selectedPhotos.length < _samplePhotoPresets.length) {
+                    onTap: () async {
+                      final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
+                      final picked = await PlatformAudioBridge.pickAndUploadMediaFile(
+                        uploadUrl: AppConfig.api('/api/media/upload').toString(),
+                        token: token,
+                        accept: 'image/*',
+                      );
+                      if (!mounted) return;
+                      if (picked != null && picked.dataUrl.isNotEmpty) {
+                        setState(() {
+                          if (_selectedPhotos.length < 10) {
+                            _selectedPhotos.add(picked.dataUrl);
+                          }
+                        });
+                      } else if (_selectedPhotos.length < _samplePhotoPresets.length) {
                         setState(() {
                           _selectedPhotos.add(_samplePhotoPresets[_selectedPhotos.length]);
                         });

@@ -65,8 +65,33 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
     // Marketplace
     public DbSet<MarketListing> MarketListings => Set<MarketListing>();
 
-    // Live Stream Chat
+    // Live Stream Chat & Guests
     public DbSet<LiveStreamChatMessage> LiveStreamChats => Set<LiveStreamChatMessage>();
+    public DbSet<LiveStreamGuest> LiveStreamGuests => Set<LiveStreamGuest>();
+
+    // SecureDeal Escrow System
+    public DbSet<SecureDeal> SecureDeals => Set<SecureDeal>();
+    public DbSet<DealTransaction> DealTransactions => Set<DealTransaction>();
+    public DbSet<DealProposal> DealProposals => Set<DealProposal>();
+
+    // Social Pages
+    public DbSet<SocialPage> SocialPages => Set<SocialPage>();
+    public DbSet<SocialPagePost> SocialPagePosts => Set<SocialPagePost>();
+    public DbSet<SocialPageAdmin> SocialPageAdmins => Set<SocialPageAdmin>();
+    public DbSet<SocialPageFollower> SocialPageFollowers => Set<SocialPageFollower>();
+
+    // Marketplace Orders
+    public DbSet<MarketOrder> MarketOrders => Set<MarketOrder>();
+
+    // Group Posts
+    public DbSet<GroupPost> GroupPosts => Set<GroupPost>();
+
+    // Story Interactions
+    public DbSet<StoryReaction> StoryReactions => Set<StoryReaction>();
+    public DbSet<StoryReply> StoryReplies => Set<StoryReply>();
+
+    // KYC OTP Records
+    public DbSet<KycOtpRecord> KycOtpRecords => Set<KycOtpRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -76,8 +101,10 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => x.Email).IsUnique();
             entity.HasIndex(x => x.NormalizedUsername).IsUnique();
+            entity.HasIndex(x => x.PhoneNumber).IsUnique().HasFilter("[PhoneNumber] IS NOT NULL AND [PhoneNumber] <> ''");
             entity.Property(x => x.DisplayName).HasMaxLength(120).IsRequired();
             entity.Property(x => x.Email).HasMaxLength(180).IsRequired();
+            entity.Property(x => x.PhoneNumber).HasMaxLength(32);
             entity.Property(x => x.PasswordHash).HasMaxLength(500).IsRequired();
             entity.Property(x => x.PreferredSourceLanguage).HasMaxLength(12).IsRequired();
             entity.Property(x => x.PreferredTargetLanguage).HasMaxLength(12).IsRequired();
@@ -134,11 +161,13 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Message).HasMaxLength(4000).IsRequired();
             entity.Property(x => x.MessageType).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.RecipientPhone).HasMaxLength(32);
             entity.Property(x => x.ClientMessageId).HasMaxLength(64);
             entity.Property(x => x.DeliveryStatus).HasMaxLength(20).HasDefaultValue("Sent");
             entity.Property(x => x.FileName).HasMaxLength(250);
             entity.HasIndex(x => new { x.SenderUserId, x.RecipientUserId, x.CreatedAt });
             entity.HasIndex(x => new { x.RecipientUserId, x.SenderUserId, x.CreatedAt });
+            entity.HasIndex(x => new { x.SenderUserId, x.RecipientPhone, x.CreatedAt });
             entity.HasIndex(x => new { x.SenderUserId, x.ClientMessageId });
             entity.HasIndex(x => new { x.GroupId, x.CreatedAt });
             entity.HasOne(x => x.SenderUser)
@@ -253,8 +282,10 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
             entity.ToTable("tbltrans_VideoComments");
             entity.HasKey(x => x.Id);
             entity.Property(x => x.CommentText).HasMaxLength(1000).IsRequired();
+            entity.HasIndex(x => x.ParentCommentId);
             entity.HasOne(x => x.Video).WithMany(x => x.Comments).HasForeignKey(x => x.VideoId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.ParentComment).WithMany(x => x.Replies).HasForeignKey(x => x.ParentCommentId).OnDelete(DeleteBehavior.NoAction);
         });
 
         modelBuilder.Entity<LiveStream>(entity =>
@@ -592,6 +623,185 @@ public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> 
             entity.HasIndex(x => new { x.LiveStreamId, x.SentAt });
             entity.HasOne(x => x.LiveStream).WithMany().HasForeignKey(x => x.LiveStreamId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne(x => x.SenderUser).WithMany().HasForeignKey(x => x.SenderUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<LiveStreamGuest>(entity =>
+        {
+            entity.ToTable("tbltrans_LiveStreamGuests");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.GuestName).HasMaxLength(150).IsRequired();
+            entity.Property(x => x.GuestAvatar).HasMaxLength(500);
+            entity.Property(x => x.Role).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.Status).HasMaxLength(32).IsRequired();
+            entity.HasIndex(x => new { x.LiveStreamId, x.GuestUserId }).IsUnique();
+            entity.HasOne(x => x.LiveStream).WithMany().HasForeignKey(x => x.LiveStreamId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.GuestUser).WithMany().HasForeignKey(x => x.GuestUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SecureDeal>(entity =>
+        {
+            entity.ToTable("tbltrans_SecureDeals");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.DealCode).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Description).HasMaxLength(4000).IsRequired();
+            entity.Property(x => x.Category).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.UserRole).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.CounterpartyName).HasMaxLength(150).IsRequired();
+            entity.Property(x => x.CounterpartyAvatar).HasMaxLength(500);
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.Property(x => x.Currency).HasMaxLength(10).IsRequired();
+            entity.Property(x => x.Status).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.DeliveryProofUrl).HasMaxLength(1000);
+            entity.Property(x => x.DeliveryNotes).HasMaxLength(2000);
+            entity.Property(x => x.DisputeReason).HasMaxLength(1000);
+            entity.HasIndex(x => x.DealCode).IsUnique();
+            entity.HasIndex(x => new { x.CreatorUserId, x.CreatedAt });
+            entity.HasOne(x => x.CreatorUser).WithMany().HasForeignKey(x => x.CreatorUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(x => x.Transactions).WithOne(x => x.Deal).HasForeignKey(x => x.DealId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(x => x.Proposals).WithOne(x => x.Deal).HasForeignKey(x => x.DealId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<DealTransaction>(entity =>
+        {
+            entity.ToTable("tbltrans_DealTransactions");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Title).HasMaxLength(250).IsRequired();
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.Property(x => x.Currency).HasMaxLength(10).IsRequired();
+            entity.Property(x => x.Type).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.Status).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.ReferenceId).HasMaxLength(120);
+            entity.HasIndex(x => new { x.DealId, x.CreatedAt });
+            entity.HasIndex(x => new { x.UserId, x.CreatedAt });
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<DealProposal>(entity =>
+        {
+            entity.ToTable("tbltrans_DealProposals");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.AuthorName).HasMaxLength(150).IsRequired();
+            entity.Property(x => x.AuthorAvatar).HasMaxLength(500);
+            entity.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            entity.Property(x => x.Category).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.Budget).HasPrecision(18, 2);
+            entity.Property(x => x.Currency).HasMaxLength(10).IsRequired();
+            entity.Property(x => x.Description).HasMaxLength(4000).IsRequired();
+            entity.Property(x => x.Status).HasMaxLength(32).IsRequired();
+            entity.HasIndex(x => new { x.Status, x.CreatedAt });
+            entity.HasIndex(x => new { x.AuthorUserId, x.CreatedAt });
+            entity.HasOne(x => x.AuthorUser).WithMany().HasForeignKey(x => x.AuthorUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SocialPage>(entity =>
+        {
+            entity.ToTable("tbltrans_SocialPages");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Name).HasMaxLength(150).IsRequired();
+            entity.Property(x => x.Handle).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.Category).HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Bio).HasMaxLength(1000);
+            entity.Property(x => x.AvatarUrl).HasMaxLength(1000);
+            entity.Property(x => x.CoverPhotoUrl).HasMaxLength(1000);
+            entity.Property(x => x.WebsiteUrl).HasMaxLength(500);
+            entity.Property(x => x.Location).HasMaxLength(200);
+            entity.HasIndex(x => x.Handle).IsUnique();
+            entity.HasIndex(x => new { x.OwnerUserId, x.CreatedAt });
+            entity.HasOne(x => x.OwnerUser).WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(x => x.Posts).WithOne(x => x.Page).HasForeignKey(x => x.PageId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(x => x.Admins).WithOne(x => x.Page).HasForeignKey(x => x.PageId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(x => x.Followers).WithOne(x => x.Page).HasForeignKey(x => x.PageId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SocialPagePost>(entity =>
+        {
+            entity.ToTable("tbltrans_SocialPagePosts");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Content).HasMaxLength(4000).IsRequired();
+            entity.Property(x => x.PostType).HasMaxLength(32).IsRequired();
+            entity.HasIndex(x => new { x.PageId, x.CreatedAt });
+            entity.HasOne(x => x.AuthorUser).WithMany().HasForeignKey(x => x.AuthorUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SocialPageAdmin>(entity =>
+        {
+            entity.ToTable("tbltrans_SocialPageAdmins");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Role).HasMaxLength(32).IsRequired();
+            entity.HasIndex(x => new { x.PageId, x.UserId }).IsUnique();
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SocialPageFollower>(entity =>
+        {
+            entity.ToTable("tbltrans_SocialPageFollowers");
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => new { x.PageId, x.UserId }).IsUnique();
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<MarketOrder>(entity =>
+        {
+            entity.ToTable("tbltrans_MarketOrders");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.OrderNumber).HasMaxLength(40).IsRequired();
+            entity.Property(x => x.UnitPrice).HasPrecision(18, 2);
+            entity.Property(x => x.TotalAmount).HasPrecision(18, 2);
+            entity.Property(x => x.Currency).HasMaxLength(10).IsRequired();
+            entity.Property(x => x.PaymentMethod).HasMaxLength(60).IsRequired();
+            entity.Property(x => x.PaymentStatus).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.OrderStatus).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.ShippingAddress).HasMaxLength(500).IsRequired();
+            entity.Property(x => x.ContactPhone).HasMaxLength(32);
+            entity.Property(x => x.Notes).HasMaxLength(1000);
+            entity.HasIndex(x => x.OrderNumber).IsUnique();
+            entity.HasIndex(x => new { x.BuyerId, x.CreatedAt });
+            entity.HasIndex(x => new { x.SellerId, x.CreatedAt });
+            entity.HasOne(x => x.Listing).WithMany().HasForeignKey(x => x.ListingId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Buyer).WithMany().HasForeignKey(x => x.BuyerId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(x => x.Seller).WithMany().HasForeignKey(x => x.SellerId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<GroupPost>(entity =>
+        {
+            entity.ToTable("tbltrans_GroupPosts");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Content).HasMaxLength(4000).IsRequired();
+            entity.Property(x => x.PostType).HasMaxLength(32).IsRequired();
+            entity.HasIndex(x => new { x.GroupId, x.CreatedAt });
+            entity.HasOne(x => x.Group).WithMany().HasForeignKey(x => x.GroupId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.AuthorUser).WithMany().HasForeignKey(x => x.AuthorUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<StoryReaction>(entity =>
+        {
+            entity.ToTable("tbltrans_StoryReactions");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ReactionType).HasMaxLength(32).IsRequired();
+            entity.HasIndex(x => new { x.StoryId, x.UserId }).IsUnique();
+            entity.HasOne(x => x.Story).WithMany().HasForeignKey(x => x.StoryId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<StoryReply>(entity =>
+        {
+            entity.ToTable("tbltrans_StoryReplies");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Message).HasMaxLength(1000).IsRequired();
+            entity.HasIndex(x => new { x.StoryId, x.CreatedAt });
+            entity.HasOne(x => x.Story).WithMany().HasForeignKey(x => x.StoryId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.SenderUser).WithMany().HasForeignKey(x => x.SenderUserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<KycOtpRecord>(entity =>
+        {
+            entity.ToTable("tbltrans_KycOtps");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Target).HasMaxLength(150).IsRequired();
+            entity.Property(x => x.TargetType).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.OtpCode).HasMaxLength(10).IsRequired();
+            entity.HasIndex(x => new { x.Target, x.TargetType, x.IsVerified });
         });
     }
 }

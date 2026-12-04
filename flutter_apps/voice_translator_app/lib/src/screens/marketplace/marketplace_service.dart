@@ -88,11 +88,23 @@ class MarketPlaceService extends ChangeNotifier {
 
   List<MarketCategoryModel> get categories => _categories;
 
-  Future<void> syncFromServer({String? token}) async {
+  Future<void> syncFromServer({
+    String? token,
+    String? category,
+    String? search,
+    String? type,
+    String? sellerId,
+  }) async {
     if (_isSyncing) return;
     _isSyncing = true;
     try {
-      final rawList = await _api.fetchMarketListings(token: token);
+      final rawList = await _api.fetchMarketListings(
+        token: token,
+        category: category,
+        search: search,
+        type: type,
+        sellerId: sellerId,
+      );
       final serverModels = rawList.map(MarketListingModel.fromJson).toList();
       final serverIds = serverModels.map((m) => m.id).toSet();
       final localCustom = _listings.where((l) => l.id.startsWith('market-item-') && !serverIds.contains(l.id));
@@ -106,6 +118,89 @@ class MarketPlaceService extends ChangeNotifier {
     } finally {
       _isSyncing = false;
     }
+  }
+
+  Future<bool> updateListingRemote(
+    String id, {
+    String? token,
+    String? title,
+    double? price,
+    String? category,
+    String? condition,
+    String? location,
+    String? description,
+    List<String>? images,
+  }) async {
+    if (token != null && token.isNotEmpty && !token.startsWith('demo-') && !id.startsWith('market-item-')) {
+      final updated = await _api.updateMarketListing(
+        token,
+        id,
+        title: title,
+        price: price,
+        category: category,
+        condition: condition,
+        location: location,
+        description: description,
+        images: images,
+      );
+      if (updated != null) {
+        final model = MarketListingModel.fromJson(updated);
+        final idx = _listings.indexWhere((l) => l.id == id);
+        if (idx != -1) {
+          _listings[idx] = model;
+        } else {
+          _listings.insert(0, model);
+        }
+        notifyListeners();
+        return true;
+      }
+      return false;
+    }
+    final idx = _listings.indexWhere((l) => l.id == id);
+    if (idx != -1) {
+      final old = _listings[idx];
+      _listings[idx] = MarketListingModel(
+        id: old.id,
+        title: title ?? old.title,
+        price: price ?? old.price,
+        currency: old.currency,
+        category: category ?? old.category,
+        type: old.type,
+        condition: condition ?? old.condition,
+        location: location ?? old.location,
+        description: description ?? old.description,
+        images: images ?? old.images,
+        sellerId: old.sellerId,
+        sellerName: old.sellerName,
+        sellerAvatar: old.sellerAvatar,
+        specs: old.specs,
+        viewsCount: old.viewsCount,
+        likesCount: old.likesCount,
+        isFeatured: old.isFeatured,
+        isDealProtected: old.isDealProtected,
+        escrowTerms: old.escrowTerms,
+        createdAt: old.createdAt,
+        isFavorite: old.isFavorite,
+      );
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
+  Future<bool> deleteListingRemote(String id, {String? token}) async {
+    if (token != null && token.isNotEmpty && !token.startsWith('demo-') && !id.startsWith('market-item-')) {
+      final ok = await _api.deleteMarketListing(token, id);
+      if (ok) {
+        _listings.removeWhere((l) => l.id == id);
+        notifyListeners();
+      }
+      return ok;
+    }
+    _listings.removeWhere((l) => l.id == id);
+    notifyListeners();
+    await _saveCustomListings();
+    return true;
   }
 
   Future<bool> createListingRemote(MarketListingModel listing, {String? token}) async {

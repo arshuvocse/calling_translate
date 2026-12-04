@@ -235,25 +235,39 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
             ),
             icon: const Icon(Icons.chat_bubble_outline_rounded, color: Colors.white, size: 18),
             label: const Text('Start Chat', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-            onPressed: () {
+            onPressed: () async {
               final rawNumber = phoneController.text.trim();
-              if (rawNumber.length >= 6) {
-                Navigator.pop(ctx);
-                final directUser = AppUser(
-                  id: 'phone-${rawNumber.replaceAll(RegExp(r'\D'), '')}',
-                  displayName: rawNumber,
-                  email: '${rawNumber.replaceAll(RegExp(r'\D'), '')}@skayhigh.net',
-                  preferredSourceLanguage: 'en-US',
-                  preferredTargetLanguage: 'en-US',
-                );
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => ChatScreen(remoteUser: directUser)),
-                ).then((_) => _loadLockedChats());
-              } else {
+              final digits = rawNumber.replaceAll(RegExp(r'\D'), '');
+              if (digits.length < 6) {
                 ScaffoldMessenger.of(ctx).showSnackBar(
-                  const SnackBar(content: Text('Please enter a valid phone number (at least 6 digits)')),
+                  const SnackBar(
+                    content: Text('Please enter a valid phone number (at least 6 digits)'),
+                  ),
                 );
+                return;
               }
+              final appState = Provider.of<AppState>(context, listen: false);
+              final token = appState.currentUser?.token ?? '';
+              Navigator.pop(ctx);
+              AppUser? foundUser;
+              if (token.isNotEmpty && !token.startsWith('demo-')) {
+                foundUser = await appState.api.lookupUserByPhone(token, rawNumber);
+              }
+              if (!mounted) return;
+              final targetUser = foundUser ??
+                  AppUser(
+                    id: 'phone-$digits',
+                    displayName: rawNumber,
+                    email: '',
+                    phoneNumber: rawNumber,
+                    preferredSourceLanguage: 'en-US',
+                    preferredTargetLanguage: 'en-US',
+                  );
+              Navigator.of(context)
+                  .push(
+                    MaterialPageRoute(builder: (_) => ChatScreen(remoteUser: targetUser)),
+                  )
+                  .then((_) => _loadLockedChats());
             },
           ),
         ],
@@ -1492,24 +1506,45 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                   backgroundColor: const Color(0xFF6366F1),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                 ),
-                onPressed: () {
+                onPressed: () async {
                   final name = nameCtrl.text.trim();
+                  final desc = descCtrl.text.trim();
                   if (name.isEmpty) return;
+                  final appState = Provider.of<AppState>(context, listen: false);
+                  final token = appState.currentUser?.token ?? '';
                   Navigator.pop(ctx);
+                  final created = (token.isNotEmpty && !token.startsWith('demo-'))
+                      ? await appState.api.createGroup(
+                          token,
+                          name: name,
+                          description: desc.isEmpty ? null : desc,
+                        )
+                      : null;
+                  if (!mounted) return;
+                  final upperPrefix = name.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
+                  final shortCode = upperPrefix.length >= 3
+                      ? upperPrefix.substring(0, 3)
+                      : upperPrefix.padRight(3, 'X');
                   setState(() {
                     _mockGroups.insert(0, {
-                      'id': 'grp_${DateTime.now().millisecondsSinceEpoch}',
-                      'name': name,
+                      'id': created?.id ?? 'grp_${DateTime.now().millisecondsSinceEpoch}',
+                      'name': created?.name ?? name,
                       'lastMsg': 'Group created. Invite friends!',
-                      'membersCount': 1,
-                      'inviteCode': 'GRP-${name.substring(0, 3).toUpperCase()}99',
+                      'membersCount': created?.membersCount ?? 1,
+                      'inviteCode': 'GRP-${shortCode}99',
                       'time': 'Just now',
                       'unread': 0,
-                      'avatar': 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=300&q=80',
+                      'avatar': created?.avatarUrl ?? '',
                     });
                   });
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Group "$name" created successfully!')),
+                    SnackBar(
+                      content: Text(
+                        created != null
+                            ? 'Group "$name" created and synced!'
+                            : 'Group "$name" created locally.',
+                      ),
+                    ),
                   );
                 },
                 child: const Text('Create Group', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),

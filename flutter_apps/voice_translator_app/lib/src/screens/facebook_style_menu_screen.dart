@@ -5,11 +5,13 @@ import '../app_state.dart';
 import '../models/user_profile_details.dart';
 import '../widgets/region_language_selector_dialog.dart';
 import 'app_settings_screen.dart';
+import 'admin_dashboard_screen.dart';
 import 'boost/boost_analytics_screen.dart';
 import 'community/community_announcements_screen.dart';
 import 'creator_dashboard_screen.dart';
 import 'creator_hub_screen.dart';
 import 'deals/secure_deal_shell_screen.dart';
+import 'galaxy_home_screen.dart';
 import 'groups_screen.dart';
 import 'kyc/kyc_intro_landing_screen.dart';
 import 'live_ai_voice_translator_screen.dart';
@@ -21,12 +23,14 @@ import 'pages_screen.dart';
 import 'profile/social_links_screen.dart';
 import 'saved_content_screen.dart';
 import 'settings/account_security_screen.dart';
+import 'all_settings_detailed_screen.dart';
 import 'settings/followers_following_screen.dart';
 import 'settings/help_support_screen.dart';
 import 'settings/privacy_settings_screen.dart';
 import 'settings/security_audit_dashboard_screen.dart';
 import 'shorts_feed_screen.dart';
 import 'signal_chat_list_screen.dart';
+import 'user_list_screen.dart';
 import 'user_profile_screen.dart';
 import 'video_feed_screen.dart';
 import 'wallet_income_screen.dart';
@@ -279,6 +283,7 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
         backgroundColor: const Color(0xFFF0F2F5),
         elevation: 0,
         leading: IconButton(
+          tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF0F172A), size: 22),
           onPressed: () => Navigator.of(context).pop(),
         ),
@@ -492,6 +497,9 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
                   _buildSubMenuItem(Icons.settings, 'Settings', () {
                     Navigator.push(context, MaterialPageRoute(builder: (_) => const AppSettingsScreen()));
                   }),
+                  _buildSubMenuItem(Icons.tune_rounded, 'All Detailed Settings & Preferences', () {
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const AllSettingsDetailedScreen()));
+                  }),
                   _buildSubMenuItem(Icons.lock_outline_rounded, 'Privacy Shortcuts', () {
                     Navigator.push(context, MaterialPageRoute(builder: (_) => const PrivacySettingsScreen()));
                   }),
@@ -520,6 +528,16 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
                   _buildSubMenuItem(Icons.business_center_rounded, 'SkayHigh Creator Dashboard', () {
                     Navigator.push(context, MaterialPageRoute(builder: (_) => const CreatorDashboardScreen()));
                   }),
+                  _buildSubMenuItem(Icons.public_rounded, 'Galaxy Overview & Explorer', () {
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const GalaxyHomeScreen()));
+                  }),
+                  _buildSubMenuItem(Icons.people_outline_rounded, 'Global People & Contacts Directory', () {
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => const UserListScreen()));
+                  }),
+                  if (appState.currentUser?.isAdmin == true)
+                    _buildSubMenuItem(Icons.admin_panel_settings_rounded, 'Admin Control & KYC Moderation', () {
+                      Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminDashboardScreen()));
+                    }),
                   _buildSubMenuItem(Icons.emoji_events_rounded, 'SkayHigh CreatorHub & Rankings', () {
                     Navigator.push(context, MaterialPageRoute(builder: (_) => const CreatorHubScreen()));
                   }),
@@ -683,8 +701,10 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
-                            const SizedBox(width: 4),
-                            const Icon(Icons.verified, color: Color(0xFF2563EB), size: 15),
+                            if (Provider.of<AppState>(context, listen: false).currentUser?.isVerified == true) ...[
+                              const SizedBox(width: 4),
+                              const Icon(Icons.verified, color: Color(0xFF2563EB), size: 15),
+                            ],
                           ],
                         ),
                         const SizedBox(height: 2),

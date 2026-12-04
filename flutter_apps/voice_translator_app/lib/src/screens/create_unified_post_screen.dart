@@ -198,13 +198,20 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
     final token = appState.currentUser?.token;
 
     PostModel? createdPost;
+    final pollOptions = _showPollFields
+        ? [_pollOption1.text.trim(), _pollOption2.text.trim()].where((o) => o.isNotEmpty).toList()
+        : <String>[];
+    final hasPoll = _showPollFields && pollOptions.isNotEmpty;
     if (token != null) {
       createdPost = await _api.createPost(
         token,
-        content: text.isEmpty ? 'Shared a video post' : text,
+        content: text.isEmpty ? (hasPoll ? 'Poll: ${pollOptions.join(" vs ")}' : 'Shared a video post') : text,
         imageUrl: _postAttachedImageUrl,
         mediaUrlsJson: _postAttachedVideoUrl != null ? jsonEncode([_postAttachedVideoUrl]) : null,
-        postType: _postAttachedVideoUrl != null ? 'video' : 'normal',
+        postType: _postAttachedVideoUrl != null ? 'video' : (hasPoll ? 'Poll' : 'normal'),
+        pollDataJson: hasPoll
+            ? jsonEncode({'options': pollOptions, 'votes': <String, int>{}})
+            : null,
         privacy: _selectedPrivacy,
         filterConfig: _selectedFilter,
         locationName: _locationController.text.trim().isNotEmpty ? _locationController.text.trim() : null,
@@ -276,8 +283,9 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
         ? _thumbnailUrl!
         : '';
 
-    if (token != null) {
-      await _api.uploadVideo(
+    FullVideoModel? uploadedVideo;
+    if (token != null && !token.startsWith('demo-')) {
+      uploadedVideo = await _api.createVideoUploadReturningModel(
         token,
         title: title,
         description: _videoDescController.text.trim(),
@@ -286,12 +294,24 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
         videoUrl: _videoUrl,
         thumbnailUrl: effectiveThumbnail.isNotEmpty ? effectiveThumbnail : null,
         duration: '00:00',
-        tags: tags,
+        tagsJson: jsonEncode(tags),
       );
+      if (uploadedVideo == null) {
+        if (mounted) {
+          setState(() => _isPublishing = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              backgroundColor: Color(0xFFEF4444),
+              content: Text('Failed to upload video. Please try again.'),
+            ),
+          );
+        }
+        return;
+      }
     }
 
     // Also add to local app state so it immediately displays everywhere
-    final newVideo = FullVideoModel(
+    final newVideo = uploadedVideo ?? FullVideoModel(
       id: 'custom-vid-${DateTime.now().millisecondsSinceEpoch}',
       authorId: appState.currentUser?.userId ?? 'me',
       authorName: appState.currentUser?.displayName ?? 'Creator',

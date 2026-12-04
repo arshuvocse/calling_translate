@@ -89,27 +89,31 @@ class SecureDeal {
     'disputeReason': disputeReason,
   };
 
-  factory SecureDeal.fromJson(Map<String, dynamic> json) => SecureDeal(
-    id: json['id'] as String,
-    dealCode: json['dealCode'] as String? ?? 'DEAL-9988',
-    title: json['title'] as String,
-    description: json['description'] as String? ?? '',
-    category: json['category'] as String? ?? 'General',
-    userRole: (json['userRole'] as String?) == 'seller' ? DealRole.seller : DealRole.buyer,
-    counterpartyName: json['counterpartyName'] as String? ?? 'Counterparty',
-    counterpartyAvatar: json['counterpartyAvatar'] as String? ?? 'https://i.pravatar.cc/150?img=12',
-    amount: (json['amount'] as num).toDouble(),
-    currency: json['currency'] as String? ?? 'BDT',
-    status: DealStatus.values.firstWhere(
-      (s) => s.name == json['status'],
+  factory SecureDeal.fromJson(Map<String, dynamic> json) {
+    final rawStatus = (json['status'] ?? 'Created').toString().toLowerCase().replaceAll('_', '').replaceAll(' ', '');
+    final parsedStatus = DealStatus.values.firstWhere(
+      (s) => s.name.toLowerCase() == rawStatus,
       orElse: () => DealStatus.created,
-    ),
-    createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
-    deadline: DateTime.tryParse(json['deadline'] as String? ?? '') ?? DateTime.now().add(const Duration(days: 7)),
-    deliveryProofUrl: json['deliveryProofUrl'] as String?,
-    deliveryNotes: json['deliveryNotes'] as String?,
-    disputeReason: json['disputeReason'] as String?,
-  );
+    );
+    return SecureDeal(
+      id: json['id']?.toString() ?? '',
+      dealCode: json['dealCode']?.toString() ?? 'SD-0000',
+      title: json['title']?.toString() ?? 'Untitled Deal',
+      description: json['description']?.toString() ?? '',
+      category: json['category']?.toString() ?? 'General',
+      userRole: (json['userRole']?.toString().toLowerCase() == 'seller') ? DealRole.seller : DealRole.buyer,
+      counterpartyName: json['counterpartyName']?.toString() ?? 'Counterparty',
+      counterpartyAvatar: json['counterpartyAvatar']?.toString() ?? '',
+      amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
+      currency: json['currency']?.toString() ?? 'BDT',
+      status: parsedStatus,
+      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ?? DateTime.now(),
+      deadline: DateTime.tryParse(json['deadline']?.toString() ?? '') ?? DateTime.now().add(const Duration(days: 7)),
+      deliveryProofUrl: json['deliveryProofUrl']?.toString(),
+      deliveryNotes: json['deliveryNotes']?.toString(),
+      disputeReason: json['disputeReason']?.toString(),
+    );
+  }
 }
 
 class DealTransaction {
@@ -128,6 +132,15 @@ class DealTransaction {
     required this.type,
     required this.timestamp,
   });
+
+  factory DealTransaction.fromJson(Map<String, dynamic> json) => DealTransaction(
+    id: json['id']?.toString() ?? '',
+    dealId: json['dealId']?.toString() ?? '',
+    title: json['title']?.toString() ?? '',
+    amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
+    type: json['type']?.toString() ?? 'escrow_lock',
+    timestamp: DateTime.tryParse(json['timestamp']?.toString() ?? json['createdAt']?.toString() ?? '') ?? DateTime.now(),
+  );
 }
 
 class DealPostItem {
@@ -152,4 +165,16 @@ class DealPostItem {
     required this.proposalsCount,
     required this.postedAt,
   });
+
+  factory DealPostItem.fromJson(Map<String, dynamic> json) => DealPostItem(
+    id: json['id']?.toString() ?? '',
+    title: json['title']?.toString() ?? '',
+    authorName: json['authorName']?.toString() ?? 'Client',
+    authorAvatar: json['authorAvatar']?.toString() ?? '',
+    category: json['category']?.toString() ?? 'General',
+    budget: (json['budget'] as num?)?.toDouble() ?? 0.0,
+    description: json['description']?.toString() ?? '',
+    proposalsCount: (json['proposalsCount'] as num?)?.toInt() ?? 0,
+    postedAt: DateTime.tryParse(json['postedAt']?.toString() ?? json['createdAt']?.toString() ?? '') ?? DateTime.now(),
+  );
 }

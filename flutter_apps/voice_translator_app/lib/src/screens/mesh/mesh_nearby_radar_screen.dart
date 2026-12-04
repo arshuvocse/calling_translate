@@ -37,11 +37,12 @@ class _MeshNearbyRadarScreenState extends State<MeshNearbyRadarScreen> with Sing
     await Future.delayed(const Duration(milliseconds: 600));
     if (mounted) {
       setState(() => _isRefreshing = false);
+      final count = MeshNetworkManager.instance.devices.length;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          backgroundColor: Color(0xFF1E60F4),
-          content: Text('✅ Nearby 12 mesh devices refreshed successfully!'),
-          duration: Duration(seconds: 2),
+        SnackBar(
+          backgroundColor: const Color(0xFF1E60F4),
+          content: Text('✅ Nearby $count mesh devices refreshed successfully!'),
+          duration: const Duration(seconds: 2),
         ),
       );
     }

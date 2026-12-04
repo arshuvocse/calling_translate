@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using VoiceTranslator.Api.Services;
@@ -61,7 +62,7 @@ public sealed class FeedController(
             ))
             .ToListAsync(ct);
 
-        // 3. Following Posts
+        // 3. Following & Friends Posts
         List<PostDto> followingPosts = [];
         if (currentUserId != Guid.Empty)
         {
@@ -70,9 +71,16 @@ public sealed class FeedController(
                 .Select(f => f.FollowingUserId)
                 .ToListAsync(ct);
 
+            var friendIds = await dbContext.FriendRequests
+                .Where(f => f.Status == "Accepted" && (f.SenderUserId == currentUserId || f.ReceiverUserId == currentUserId))
+                .Select(f => f.SenderUserId == currentUserId ? f.ReceiverUserId : f.SenderUserId)
+                .ToListAsync(ct);
+
             followingPosts = await dbContext.ChannelPosts
                 .AsNoTracking()
-                .Where(p => followingIds.Contains(p.AuthorId))
+                .Where(p =>
+                    (followingIds.Contains(p.AuthorId) && (p.Privacy.ToLower() == "public" || p.Privacy.ToLower() == "followers")) ||
+                    (friendIds.Contains(p.AuthorId) && (p.Privacy.ToLower() == "public" || p.Privacy.ToLower() == "friends")))
                 .Include(p => p.Author)
                 .Include(p => p.Channel)
                 .OrderByDescending(p => p.CreatedAt)
@@ -86,7 +94,7 @@ public sealed class FeedController(
                     p.Channel != null ? p.Channel.AvatarUrl : null,
                     p.Content, p.ImageUrl, p.MediaUrlsJson, p.PostType, p.PollDataJson, p.LocationName,
                     p.Privacy, p.FilterConfig ?? "Original", p.OriginalLanguage ?? "en",
-                    p.LikesCount, p.CommentsCount, p.SharesCount, null, false, p.CreatedAt
+                    p.LikesCount, p.CommentsCount, p.SharesCount, null, false, p.CreatedAt, p.ViewsCount
                 ))
                 .ToListAsync(ct);
         }
@@ -108,7 +116,7 @@ public sealed class FeedController(
                 p.Channel != null ? p.Channel.AvatarUrl : null,
                 p.Content, p.ImageUrl, p.MediaUrlsJson, p.PostType, p.PollDataJson, p.LocationName,
                 p.Privacy, p.FilterConfig ?? "Original", p.OriginalLanguage ?? "en",
-                p.LikesCount, p.CommentsCount, p.SharesCount, null, false, p.CreatedAt
+                p.LikesCount, p.CommentsCount, p.SharesCount, null, false, p.CreatedAt, p.ViewsCount
             ))
             .ToListAsync(ct);
 
@@ -190,7 +198,7 @@ public sealed class FeedController(
     [HttpGet("stories")]
     public async Task<IActionResult> GetStories(CancellationToken ct = default)
     {
-        var now = DateTime.UtcNow;
+        var now = DateTimeOffset.UtcNow;
         var stories = await dbContext.UserStories
             .AsNoTracking()
             .Where(s => s.ExpiresAt > now)
@@ -217,12 +225,15 @@ public sealed class FeedController(
     }
 
     [HttpPost("stories")]
+    [Authorize]
     public async Task<IActionResult> CreateStory([FromBody] CreateStoryRequest request, CancellationToken ct = default)
     {
+        var userId = GetUserId();
+        if (userId == Guid.Empty) return Unauthorized();
+
         if (string.IsNullOrWhiteSpace(request.MediaUrl))
             return BadRequest(new { Message = "MediaUrl is required." });
 
-        var userId = GetUserId();
         var user = await dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
 
         var story = new UserStory
@@ -237,8 +248,8 @@ public sealed class FeedController(
             Caption = request.Caption,
             DurationSeconds = request.DurationSeconds ?? 5,
             ViewsCount = 0,
-            CreatedAt = DateTime.UtcNow,
-            ExpiresAt = DateTime.UtcNow.AddHours(24)
+            CreatedAt = DateTimeOffset.UtcNow,
+            ExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
         };
 
         dbContext.UserStories.Add(story);
@@ -261,10 +272,126 @@ public sealed class FeedController(
         ));
     }
 
+    [HttpPost("stories/{id:guid}/view")]
+    [AllowAnonymous]
+    public async Task<IActionResult> IncrementStoryView(Guid id, CancellationToken ct = default)
+    {
+        var story = await dbContext.UserStories.FirstOrDefaultAsync(s => s.Id == id, ct);
+        if (story is null) return NotFound(new { Message = "Story not found." });
+
+        story.ViewsCount++;
+        await dbContext.SaveChangesAsync(ct);
+
+        return Ok(new { storyId = story.Id, viewsCount = story.ViewsCount });
+    }
+
+    [HttpPost("stories/{id:guid}/like")]
+    [Authorize]
+    public async Task<IActionResult> ToggleStoryLike(Guid id, [FromQuery] string? reactionType = null, CancellationToken ct = default)
+    {
+        var userId = GetUserId();
+        if (userId == Guid.Empty) return Unauthorized();
+
+        var storyExists = await dbContext.UserStories.AnyAsync(s => s.Id == id, ct);
+        if (!storyExists) return NotFound(new { Message = "Story not found." });
+
+        var existing = await dbContext.StoryReactions
+            .FirstOrDefaultAsync(r => r.StoryId == id && r.UserId == userId, ct);
+
+        bool liked;
+        if (existing is not null)
+        {
+            dbContext.StoryReactions.Remove(existing);
+            liked = false;
+        }
+        else
+        {
+            dbContext.StoryReactions.Add(new StoryReaction
+            {
+                StoryId = id,
+                UserId = userId,
+                ReactionType = string.IsNullOrWhiteSpace(reactionType) ? "Heart" : reactionType.Trim(),
+                CreatedAt = DateTimeOffset.UtcNow
+            });
+            liked = true;
+        }
+
+        await dbContext.SaveChangesAsync(ct);
+        var likesCount = await dbContext.StoryReactions.CountAsync(r => r.StoryId == id, ct);
+
+        return Ok(new { liked, likesCount });
+    }
+
+    [HttpPost("stories/{id:guid}/reply")]
+    [Authorize]
+    public async Task<IActionResult> ReplyToStory(Guid id, [FromBody] StoryReplyRequest request, CancellationToken ct = default)
+    {
+        var userId = GetUserId();
+        if (userId == Guid.Empty) return Unauthorized();
+
+        var text = !string.IsNullOrWhiteSpace(request.Message) ? request.Message : request.Content;
+        if (string.IsNullOrWhiteSpace(text))
+            return BadRequest(new { Message = "Message is required." });
+
+        var storyExists = await dbContext.UserStories.AnyAsync(s => s.Id == id, ct);
+        if (!storyExists) return NotFound(new { Message = "Story not found." });
+
+        var reply = new StoryReply
+        {
+            StoryId = id,
+            SenderUserId = userId,
+            Message = text.Trim(),
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+
+        dbContext.StoryReplies.Add(reply);
+        await dbContext.SaveChangesAsync(ct);
+
+        var sender = await dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
+
+        return Ok(new
+        {
+            reply.Id,
+            reply.StoryId,
+            reply.SenderUserId,
+            SenderName = sender?.DisplayName ?? "User",
+            SenderAvatar = sender?.AvatarUrl ?? "https://i.pravatar.cc/150?img=8",
+            reply.Message,
+            reply.CreatedAt
+        });
+    }
+
+    [HttpGet("stories/{id:guid}/replies")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetStoryReplies(Guid id, CancellationToken ct = default)
+    {
+        var storyExists = await dbContext.UserStories.AnyAsync(s => s.Id == id, ct);
+        if (!storyExists) return NotFound(new { Message = "Story not found." });
+
+        var replies = await dbContext.StoryReplies
+            .AsNoTracking()
+            .Where(r => r.StoryId == id)
+            .Include(r => r.SenderUser)
+            .OrderBy(r => r.CreatedAt)
+            .Select(r => new
+            {
+                r.Id,
+                r.StoryId,
+                r.SenderUserId,
+                SenderName = r.SenderUser != null ? r.SenderUser.DisplayName : "User",
+                SenderAvatar = r.SenderUser != null ? (r.SenderUser.AvatarUrl ?? "https://i.pravatar.cc/150?img=8") : "https://i.pravatar.cc/150?img=8",
+                r.Message,
+                r.CreatedAt
+            })
+            .ToListAsync(ct);
+
+        return Ok(replies);
+    }
+
     [HttpGet("notes")]
     public async Task<IActionResult> GetUserNotes(CancellationToken ct = default)
     {
-        var now = DateTime.UtcNow;
+        var now = DateTimeOffset.UtcNow;
         var notes = await dbContext.UserNotes
             .AsNoTracking()
             .Where(n => n.ExpiresAt > now)
@@ -286,21 +413,30 @@ public sealed class FeedController(
     }
 
     [HttpPost("notes")]
+    [Authorize]
     public async Task<IActionResult> SetUserNote([FromBody] SetUserNoteRequest request, CancellationToken ct = default)
     {
+        var userId = GetUserId();
+        if (userId == Guid.Empty) return Unauthorized();
+
         if (string.IsNullOrWhiteSpace(request.NoteText))
             return BadRequest(new { Message = "NoteText is required." });
 
-        var userId = GetUserId();
         var user = await dbContext.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
 
         var existingNote = await dbContext.UserNotes.FirstOrDefaultAsync(n => n.UserId == userId, ct);
         if (existingNote != null)
         {
+            if (user != null)
+            {
+                existingNote.UserName = user.DisplayName;
+                if (!string.IsNullOrWhiteSpace(user.AvatarUrl))
+                    existingNote.UserAvatar = user.AvatarUrl;
+            }
             existingNote.NoteText = request.NoteText.Trim();
             existingNote.EmojiTag = request.EmojiTag;
-            existingNote.CreatedAt = DateTime.UtcNow;
-            existingNote.ExpiresAt = DateTime.UtcNow.AddHours(24);
+            existingNote.CreatedAt = DateTimeOffset.UtcNow;
+            existingNote.ExpiresAt = DateTimeOffset.UtcNow.AddHours(24);
             await dbContext.SaveChangesAsync(ct);
 
             return Ok(new UserNoteDto(
@@ -322,8 +458,8 @@ public sealed class FeedController(
             UserAvatar = user?.AvatarUrl ?? "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150",
             NoteText = request.NoteText.Trim(),
             EmojiTag = request.EmojiTag,
-            CreatedAt = DateTime.UtcNow,
-            ExpiresAt = DateTime.UtcNow.AddHours(24)
+            CreatedAt = DateTimeOffset.UtcNow,
+            ExpiresAt = DateTimeOffset.UtcNow.AddHours(24)
         };
 
         dbContext.UserNotes.Add(newNote);
@@ -344,7 +480,8 @@ public sealed class FeedController(
     private Guid GetUserId()
     {
         var val = User.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (Guid.TryParse(val, out var id) && id != Guid.Empty) return id;
-        return Guid.Parse("11111111-2222-3333-4444-555555555555");
+        return Guid.TryParse(val, out var id) ? id : Guid.Empty;
     }
 }
+
+public sealed record StoryReplyRequest(string? Message, string? Content = null);

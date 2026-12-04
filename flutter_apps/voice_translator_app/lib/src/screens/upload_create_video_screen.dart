@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import '../api_client.dart';
 import '../app_state.dart';
 import '../config.dart';
-import '../models.dart';
 import '../services/platform_audio_bridge.dart';
 import '../theme/app_theme.dart';
 import 'hd_camera_screen.dart';
@@ -427,7 +426,7 @@ class _UploadCreateVideoScreenState extends State<UploadCreateVideoScreen> {
       if (musicLine.isNotEmpty) musicLine,
     ].join('\n');
 
-    final success = await _api.createVideoUpload(
+    final createdVideo = await _api.createVideoUploadReturningModel(
       token,
       title: title,
       description: fullDesc.isNotEmpty ? fullDesc : null,
@@ -450,26 +449,8 @@ class _UploadCreateVideoScreenState extends State<UploadCreateVideoScreen> {
     if (!mounted) return;
     setState(() => _isUploading = false);
 
-    if (success) {
-      appState.addUploadedVideo(
-        FullVideoModel(
-          id: 'vid-${DateTime.now().millisecondsSinceEpoch}',
-          authorId: appState.currentUser?.userId ?? 'me',
-          authorName: appState.currentUser?.displayName ?? 'Creator',
-          authorAvatar: appState.currentUser?.avatarUrl ?? '',
-          title: title,
-          description: _descController.text.trim(),
-          category: _selectedCategory,
-          videoUrl: _videoUrl ?? '',
-          thumbnailUrl: _thumbnailUrl ?? '',
-          duration: _getDurationLabel(),
-          viewsCount: 0,
-          likesCount: 0,
-          commentsCount: 0,
-          sharesCount: 0,
-          createdAt: DateTime.now(),
-        ),
-      );
+    if (createdVideo != null) {
+      appState.addUploadedVideo(createdVideo);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           backgroundColor: AppTheme.cosmicAccentPurple,

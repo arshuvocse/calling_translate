@@ -13,8 +13,8 @@ public sealed class UserStory
     public string? Caption { get; set; }
     public int DurationSeconds { get; set; } = 5;
     public int ViewsCount { get; set; } = 0;
-    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-    public DateTime ExpiresAt { get; set; } = DateTime.UtcNow.AddHours(24);
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset ExpiresAt { get; set; } = DateTimeOffset.UtcNow.AddHours(24);
 
     public AppUser? Author { get; set; }
 }

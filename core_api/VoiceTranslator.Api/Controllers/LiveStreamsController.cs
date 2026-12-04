@@ -249,6 +249,80 @@ public sealed class LiveStreamsController(
         return Ok(new { stream.Id, stream.LikesCount });
     }
 
+    [HttpGet("{id:guid}/guests")]
+    public async Task<IActionResult> GetLiveStreamGuests(Guid id, CancellationToken ct = default)
+    {
+        var streamExists = await dbContext.LiveStreams.AnyAsync(x => x.Id == id, ct);
+        if (!streamExists) return NotFound(new { message = "Live stream not found." });
+
+        var guests = await dbContext.LiveStreamGuests
+            .AsNoTracking()
+            .Where(g => g.LiveStreamId == id && g.Status == "Active")
+            .OrderBy(g => g.JoinedAt ?? g.RequestedAt)
+            .Select(g => new
+            {
+                g.Id,
+                g.LiveStreamId,
+                g.GuestUserId,
+                g.GuestName,
+                g.GuestAvatar,
+                g.Role,
+                g.Status,
+                g.IsMuted,
+                g.IsVideoEnabled,
+                g.RequestedAt,
+                g.JoinedAt
+            })
+            .ToListAsync(ct);
+
+        return Ok(guests);
+    }
+
+    [HttpPost("{id:guid}/guests/{guestUserId:guid}/mute")]
+    [Authorize]
+    public async Task<IActionResult> MuteLiveGuest(
+        Guid id,
+        Guid guestUserId,
+        [FromBody] MuteLiveGuestRequest? request = null,
+        CancellationToken ct = default)
+    {
+        var callerId = GetUserId();
+        var stream = await dbContext.LiveStreams.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (stream == null) return NotFound(new { message = "Live stream not found." });
+        if (stream.HostUserId != callerId) return Forbid();
+
+        var guest = await dbContext.LiveStreamGuests
+            .FirstOrDefaultAsync(g => g.LiveStreamId == id && g.GuestUserId == guestUserId && g.Status == "Active", ct);
+        if (guest == null) return NotFound(new { message = "Active guest not found in this live stream." });
+
+        guest.IsMuted = request?.IsMuted ?? !guest.IsMuted;
+        await dbContext.SaveChangesAsync(ct);
+
+        return Ok(new { liveStreamId = id, guestUserId, isMuted = guest.IsMuted });
+    }
+
+    [HttpDelete("{id:guid}/guests/{guestUserId:guid}")]
+    [Authorize]
+    public async Task<IActionResult> RemoveLiveGuest(Guid id, Guid guestUserId, CancellationToken ct = default)
+    {
+        var callerId = GetUserId();
+        var stream = await dbContext.LiveStreams.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (stream == null) return NotFound(new { message = "Live stream not found." });
+
+        if (callerId != stream.HostUserId && callerId != guestUserId)
+            return Forbid();
+
+        var guest = await dbContext.LiveStreamGuests
+            .FirstOrDefaultAsync(g => g.LiveStreamId == id && g.GuestUserId == guestUserId, ct);
+        if (guest == null) return NotFound(new { message = "Guest not found in this live stream." });
+
+        guest.Status = "Left";
+        guest.LeftAt = DateTimeOffset.UtcNow;
+        await dbContext.SaveChangesAsync(ct);
+
+        return Ok(new { success = true, liveStreamId = id, guestUserId });
+    }
+
     private Guid GetUserId()
     {
         var val = User.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -257,3 +331,4 @@ public sealed class LiveStreamsController(
 }
 
 public record EndLiveStreamRequest(bool PublishAsFullVideo, string? ReplayVideoUrl = null);
+public record MuteLiveGuestRequest(bool? IsMuted = null);

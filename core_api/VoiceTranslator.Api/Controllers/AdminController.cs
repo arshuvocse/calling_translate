@@ -151,6 +151,82 @@ public sealed class AdminController(
         await dbContext.SaveChangesAsync(ct);
         return Ok(new { message = $"Content of type {contentType} removed successfully." });
     }
+
+    [HttpGet("users")]
+    public async Task<IActionResult> GetUsers(
+        [FromQuery] string? q = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 100,
+        CancellationToken ct = default)
+    {
+        if (!await IsAdminAsync(ct)) return Forbid();
+
+        var query = dbContext.Users.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var term = q.Trim().ToLowerInvariant();
+            query = query.Where(u =>
+                u.DisplayName.ToLower().Contains(term) ||
+                u.Email.ToLower().Contains(term) ||
+                (u.PhoneNumber != null && u.PhoneNumber.Contains(term)) ||
+                (u.Username != null && u.Username.ToLower().Contains(term)));
+        }
+
+        var safePage = Math.Max(1, page);
+        var safePageSize = Math.Clamp(pageSize, 1, 500);
+
+        var users = await query
+            .OrderByDescending(u => u.CreatedAt)
+            .Skip((safePage - 1) * safePageSize)
+            .Take(safePageSize)
+            .Select(u => new
+            {
+                id = u.Id,
+                displayName = u.DisplayName,
+                email = u.Email,
+                phoneNumber = u.PhoneNumber,
+                role = u.Role,
+                isVerified = u.IsVerified,
+                isDeactivated = u.IsDeactivated,
+                createdAt = u.CreatedAt
+            })
+            .ToListAsync(ct);
+
+        return Ok(users);
+    }
+
+    [HttpPost("users/{userId:guid}/verify")]
+    public async Task<IActionResult> SetUserVerification(
+        Guid userId,
+        [FromBody] AdminSetUserVerificationRequest request,
+        CancellationToken ct = default)
+    {
+        if (!await IsAdminAsync(ct)) return Forbid();
+
+        var user = await dbContext.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (user == null) return NotFound("User not found.");
+
+        user.IsVerified = request.IsVerified;
+
+        var channels = await dbContext.Channels
+            .Where(c => c.UserId == userId)
+            .ToListAsync(ct);
+        foreach (var channel in channels)
+        {
+            channel.IsVerified = request.IsVerified;
+        }
+
+        await dbContext.SaveChangesAsync(ct);
+
+        return Ok(new
+        {
+            userId = user.Id,
+            isVerified = user.IsVerified,
+            updatedChannels = channels.Count,
+            message = user.IsVerified ? "Verified badge granted." : "Verified badge revoked."
+        });
+    }
 }
 
 public record ResolveReportRequest(string? Resolution, string? AdminNotes, bool TakeAction);
+public record AdminSetUserVerificationRequest(bool IsVerified);

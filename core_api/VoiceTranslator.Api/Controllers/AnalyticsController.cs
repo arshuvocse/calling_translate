@@ -56,10 +56,7 @@ public sealed class AnalyticsController(IApplicationDbContext dbContext) : Contr
         var subscribers = channel?.SubscribersCount ?? 0;
         var followers = user?.FollowersCount ?? 0;
 
-        var watchTimeHours = (long)Math.Round((totalViews * 2.4) / 60.0);
-        var avgDuration = 35.5;
-
-        // Real DB daily telemetry from CreatorUsageSessions + VideoViews
+        // Real DB daily telemetry from CreatorUsageSessions + VideoViews + LiveStreams
         var usageSessions = await dbContext.CreatorUsageSessions
             .AsNoTracking()
             .Where(s => s.UserId == userId && s.Date >= startDate)
@@ -70,6 +67,44 @@ public sealed class AnalyticsController(IApplicationDbContext dbContext) : Contr
             .Where(v => (channel != null && v.ChannelId == channel.Id) || v.AuthorId == userId)
             .Select(v => v.Id)
             .ToListAsync(ct);
+
+        var videoViewWatch = creatorVideoIds.Count > 0
+            ? await dbContext.VideoViews
+                .AsNoTracking()
+                .Where(vv => creatorVideoIds.Contains(vv.VideoId))
+                .GroupBy(_ => 1)
+                .Select(g => new
+                {
+                    TotalSeconds = g.Sum(x => (long)x.WatchDurationSeconds),
+                    AvgSeconds = g.Average(x => (double)x.WatchDurationSeconds)
+                })
+                .FirstOrDefaultAsync(ct)
+            : null;
+
+        var totalUsageSeconds = await dbContext.CreatorUsageSessions
+            .AsNoTracking()
+            .Where(s => s.UserId == userId)
+            .SumAsync(s => (long?)s.DurationSeconds, ct) ?? 0;
+
+        var userLives = await dbContext.LiveStreams
+            .AsNoTracking()
+            .Where(l => (channel != null && l.ChannelId == channel.Id) || l.HostUserId == userId)
+            .Select(l => new { l.ViewersCount, l.StartedAt, l.EndedAt })
+            .ToListAsync(ct);
+
+        var liveSeconds = userLives.Sum(l =>
+        {
+            var end = l.EndedAt ?? DateTime.UtcNow;
+            var secs = (long)Math.Max(0, (end - l.StartedAt).TotalSeconds);
+            return Math.Min(secs, 720L * 60L);
+        });
+
+        var totalWatchSeconds = (videoViewWatch?.TotalSeconds ?? 0) + totalUsageSeconds + liveSeconds;
+        var watchTimeHours = (long)Math.Round(totalWatchSeconds / 3600.0);
+        var avgDuration = videoViewWatch != null
+            ? Math.Round(videoViewWatch.AvgSeconds, 1)
+            : 0.0;
+        var peakLiveViewers = userLives.Count > 0 ? userLives.Max(l => l.ViewersCount) : 0;
 
         var dailyVideoViews = creatorVideoIds.Count > 0
             ? await dbContext.VideoViews
@@ -104,10 +139,6 @@ public sealed class AnalyticsController(IApplicationDbContext dbContext) : Contr
             .Where(v => (channel != null && v.ChannelId == channel.Id) || v.AuthorId == userId)
             .SumAsync(v => (long?)v.SharesCount, ct) ?? 0;
 
-        var totalProfilePosts = await dbContext.ChannelPosts
-            .Where(p => (channel != null && p.ChannelId == channel.Id) || p.AuthorId == userId)
-            .CountAsync(ct);
-
         var dto = new CreatorAnalyticsDto(
             totalViews,
             watchTimeHours,
@@ -118,7 +149,7 @@ public sealed class AnalyticsController(IApplicationDbContext dbContext) : Contr
             totalShares,
             totalVideos,
             totalShorts,
-            totalProfilePosts,
+            peakLiveViewers,
             avgDuration,
             trend
         );
@@ -425,8 +456,6 @@ public sealed class AnalyticsController(IApplicationDbContext dbContext) : Contr
         var starsPeriodStart = new DateTimeOffset(today.AddDays(-(starsDays - 1)), TimeSpan.Zero);
         var prevStarsPeriodStart = new DateTimeOffset(today.AddDays(-(starsDays * 2 - 1)), TimeSpan.Zero);
 
-        await EnsureInitialCreatorTelemetryAsync(userId, today, ct);
-
         // 1. Time Spent Telemetry from DB
         var allUsage = await dbContext.CreatorUsageSessions
             .AsNoTracking()
@@ -471,20 +500,20 @@ public sealed class AnalyticsController(IApplicationDbContext dbContext) : Contr
 
         var totalPeriodMinutes = dailyBars.Sum(b => b.Minutes);
         var prevPeriodMinutes = (int)Math.Round(prevPeriodSeconds / 60.0);
-        var timeGrowth = ComputeGrowthPercent(totalPeriodMinutes, prevPeriodMinutes, fallback: 12);
+        var timeGrowth = ComputeGrowthPercent(totalPeriodMinutes, prevPeriodMinutes);
         var dailyAvgMinutes = days > 0 ? (int)Math.Round(totalPeriodMinutes / (double)days) : 0;
 
         var todayMinutes = (int)Math.Round(allUsage.Where(x => x.Date.Date == today).Sum(x => x.DurationSeconds) / 60.0);
         var yesterdayMinutes = (int)Math.Round(allUsage.Where(x => x.Date.Date == today.AddDays(-1)).Sum(x => x.DurationSeconds) / 60.0);
-        var todayGrowth = ComputeGrowthPercent(todayMinutes, yesterdayMinutes, fallback: 18);
+        var todayGrowth = ComputeGrowthPercent(todayMinutes, yesterdayMinutes);
 
         var weekMinutes = (int)Math.Round(allUsage.Where(x => x.Date.Date >= today.AddDays(-6)).Sum(x => x.DurationSeconds) / 60.0);
         var prevWeekMinutes = (int)Math.Round(allUsage.Where(x => x.Date.Date >= today.AddDays(-13) && x.Date.Date < today.AddDays(-6)).Sum(x => x.DurationSeconds) / 60.0);
-        var weekGrowth = ComputeGrowthPercent(weekMinutes, prevWeekMinutes, fallback: 21);
+        var weekGrowth = ComputeGrowthPercent(weekMinutes, prevWeekMinutes);
 
         var monthMinutes = (int)Math.Round(allUsage.Where(x => x.Date.Date >= today.AddDays(-27)).Sum(x => x.DurationSeconds) / 60.0);
         var prevMonthMinutes = (int)Math.Round(allUsage.Where(x => x.Date.Date >= today.AddDays(-55) && x.Date.Date < today.AddDays(-27)).Sum(x => x.DurationSeconds) / 60.0);
-        var monthGrowth = ComputeGrowthPercent(monthMinutes, prevMonthMinutes, fallback: 12);
+        var monthGrowth = ComputeGrowthPercent(monthMinutes, prevMonthMinutes);
 
         var totalUsageMinutes = (int)Math.Round(allUsage.Sum(x => (long)x.DurationSeconds) / 60.0);
 
@@ -534,7 +563,7 @@ public sealed class AnalyticsController(IApplicationDbContext dbContext) : Contr
 
         var starsDto = new StarsDashboardDto(
             totalStars,
-            ComputeGrowthPercent(totalStars, prevPeriodStars, fallback: 40),
+            ComputeGrowthPercent(totalStars, prevPeriodStars),
             starsUsd,
             liveStars,
             commentStars,
@@ -614,6 +643,15 @@ public sealed class AnalyticsController(IApplicationDbContext dbContext) : Contr
             .OrderByDescending(v => v.ViewsCount)
             .ToListAsync(ct);
 
+        var userVideoIds = userVideos.Select(v => v.Id).ToList();
+        var avgWatchDurationSeconds = userVideoIds.Count > 0
+            ? Math.Round(await dbContext.VideoViews
+                .AsNoTracking()
+                .Where(vv => userVideoIds.Contains(vv.VideoId))
+                .Select(vv => (double?)vv.WatchDurationSeconds)
+                .AverageAsync(ct) ?? 0.0, 1)
+            : 0.0;
+
         var contentDto = new ContentPerformanceSummaryDto(
             userVideos.Sum(v => (long)v.ViewsCount),
             userVideos.Sum(v => (long)v.LikesCount),
@@ -623,7 +661,7 @@ public sealed class AnalyticsController(IApplicationDbContext dbContext) : Contr
             userVideos.Count(v => v.VideoType == "Quick"),
             channel?.SubscribersCount ?? 0,
             user?.FollowersCount ?? 0,
-            userVideos.Count > 0 ? 38.5 : 0.0,
+            avgWatchDurationSeconds,
             userVideos.Take(6).Select(v => new CreatorTopContentItemDto(
                 v.Id, v.Title, v.VideoType, v.ThumbnailUrl, v.ViewsCount, v.LikesCount, v.CommentsCount, v.CreatedAt
             )).ToList()
@@ -749,55 +787,6 @@ public sealed class AnalyticsController(IApplicationDbContext dbContext) : Contr
         ));
     }
 
-    private async Task EnsureInitialCreatorTelemetryAsync(Guid userId, DateTime today, CancellationToken ct)
-    {
-        var hasUsage = await dbContext.CreatorUsageSessions.AnyAsync(x => x.UserId == userId, ct);
-        if (!hasUsage)
-        {
-            // Seed 28-day usage curve + today's baseline for newly onboarded creator
-            int[] minutesPattern =
-            [
-                115, 92, 108, 128, 105, 118, 145,
-                110, 134, 96, 124, 152, 118, 130,
-                104, 122, 138, 112, 146, 200, 126,
-                132, 118, 140, 125, 148, 136, 155
-            ];
-            for (int i = 0; i < minutesPattern.Length; i++)
-            {
-                var date = today.AddDays(-(minutesPattern.Length - 1 - i));
-                dbContext.CreatorUsageSessions.Add(new CreatorUsageSession
-                {
-                    UserId = userId,
-                    Date = date,
-                    DurationSeconds = minutesPattern[i] * 60,
-                    UpdatedAt = DateTimeOffset.UtcNow
-                });
-            }
-        }
-
-        var hasStarGifts = await dbContext.CreatorStarGiftTransactions.AnyAsync(x => x.CreatorUserId == userId, ct);
-        if (!hasStarGifts)
-        {
-            var now = DateTimeOffset.UtcNow;
-            var seeds = new List<CreatorStarGiftTransaction>
-            {
-                new() { CreatorUserId = userId, SenderName = "Tahmina Islam", SourceType = "Live", StarsCount = 4500, EstimatedUsd = 22.50m, CreatedAt = now.AddDays(-2) },
-                new() { CreatorUserId = userId, SenderName = "Rakib Hasan", SourceType = "Live", StarsCount = 5000, EstimatedUsd = 25.00m, CreatedAt = now.AddDays(-5) },
-                new() { CreatorUserId = userId, SenderName = "Sadia Akter", SourceType = "Comment", StarsCount = 1850, EstimatedUsd = 9.25m, CreatedAt = now.AddDays(-3) },
-                new() { CreatorUserId = userId, SenderName = "Nusrat Jahan", SourceType = "Comment", StarsCount = 1500, EstimatedUsd = 7.50m, CreatedAt = now.AddDays(-8) },
-                new() { CreatorUserId = userId, SenderName = "Tanvir Ahmed", SourceType = "Gift", StarsCount = 0, GiftName = "Rocket", GiftIcon = "🚀", GiftCount = 3200, EstimatedUsd = 16.00m, CreatedAt = now.AddDays(-1) },
-                new() { CreatorUserId = userId, SenderName = "Farhana Tech", SourceType = "Gift", StarsCount = 0, GiftName = "Diamond", GiftIcon = "💎", GiftCount = 3450, EstimatedUsd = 17.25m, CreatedAt = now.AddDays(-4) },
-                new() { CreatorUserId = userId, SenderName = "Mehzabin Chowdhury", SourceType = "Gift", StarsCount = 0, GiftName = "Crown", GiftIcon = "👑", GiftCount = 2000, EstimatedUsd = 10.00m, CreatedAt = now.AddDays(-6) }
-            };
-            dbContext.CreatorStarGiftTransactions.AddRange(seeds);
-        }
-
-        if (!hasUsage || !hasStarGifts)
-        {
-            await dbContext.SaveChangesAsync(ct);
-        }
-    }
-
     private static int ParseTimeframeDays(string timeframe) => timeframe.Trim().ToLowerInvariant() switch
     {
         "7d" => 7,
@@ -815,18 +804,18 @@ public sealed class AnalyticsController(IApplicationDbContext dbContext) : Contr
         return h > 0 ? $"{h}h {m:D2}m" : $"{m}m";
     }
 
-    private static int ComputeGrowthPercent(int current, int previous, int fallback)
+    private static int ComputeGrowthPercent(int current, int previous)
     {
-        if (previous <= 0) return current > 0 ? fallback : 0;
+        if (previous <= 0) return current > 0 ? 100 : 0;
         return (int)Math.Round(((current - previous) / (double)previous) * 100.0);
     }
 
     private static List<double> BuildSparkline(List<double> values)
     {
-        if (values.Count == 0) return [0.3, 0.45, 0.4, 0.65, 0.58, 0.85, 0.92];
+        if (values.Count == 0) return [];
         var max = values.Max();
-        if (max <= 0) return values.Select(_ => 0.25).ToList();
-        return values.Select(v => Math.Clamp(v / max, 0.15, 1.0)).ToList();
+        if (max <= 0) return values.Select(_ => 0.0).ToList();
+        return values.Select(v => Math.Clamp(v / max, 0.0, 1.0)).ToList();
     }
 
     private static (string LevelName, int CurrentProgress, int Target) ResolveCreatorStarTier(int lifetimeStars)

@@ -3,7 +3,10 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using System.Data;
+using VoiceTranslator.Application.Abstractions;
+using VoiceTranslator.Domain.Entities;
 
 namespace VoiceTranslator.Api.Controllers;
 
@@ -14,12 +17,17 @@ public sealed class CommunitiesController : ControllerBase
 {
     private readonly IConfiguration _configuration;
     private readonly ILogger<CommunitiesController> _logger;
+    private readonly IApplicationDbContext _dbContext;
     private readonly string _connectionString;
 
-    public CommunitiesController(IConfiguration configuration, ILogger<CommunitiesController> logger)
+    public CommunitiesController(
+        IConfiguration configuration,
+        ILogger<CommunitiesController> logger,
+        IApplicationDbContext dbContext)
     {
         _configuration = configuration;
         _logger = logger;
+        _dbContext = dbContext;
         _connectionString = _configuration.GetConnectionString("DefaultConnection")
                             ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is not configured.");
     }
@@ -449,6 +457,281 @@ public sealed class CommunitiesController : ControllerBase
 
         return StatusCode(500, new { Message = "Failed to post announcement." });
     }
+
+    // ── 10. UPDATE COMMUNITY (Creator/Admin) ─────────────────────────────────
+    [HttpPut("{id:guid}")]
+    public async Task<IActionResult> UpdateCommunity(Guid id, [FromBody] UpdateCommunityRequest request, CancellationToken ct = default)
+    {
+        var userId = GetUserId();
+
+        try
+        {
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync(ct);
+
+            using (var checkCmd = new SqlCommand(
+                """
+                SELECT c.CreatedByUserId,
+                       (SELECT TOP 1 m.Role FROM dbo.tbltrans_CommunityMembers m WHERE m.CommunityId = c.Id AND m.UserId = @UserId) AS MemberRole
+                FROM dbo.tbltrans_Communities c
+                WHERE c.Id = @CommunityId
+                """, conn))
+            {
+                checkCmd.Parameters.AddWithValue("@CommunityId", id);
+                checkCmd.Parameters.AddWithValue("@UserId", userId);
+                using var reader = await checkCmd.ExecuteReaderAsync(ct);
+                if (!await reader.ReadAsync(ct))
+                    return NotFound(new { Message = "Community not found." });
+
+                var createdBy = reader.GetGuid(0);
+                var memberRole = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
+                if (createdBy != userId && memberRole != "Creator" && memberRole != "Admin")
+                    return Forbid();
+            }
+
+            int? clampedLimit = request.GroupLimit.HasValue ? Math.Clamp(request.GroupLimit.Value, 10, 15) : null;
+
+            using (var updateCmd = new SqlCommand(
+                """
+                UPDATE dbo.tbltrans_Communities
+                SET Name = COALESCE(@Name, Name),
+                    Description = COALESCE(@Description, Description),
+                    CoverImageUrl = COALESCE(@CoverImageUrl, CoverImageUrl),
+                    IconUrl = COALESCE(@IconUrl, IconUrl),
+                    GroupLimit = COALESCE(@GroupLimit, GroupLimit),
+                    UpdatedAt = SYSUTCDATETIME()
+                WHERE Id = @CommunityId
+                """, conn))
+            {
+                updateCmd.Parameters.AddWithValue("@CommunityId", id);
+                updateCmd.Parameters.AddWithValue("@Name", string.IsNullOrWhiteSpace(request.Name) ? DBNull.Value : request.Name.Trim());
+                updateCmd.Parameters.AddWithValue("@Description", request.Description != null ? request.Description.Trim() : DBNull.Value);
+                updateCmd.Parameters.AddWithValue("@CoverImageUrl", (object?)request.CoverImageUrl ?? DBNull.Value);
+                updateCmd.Parameters.AddWithValue("@IconUrl", (object?)request.IconUrl ?? DBNull.Value);
+                updateCmd.Parameters.AddWithValue("@GroupLimit", (object?)clampedLimit ?? DBNull.Value);
+                await updateCmd.ExecuteNonQueryAsync(ct);
+            }
+
+            return await GetCommunityDetails(id, ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error updating community {Id}", id);
+            return StatusCode(500, new { Message = "Failed to update community.", Error = ex.Message });
+        }
+    }
+
+    // ── 11. REMOVE MEMBER OR SELF-LEAVE ──────────────────────────────────────
+    [HttpDelete("{id:guid}/members/{userId:guid}")]
+    public async Task<IActionResult> RemoveCommunityMember(Guid id, Guid userId, CancellationToken ct = default)
+    {
+        var callerId = GetUserId();
+
+        try
+        {
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync(ct);
+
+            Guid createdBy;
+            string callerRole = string.Empty;
+            string? targetRole = null;
+
+            using (var checkCmd = new SqlCommand(
+                """
+                SELECT c.CreatedByUserId,
+                       (SELECT TOP 1 m.Role FROM dbo.tbltrans_CommunityMembers m WHERE m.CommunityId = c.Id AND m.UserId = @CallerId),
+                       (SELECT TOP 1 m.Role FROM dbo.tbltrans_CommunityMembers m WHERE m.CommunityId = c.Id AND m.UserId = @TargetUserId)
+                FROM dbo.tbltrans_Communities c
+                WHERE c.Id = @CommunityId
+                """, conn))
+            {
+                checkCmd.Parameters.AddWithValue("@CommunityId", id);
+                checkCmd.Parameters.AddWithValue("@CallerId", callerId);
+                checkCmd.Parameters.AddWithValue("@TargetUserId", userId);
+                using var reader = await checkCmd.ExecuteReaderAsync(ct);
+                if (!await reader.ReadAsync(ct))
+                    return NotFound(new { Message = "Community not found." });
+
+                createdBy = reader.GetGuid(0);
+                callerRole = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
+                targetRole = reader.IsDBNull(2) ? null : reader.GetString(2);
+            }
+
+            if (targetRole is null)
+                return NotFound(new { Message = "Member not found in this community." });
+
+            if (callerId != userId)
+            {
+                if (createdBy != callerId && callerRole != "Creator" && callerRole != "Admin")
+                    return Forbid();
+            }
+
+            if (targetRole == "Creator" || createdBy == userId)
+                return BadRequest(new { Message = "Community creator cannot be removed." });
+
+            using (var delCmd = new SqlCommand(
+                """
+                DELETE FROM dbo.tbltrans_CommunityMembers WHERE CommunityId = @CommunityId AND UserId = @TargetUserId;
+                UPDATE dbo.tbltrans_Communities
+                SET TotalMembersCount = CASE WHEN TotalMembersCount > 1 THEN TotalMembersCount - 1 ELSE 1 END,
+                    UpdatedAt = SYSUTCDATETIME()
+                WHERE Id = @CommunityId;
+                """, conn))
+            {
+                delCmd.Parameters.AddWithValue("@CommunityId", id);
+                delCmd.Parameters.AddWithValue("@TargetUserId", userId);
+                await delCmd.ExecuteNonQueryAsync(ct);
+            }
+
+            return Ok(new { Success = true, CommunityId = id, UserId = userId });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error removing member {UserId} from community {Id}", userId, id);
+            return StatusCode(500, new { Message = "Failed to remove community member.", Error = ex.Message });
+        }
+    }
+
+    // ── 12. START COMMUNITY CONFERENCE CALL ──────────────────────────────────
+    [HttpPost("{id:guid}/call/start")]
+    public async Task<IActionResult> StartCommunityCall(Guid id, [FromBody] StartCommunityCallRequest request, CancellationToken ct = default)
+    {
+        var userId = GetUserId();
+        var communityCode = id.ToString("N"); // 32 chars, fits Room.MeetingCode(32)
+
+        string communityName;
+        bool isMember;
+
+        try
+        {
+            using var conn = new SqlConnection(_connectionString);
+            await conn.OpenAsync(ct);
+            using var cmd = new SqlCommand(
+                """
+                SELECT c.Name,
+                       CASE WHEN c.CreatedByUserId = @UserId OR EXISTS (
+                           SELECT 1 FROM dbo.tbltrans_CommunityMembers m WHERE m.CommunityId = c.Id AND m.UserId = @UserId
+                       ) THEN 1 ELSE 0 END
+                FROM dbo.tbltrans_Communities c
+                WHERE c.Id = @CommunityId
+                """, conn);
+            cmd.Parameters.AddWithValue("@CommunityId", id);
+            cmd.Parameters.AddWithValue("@UserId", userId);
+            using var reader = await cmd.ExecuteReaderAsync(ct);
+            if (!await reader.ReadAsync(ct))
+                return NotFound(new { Message = "Community not found." });
+
+            communityName = reader.GetString(0);
+            isMember = reader.GetInt32(1) == 1;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error verifying community {Id} for call start", id);
+            return StatusCode(500, new { Message = "Failed to verify community.", Error = ex.Message });
+        }
+
+        if (!isMember)
+            return Forbid();
+
+        var activeRoom = await _dbContext.Rooms
+            .Include(r => r.Participants)
+            .FirstOrDefaultAsync(r => r.MeetingCode == communityCode && r.Status == "Active", ct);
+
+        if (activeRoom is not null)
+        {
+            if (!activeRoom.Participants.Any(p => p.UserId == userId && p.LeftAt == null))
+            {
+                activeRoom.Participants.Add(new RoomParticipant
+                {
+                    UserId = userId,
+                    Role = "Participant",
+                    IsVideoEnabled = request.IsVideo
+                });
+                await _dbContext.SaveChangesAsync(ct);
+            }
+
+            return Ok(new
+            {
+                roomId = activeRoom.Id,
+                roomName = activeRoom.Name,
+                isVideo = activeRoom.RoomType.Equals("Video", StringComparison.OrdinalIgnoreCase),
+                groupId = request.GroupId,
+                meetingCode = activeRoom.MeetingCode
+            });
+        }
+
+        var roomType = request.IsVideo ? "Video" : "Voice";
+        var rawRoomName = $"{communityName} {roomType} Call";
+        var roomName = rawRoomName.Length > 150 ? rawRoomName[..150] : rawRoomName;
+
+        var room = new Room
+        {
+            Id = Guid.NewGuid(),
+            Name = roomName,
+            RoomType = roomType,
+            Status = "Active",
+            CreatedByUserId = userId,
+            MeetingCode = communityCode,
+            MaxParticipants = 50,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+
+        room.Participants.Add(new RoomParticipant
+        {
+            UserId = userId,
+            Role = "Host",
+            IsSpeaking = true,
+            IsVideoEnabled = request.IsVideo
+        });
+
+        _dbContext.Rooms.Add(room);
+        await _dbContext.SaveChangesAsync(ct);
+
+        return Ok(new
+        {
+            roomId = room.Id,
+            roomName = room.Name,
+            isVideo = request.IsVideo,
+            groupId = request.GroupId,
+            meetingCode = room.MeetingCode
+        });
+    }
+
+    // ── 13. GET ACTIVE COMMUNITY CONFERENCE CALL ─────────────────────────────
+    [HttpGet("{id:guid}/call/active")]
+    public async Task<IActionResult> GetActiveCommunityCall(Guid id, CancellationToken ct = default)
+    {
+        var communityCode = id.ToString("N");
+
+        var room = await _dbContext.Rooms
+            .AsNoTracking()
+            .Include(r => r.Participants)
+            .Where(r => r.MeetingCode == communityCode && r.Status == "Active")
+            .OrderByDescending(r => r.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+
+        if (room is null)
+        {
+            return Ok(new
+            {
+                active = false,
+                roomId = (Guid?)null,
+                roomName = (string?)null,
+                isVideo = false,
+                participantsCount = 0
+            });
+        }
+
+        return Ok(new
+        {
+            active = true,
+            roomId = room.Id,
+            roomName = room.Name,
+            isVideo = room.RoomType.Equals("Video", StringComparison.OrdinalIgnoreCase),
+            participantsCount = room.Participants.Count(p => p.LeftAt == null),
+            createdAt = room.CreatedAt
+        });
+    }
 }
 
 // ── DTO DEFINITIONS ──────────────────────────────────────────────────────────
@@ -550,5 +833,18 @@ public sealed record PostAnnouncementRequest(
     string? AuthorName,
     string? AuthorAvatar,
     string? AuthorRole
+);
+
+public sealed record UpdateCommunityRequest(
+    string? Name = null,
+    string? Description = null,
+    string? CoverImageUrl = null,
+    string? IconUrl = null,
+    int? GroupLimit = null
+);
+
+public sealed record StartCommunityCallRequest(
+    bool IsVideo = false,
+    Guid? GroupId = null
 );
 

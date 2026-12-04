@@ -38,12 +38,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   bool _isLoading = true;
   AppUser? _user;
   UserProfileDetails? _profileDetails;
+  List<PostModel> _userPosts = [];
   int _activePostTab = 0; // 0: All Posts, 1: Photos, 2: Videos, 3: Reels, 4: Saved
-  bool _isLiked = false;
-  int _likesCount = 245;
-  final int _commentsCount = 36;
-  int _sharesCount = 18;
-  bool _isSaved = false;
+  final int _likesCount = 245;
   bool _isSubscribed = false;
   bool _friendRequestSent = false;
   int _subscribersCount = 0;
@@ -242,6 +239,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         _subscribersCount = _user!.followersCount;
         _subscribedCount = _user!.followingCount;
         _isSubscribed = _user!.isFollowing;
+      }
+      final targetId = widget.userId ?? appState.currentUser?.userId ?? '';
+      if (targetId.isNotEmpty) {
+        final allPosts = await _api.fetchPosts(token: token);
+        _userPosts = allPosts.where((p) => p.authorId == targetId).toList();
       }
     }
     final uId = widget.userId ?? appState.currentUser?.userId ?? 'me';
@@ -520,8 +522,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                         color: Color(0xFF0F172A),
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    const Icon(Icons.verified, color: Color(0xFF2563EB), size: 18),
+                    if (_user?.isVerified == true || (widget.userId == null && Provider.of<AppState>(context, listen: false).currentUser?.isVerified == true)) ...[
+                      const SizedBox(width: 6),
+                      const Icon(Icons.verified, color: Color(0xFF2563EB), size: 18),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 4),
@@ -2251,156 +2255,114 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       return _buildUserAboutTab();
     }
 
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: const [
-          BoxShadow(color: Color(0x04000000), blurRadius: 8, offset: Offset(0, 2)),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Author Header
-          Row(
+    if (_userPosts.isEmpty) {
+      return Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: const Center(
+          child: Text(
+            'No posts published yet.',
+            style: TextStyle(color: Color(0xFF64748B), fontSize: 13.5, fontWeight: FontWeight.w500),
+          ),
+        ),
+      );
+    }
+
+    final isVerified = _user?.isVerified == true;
+    return Column(
+      children: _userPosts.map((post) {
+        return Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+            boxShadow: const [
+              BoxShadow(color: Color(0x04000000), blurRadius: 8, offset: Offset(0, 2)),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 18,
-                backgroundImage: NetworkImage(avatarUrl),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: 18,
+                    backgroundColor: const Color(0xFFDBEAFE),
+                    backgroundImage: avatarUrl.startsWith('http') && !avatarUrl.contains('pravatar.cc') ? NetworkImage(avatarUrl) : null,
+                    child: (!avatarUrl.startsWith('http') || avatarUrl.contains('pravatar.cc'))
+                        ? Text(displayName.isNotEmpty ? displayName[0].toUpperCase() : 'U', style: const TextStyle(fontWeight: FontWeight.bold))
+                        : null,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          displayName,
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF0F172A)),
+                        Row(
+                          children: [
+                            Text(displayName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF0F172A))),
+                            if (isVerified) ...[
+                              const SizedBox(width: 4),
+                              const Icon(Icons.verified, color: Color(0xFF2563EB), size: 14),
+                            ],
+                          ],
                         ),
-                        const SizedBox(width: 4),
-                        const Icon(Icons.verified, color: Color(0xFF2563EB), size: 14),
+                        const SizedBox(height: 1),
+                        Row(
+                          children: [
+                            Text('${post.createdAt.toLocal().toString().substring(0, 16)} • ', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                            Icon(post.privacy == 'Friends' ? Icons.group : Icons.public, size: 11, color: const Color(0xFF64748B)),
+                            const SizedBox(width: 6),
+                            const Icon(Icons.remove_red_eye_outlined, size: 11, color: Color(0xFF64748B)),
+                            const SizedBox(width: 2),
+                            Text('${post.viewsCount}', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                          ],
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 1),
-                    Row(
-                      children: const [
-                        Text('2 hours ago • ', style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
-                        Icon(Icons.public, size: 11, color: Color(0xFF64748B)),
-                      ],
-                    ),
-                  ],
-                ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.more_horiz_rounded, color: Color(0xFF94A3B8)),
+                    onPressed: () => _showMediaOptions(title: 'Post Options'),
+                  ),
+                ],
               ),
-              IconButton(
-                icon: const Icon(Icons.more_horiz_rounded, color: Color(0xFF94A3B8)),
-                onPressed: () => _showMediaOptions(title: 'Post Options'),
+              const SizedBox(height: 10),
+              Text(post.content, style: const TextStyle(fontSize: 13.5, color: Color(0xFF1E293B), height: 1.4)),
+              if (post.imageUrl != null && post.imageUrl!.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Image.network(post.imageUrl!, height: 190, width: double.infinity, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  const Icon(Icons.favorite_border, color: Color(0xFFEF4444), size: 18),
+                  const SizedBox(width: 4),
+                  Text('${post.likesCount} Like', style: const TextStyle(fontSize: 12, color: Color(0xFF475569))),
+                  const SizedBox(width: 14),
+                  const Icon(Icons.chat_bubble_outline_rounded, color: Color(0xFF64748B), size: 17),
+                  const SizedBox(width: 4),
+                  Text('${post.commentsCount} Comment', style: const TextStyle(fontSize: 12, color: Color(0xFF475569))),
+                  const SizedBox(width: 14),
+                  const Icon(Icons.remove_red_eye_outlined, color: Color(0xFF64748B), size: 16),
+                  const SizedBox(width: 4),
+                  Text('${post.viewsCount} Views', style: const TextStyle(fontSize: 12, color: Color(0xFF475569))),
+                ],
               ),
             ],
           ),
-          const SizedBox(height: 10),
-
-          // Caption Text
-          const Text(
-            'Sunset is proof that endings can be beautiful too. ✨',
-            style: TextStyle(fontSize: 13.5, color: Color(0xFF1E293B), height: 1.4),
-          ),
-          const SizedBox(height: 10),
-
-          // Scenic Panorama Image
-          ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: Image.network(
-              'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=1200&q=80',
-              height: 190,
-              width: double.infinity,
-              fit: BoxFit.cover,
-            ),
-          ),
-          const SizedBox(height: 12),
-
-          // Action Row: Like, Comment, Share, Bookmark
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                InkWell(
-                  onTap: () {
-                    setState(() {
-                      _isLiked = !_isLiked;
-                      _likesCount += _isLiked ? 1 : -1;
-                    });
-                  },
-                  child: Row(
-                    children: [
-                      Icon(
-                        _isLiked ? Icons.favorite : Icons.favorite_border,
-                        color: _isLiked ? Colors.redAccent : const Color(0xFFEF4444),
-                        size: 18,
-                      ),
-                      const SizedBox(width: 4),
-                      Text('$_likesCount Like', style: const TextStyle(fontSize: 12, color: Color(0xFF475569))),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 14),
-                InkWell(
-                  onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Comments drawer opened for this post')),
-                    );
-                  },
-                  child: Row(
-                    children: [
-                      const Icon(Icons.chat_bubble_outline_rounded, color: Color(0xFF64748B), size: 17),
-                      const SizedBox(width: 4),
-                      Text('$_commentsCount Comment', style: const TextStyle(fontSize: 12, color: Color(0xFF475569))),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 14),
-                InkWell(
-                  onTap: () {
-                    setState(() => _sharesCount++);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Post shared to your timeline')),
-                    );
-                  },
-                  child: Row(
-                    children: [
-                      const Icon(Icons.share_outlined, color: Color(0xFF64748B), size: 17),
-                      const SizedBox(width: 4),
-                      Text('$_sharesCount Share', style: const TextStyle(fontSize: 12, color: Color(0xFF475569))),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton(
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  icon: Icon(
-                    _isSaved ? Icons.bookmark : Icons.bookmark_border_rounded,
-                    color: _isSaved ? const Color(0xFF7C3AED) : const Color(0xFF64748B),
-                    size: 20,
-                  ),
-                  onPressed: () {
-                    setState(() => _isSaved = !_isSaved);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(_isSaved ? 'Saved to bookmarks' : 'Removed from bookmarks')),
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        );
+      }).toList(),
     );
   }
 

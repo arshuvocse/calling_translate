@@ -23,6 +23,8 @@ import '../services/platform_audio_bridge.dart';
 import '../services/realtime_voice_changer_service.dart';
 import '../services/webrtc_voice_helper.dart';
 import '../widgets/voice_changer_sheet.dart';
+import 'video_room_screen.dart';
+import 'voice_room_screen.dart';
 
 class CallScreen extends StatefulWidget {
   const CallScreen.outgoing({
@@ -99,6 +101,11 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   bool isSpeakerOn = true;
   bool isCameraOn = true;
   bool isFrontCamera = true;
+  bool _isOnHold = false;
+  bool _isRemoteMuted = false;
+  bool _isRemoteOnHold = false;
+  bool _isMinimizedPip = false;
+  final List<Map<String, String>> _inCallMessages = [];
   bool isLocalSpeaking = false;
   bool isRemoteSpeaking = false;
   bool _isLocalFullScreen = false;
@@ -354,8 +361,61 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
               child: _buildCosmicAudioBackground(),
             ),
 
-          // 2. Incoming Call Full-Screen Screen Overlay
-          if (status == 'incoming')
+          // 2. Minimized Floating WhatsApp-Style PiP Call Pill OR Full Call View
+          if (_isMinimizedPip && status != 'incoming')
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topRight,
+                child: GestureDetector(
+                  onTap: () => setState(() => _isMinimizedPip = false),
+                  child: Container(
+                    margin: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF065F46),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: const Color(0xFF34D399), width: 1.5),
+                      boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 16)],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(_isVideoCall ? Icons.videocam_rounded : Icons.call_rounded, color: Colors.white, size: 18),
+                        const SizedBox(width: 8),
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                            Text(
+                              _isOnHold ? 'On Hold • ${_formatDuration(_callDurationSeconds)}' : _formatDuration(_callDurationSeconds),
+                              style: const TextStyle(color: Color(0xFFA7F3D0), fontSize: 11),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(width: 10),
+                        IconButton(
+                          tooltip: 'Mute/Unmute',
+                          icon: Icon(isMuted ? Icons.mic_off : Icons.mic, color: Colors.white, size: 18),
+                          onPressed: _toggleMute,
+                        ),
+                        IconButton(
+                          tooltip: 'Expand Call',
+                          icon: const Icon(Icons.open_in_full_rounded, color: Colors.white, size: 18),
+                          onPressed: () => setState(() => _isMinimizedPip = false),
+                        ),
+                        IconButton(
+                          tooltip: 'End Call',
+                          icon: const Icon(Icons.call_end_rounded, color: Colors.redAccent, size: 18),
+                          onPressed: () => _runCallAction(_endCall),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else if (status == 'incoming')
             _buildFullScreenIncomingCallView(title)
           else if (_isVideoCall)
             // Active Full Screen Video Call Layout
@@ -506,16 +566,48 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      Text(
-                        _live ? 'Live • ${_formatDuration(_callDurationSeconds)}' : status.toUpperCase(),
-                        style: TextStyle(
-                          color: _live ? const Color(0xFF34D399) : Colors.white60,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              _isOnHold
+                                  ? 'ON HOLD • ${_formatDuration(_callDurationSeconds)}'
+                                  : (_isRemoteOnHold
+                                      ? 'PARTNER ON HOLD • ${_formatDuration(_callDurationSeconds)}'
+                                      : (_live ? 'Live • ${_formatDuration(_callDurationSeconds)}' : status.toUpperCase())),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: _isOnHold || _isRemoteOnHold
+                                    ? Colors.amberAccent
+                                    : (_live ? const Color(0xFF34D399) : Colors.white60),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          if (_isRemoteMuted) ...[
+                            const SizedBox(width: 6),
+                            const Icon(Icons.mic_off_rounded, color: Colors.redAccent, size: 13),
+                            const SizedBox(width: 2),
+                            const Text('Muted', style: TextStyle(color: Colors.redAccent, fontSize: 11)),
+                          ],
+                        ],
                       ),
                     ],
                   ),
+                ),
+                // Minimize to WhatsApp-style floating card
+                IconButton(
+                  tooltip: 'Minimize Call (PiP)',
+                  icon: const Icon(Icons.picture_in_picture_alt_rounded, color: Colors.white70, size: 21),
+                  onPressed: () => setState(() => _isMinimizedPip = !_isMinimizedPip),
+                ),
+                // Add Participant -> Group Call upgrade
+                IconButton(
+                  tooltip: 'Add People (Group Call)',
+                  icon: const Icon(Icons.person_add_alt_1_rounded, color: Colors.white70, size: 21),
+                  onPressed: _upgradeToGroupCall,
                 ),
                 // Language Configuration Selector Pill
                 GestureDetector(
@@ -689,6 +781,16 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                       ),
                     ),
                     IconButton(
+                      tooltip: 'Minimize Call (PiP)',
+                      icon: const Icon(Icons.picture_in_picture_alt_rounded, color: Colors.white, size: 22),
+                      onPressed: () => setState(() => _isMinimizedPip = !_isMinimizedPip),
+                    ),
+                    IconButton(
+                      tooltip: 'Add People (Group Call)',
+                      icon: const Icon(Icons.person_add_alt_1_rounded, color: Colors.white, size: 22),
+                      onPressed: _upgradeToGroupCall,
+                    ),
+                    IconButton(
                       icon: Icon(
                         _isBrowserFullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
                         color: Colors.white,
@@ -744,6 +846,30 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                         onTap: _openCallVoiceChangerSheet,
                       ),
                     ),
+                    if (_isDifferentLanguages) ...[
+                      const SizedBox(width: 6),
+                      GestureDetector(
+                        onTap: () {
+                          PlatformAudioBridge.resumeWebAudio();
+                          setState(() => _muteOriginalDuringTranslation = !_muteOriginalDuringTranslation);
+                          _applyRemoteAudioRouting();
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: _muteOriginalDuringTranslation
+                                ? const Color(0xFF0F766E).withValues(alpha: 0.75)
+                                : Colors.black54,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: Colors.white24),
+                          ),
+                          child: Text(
+                            _muteOriginalDuringTranslation ? 'AI Voice Only' : 'Orig + AI',
+                            style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 6),
@@ -1613,9 +1739,11 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           BoxShadow(color: Colors.black45, blurRadius: 20, offset: Offset(0, 8)),
         ],
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
           // Microphone Toggle
           IconButton.filled(
             onPressed: _toggleMute,
@@ -1623,44 +1751,79 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
             style: IconButton.styleFrom(
               backgroundColor: isMuted ? const Color(0xFFEF4444) : const Color(0xFF1E293B),
               foregroundColor: Colors.white,
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(10),
             ),
           ),
+          const SizedBox(width: 6),
 
           // Speaker Audio Playback Toggle
           IconButton.filled(
+            tooltip: isSpeakerOn ? 'Speaker On' : 'Speaker Off',
             onPressed: _toggleSpeaker,
             icon: Icon(isSpeakerOn ? Icons.volume_up_rounded : Icons.volume_off_rounded),
             style: IconButton.styleFrom(
               backgroundColor: isSpeakerOn ? const Color(0xFF1E293B) : const Color(0xFFEF4444),
               foregroundColor: Colors.white,
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(10),
             ),
           ),
+          const SizedBox(width: 6),
 
-          // Video Camera Toggle (for video calls)
-          if (_isVideoCall)
-            IconButton.filled(
-              onPressed: _toggleCamera,
-              icon: Icon(isCameraOn ? Icons.videocam_rounded : Icons.videocam_off_rounded),
-              style: IconButton.styleFrom(
-                backgroundColor: isCameraOn ? const Color(0xFF1E293B) : const Color(0xFFEF4444),
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.all(14),
-              ),
+          // Audio <-> Video Upgrade/Toggle (WhatsApp style)
+          IconButton.filled(
+            tooltip: _isVideoCall ? (isCameraOn ? 'Turn Camera Off' : 'Turn Camera On') : 'Switch to Video Call',
+            onPressed: _isVideoCall ? _toggleCamera : _upgradeAudioToVideo,
+            icon: Icon(_isVideoCall ? (isCameraOn ? Icons.videocam_rounded : Icons.videocam_off_rounded) : Icons.videocam_outlined),
+            style: IconButton.styleFrom(
+              backgroundColor: _isVideoCall
+                  ? (isCameraOn ? const Color(0xFF1E293B) : const Color(0xFFEF4444))
+                  : const Color(0xFF1E293B),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.all(10),
             ),
+          ),
+          const SizedBox(width: 6),
+
+          // Hold / Resume Call Toggle (WhatsApp style)
+          IconButton.filled(
+            tooltip: _isOnHold ? 'Resume Call' : 'Hold Call',
+            onPressed: _toggleHold,
+            icon: Icon(_isOnHold ? Icons.play_arrow_rounded : Icons.pause_rounded),
+            style: IconButton.styleFrom(
+              backgroundColor: _isOnHold ? const Color(0xFFF59E0B) : const Color(0xFF1E293B),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.all(10),
+            ),
+          ),
+          const SizedBox(width: 6),
+
+          // In-Call Quick Chat Sheet (WhatsApp style)
+          IconButton.filled(
+            tooltip: 'In-Call Chat',
+            onPressed: _openInCallChatSheet,
+            icon: const Icon(Icons.chat_bubble_outline_rounded),
+            style: IconButton.styleFrom(
+              backgroundColor: const Color(0xFF1E293B),
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.all(10),
+            ),
+          ),
+          const SizedBox(width: 6),
 
           // Switch Front/Rear Camera (for video calls)
-          if (_isVideoCall)
+          if (_isVideoCall) ...[
             IconButton.filled(
+              tooltip: 'Switch Camera',
               onPressed: _switchCamera,
               icon: const Icon(Icons.cameraswitch_rounded),
               style: IconButton.styleFrom(
                 backgroundColor: const Color(0xFF1E293B),
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(10),
               ),
             ),
+            const SizedBox(width: 6),
+          ],
 
           // Main Call Action Button (Start / Accept / End)
           if (widget.isIncoming && status == 'incoming') ...[
@@ -1671,6 +1834,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
               label: const Text('Accept', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
               backgroundColor: const Color(0xFF10B981),
             ),
+            const SizedBox(width: 6),
             FloatingActionButton.extended(
               heroTag: 'rejectCallBtn',
               onPressed: () => _runCallAction(_rejectIncomingCall),
@@ -1687,6 +1851,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
             ),
           ],
         ],
+      ),
       ),
     );
   }
@@ -2042,6 +2207,28 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
 
     connection.on('SpeechEnded', (args) {
       if (mounted) setState(() => isRemoteSpeaking = false);
+    });
+
+    connection.on('RemoteMuteChanged', (args) {
+      final map = _firstMap(args);
+      if (!_isCurrentCall(map) || !mounted) return;
+      final muted = map['isMuted'] == true || map['IsMuted'] == true;
+      setState(() => _isRemoteMuted = muted);
+    });
+
+    connection.on('CallHoldChanged', (args) {
+      final map = _firstMap(args);
+      if (!_isCurrentCall(map) || !mounted) return;
+      final hold = map['isOnHold'] == true || map['IsOnHold'] == true;
+      setState(() => _isRemoteOnHold = hold);
+    });
+
+    connection.on('CallUpgradedToVideo', (args) {
+      final map = _firstMap(args);
+      if (!_isCurrentCall(map) || !mounted) return;
+      if (!_isVideoCall) {
+        _upgradeAudioToVideo(notifyPeer: false);
+      }
     });
 
     // Interruption handling: instantly discard playing audio if remote user speaks again
@@ -2670,7 +2857,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
 
   Future<void> _switchCamera() async {
     if (!_isVideoCall) return;
-    if (localStream != null) {
+    if (!kIsWeb && localStream != null) {
       final videoTracks = localStream!.getVideoTracks();
       if (videoTracks.isNotEmpty) {
         try {
@@ -2681,6 +2868,140 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       }
     }
     setState(() => isFrontCamera = !isFrontCamera);
+  }
+
+  void _toggleHold() {
+    final nextHold = !_isOnHold;
+    setState(() => _isOnHold = nextHold);
+    for (final t in localStream?.getAudioTracks() ?? const <MediaStreamTrack>[]) {
+      t.enabled = !nextHold && !isMuted;
+    }
+    for (final t in remoteStream?.getAudioTracks() ?? const <MediaStreamTrack>[]) {
+      t.enabled = !nextHold && !_shouldMuteRawRemoteAudio;
+    }
+    final id = callSessionId;
+    if (id != null && hub != null) {
+      try {
+        hub!.invoke('ToggleCallHold', args: <Object>[id, nextHold]);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _upgradeAudioToVideo({bool notifyPeer = true}) async {
+    setState(() {
+      _isVideoCall = true;
+      isCameraOn = true;
+    });
+    if (notifyPeer && callSessionId != null && hub != null) {
+      try {
+        hub!.invoke('UpgradeCallToVideo', args: <Object>[callSessionId!]);
+      } catch (_) {}
+    }
+    try {
+      final vidStream = await navigator.mediaDevices.getUserMedia({'video': true, 'audio': false});
+      final vTracks = vidStream.getVideoTracks();
+      if (vTracks.isNotEmpty) {
+        localStream ??= vidStream;
+        if (localStream != vidStream) {
+          await localStream!.addTrack(vTracks.first);
+        }
+        await peerConnection?.addTrack(vTracks.first, localStream!);
+        localRenderer.srcObject = localStream;
+        if (mounted) setState(() {});
+      }
+    } catch (_) {}
+  }
+
+  void _upgradeToGroupCall() {
+    final code = callSessionId ?? 'grp-${DateTime.now().millisecondsSinceEpoch}';
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _isVideoCall
+            ? VideoRoomScreen(roomName: 'Group Call (${widget.remoteUser.displayName})', roomId: code)
+            : VoiceRoomScreen(roomName: 'Group Call (${widget.remoteUser.displayName})', roomId: code),
+      ),
+    );
+  }
+
+  void _openInCallChatSheet() {
+    final msgCtrl = TextEditingController();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF0F172A),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (sCtx, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(sCtx).viewInsets.bottom + 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('In-Call Messages', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 10),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 200),
+                child: _inCallMessages.isEmpty
+                    ? const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: Text('Send a quick message or link while on the call.', style: TextStyle(color: Colors.white54, fontSize: 12)),
+                      )
+                    : ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: _inCallMessages.length,
+                        itemBuilder: (_, idx) {
+                          final m = _inCallMessages[idx];
+                          return ListTile(
+                            dense: true,
+                            title: Text(m['sender'] ?? 'You', style: const TextStyle(color: Color(0xFF38BDF8), fontSize: 11, fontWeight: FontWeight.bold)),
+                            subtitle: Text(m['text'] ?? '', style: const TextStyle(color: Colors.white, fontSize: 13)),
+                          );
+                        },
+                      ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: msgCtrl,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: InputDecoration(
+                        hintText: 'Message ${widget.remoteUser.displayName}...',
+                        hintStyle: const TextStyle(color: Colors.white38),
+                        filled: true,
+                        fillColor: const Color(0xFF1E293B),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    onPressed: () {
+                      final text = msgCtrl.text.trim();
+                      if (text.isEmpty) return;
+                      msgCtrl.clear();
+                      setSheetState(() {
+                        _inCallMessages.add({'sender': 'You', 'text': text});
+                      });
+                      final token = context.read<AppState>().currentUser?.token ?? '';
+                      if (token.isNotEmpty && !token.startsWith('demo-')) {
+                        context.read<AppState>().api.sendDirectChatMessage(
+                              token,
+                              recipientUserId: widget.remoteUser.id,
+                              recipientPhone: widget.remoteUser.phoneNumber,
+                              message: text,
+                            );
+                      }
+                    },
+                    icon: const Icon(Icons.send_rounded, size: 18),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    ).whenComplete(msgCtrl.dispose);
   }
 
   Future<void> _endCall() async {

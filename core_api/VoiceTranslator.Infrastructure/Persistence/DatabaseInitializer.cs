@@ -483,6 +483,10 @@ BEGIN
 END
 IF COL_LENGTH('dbo.tbltrans_VideoComments', 'ParentCommentId') IS NULL
     ALTER TABLE dbo.tbltrans_VideoComments ADD ParentCommentId UNIQUEIDENTIFIER NULL;
+IF COL_LENGTH('dbo.tbltrans_VideoComments', 'LikesCount') IS NULL
+    ALTER TABLE dbo.tbltrans_VideoComments ADD LikesCount INT NOT NULL DEFAULT 0;
+IF COL_LENGTH('dbo.tbltrans_VideoComments', 'UpdatedAt') IS NULL
+    ALTER TABLE dbo.tbltrans_VideoComments ADD UpdatedAt DATETIME2 NULL;
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_tbltrans_VideoComments_ParentCommentId' AND object_id = OBJECT_ID('dbo.tbltrans_VideoComments'))
    AND COL_LENGTH('dbo.tbltrans_VideoComments', 'ParentCommentId') IS NOT NULL
 BEGIN

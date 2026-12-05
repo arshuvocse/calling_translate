@@ -3486,9 +3486,11 @@ class ApiClient {
   // -------------------------------------------------------------
   Future<List<ChatMessage>> fetchChatByPhone(String token, String phone) async {
     try {
-      final encoded = Uri.encodeComponent(phone.trim());
+      final uri = AppConfig.api('/api/chat/by-phone').replace(
+        queryParameters: {'phone': phone.trim()},
+      );
       final response = await http.get(
-        AppConfig.api('/api/chat/by-phone/$encoded'),
+        uri,
         headers: {'Authorization': 'Bearer $token'},
       ).timeout(const Duration(seconds: 10));
       if (response.statusCode < 400) {

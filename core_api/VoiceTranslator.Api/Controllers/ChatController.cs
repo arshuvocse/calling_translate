@@ -55,8 +55,15 @@ public sealed class ChatController(IApplicationDbContext dbContext, ITranslation
         return Ok(messages);
     }
 
+    [HttpGet("by-phone")]
+    public Task<IActionResult> GetChatHistoryByPhoneQuery([FromQuery] string phone, CancellationToken cancellationToken) =>
+        QueryChatHistoryByPhoneAsync(phone, cancellationToken);
+
     [HttpGet("by-phone/{phone}")]
-    public async Task<IActionResult> GetChatHistoryByPhone(string phone, CancellationToken cancellationToken)
+    public Task<IActionResult> GetChatHistoryByPhone(string phone, CancellationToken cancellationToken) =>
+        QueryChatHistoryByPhoneAsync(phone, cancellationToken);
+
+    private async Task<IActionResult> QueryChatHistoryByPhoneAsync(string phone, CancellationToken cancellationToken)
     {
         var currentUserId = GetUserId();
         var decodedPhone = Uri.UnescapeDataString(phone);

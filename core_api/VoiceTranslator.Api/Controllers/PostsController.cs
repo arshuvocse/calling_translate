@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using VoiceTranslator.Api.Services;
 using VoiceTranslator.Application.Abstractions;
 using VoiceTranslator.Application.Dtos;
@@ -69,8 +70,12 @@ public sealed class PostsController(
                 p.Channel != null ? p.Channel.Handle : null,
                 p.Channel != null ? p.Channel.AvatarUrl : null,
                 p.Content,
-                p.ImageUrl,
-                p.MediaUrlsJson,
+                p.ImageUrl != null && p.ImageUrl.Length > InlineMediaSanitizer.InlineThresholdChars && p.ImageUrl.StartsWith("data:")
+                    ? InlineMediaSanitizer.InlineImageSentinel
+                    : p.ImageUrl,
+                p.MediaUrlsJson != null && p.MediaUrlsJson.Length > InlineMediaSanitizer.InlineThresholdChars && p.MediaUrlsJson.Contains("data:")
+                    ? InlineMediaSanitizer.InlineMediaSentinel
+                    : p.MediaUrlsJson,
                 p.PostType,
                 p.PollDataJson,
                 p.LocationName,
@@ -89,11 +94,8 @@ public sealed class PostsController(
             ))
             .ToListAsync(ct);
 
-        var sanitized = posts.Select(p => p with
-        {
-            ImageUrl = InlineMediaSanitizer.SanitizePostImageUrl(Request, p.Id, p.ImageUrl),
-            MediaUrlsJson = InlineMediaSanitizer.SanitizePostMediaUrlsJson(Request, p.Id, p.MediaUrlsJson)
-        }).ToList();
+        var cache = HttpContext?.RequestServices.GetService<IMemoryCache>();
+        var sanitized = await InlineMediaSanitizer.SanitizePostDtosAsync(dbContext, cache, Request, posts, ct);
 
         return Ok(sanitized);
     }
@@ -280,6 +282,7 @@ public sealed class PostsController(
         post.UpdatedAt = DateTime.UtcNow;
 
         await dbContext.SaveChangesAsync(ct);
+        InlineMediaSanitizer.InvalidatePostMediaCache(HttpContext?.RequestServices.GetService<IMemoryCache>(), Request, post.Id);
 
         var userReaction = await dbContext.PostReactions
             .Where(r => r.PostId == post.Id && r.UserId == userId)
@@ -331,6 +334,7 @@ public sealed class PostsController(
 
         dbContext.ChannelPosts.Remove(post);
         await dbContext.SaveChangesAsync(ct);
+        InlineMediaSanitizer.InvalidatePostMediaCache(HttpContext?.RequestServices.GetService<IMemoryCache>(), Request, id);
         return Ok(new { message = "Post deleted successfully." });
     }
 

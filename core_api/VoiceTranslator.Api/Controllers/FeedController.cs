@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using VoiceTranslator.Api.Services;
 using VoiceTranslator.Application.Abstractions;
 using VoiceTranslator.Application.Dtos;
@@ -92,7 +93,14 @@ public sealed class FeedController(
                     p.Channel != null ? p.Channel.Name : null,
                     p.Channel != null ? p.Channel.Handle : null,
                     p.Channel != null ? p.Channel.AvatarUrl : null,
-                    p.Content, p.ImageUrl, p.MediaUrlsJson, p.PostType, p.PollDataJson, p.LocationName,
+                    p.Content,
+                    p.ImageUrl != null && p.ImageUrl.Length > InlineMediaSanitizer.InlineThresholdChars && p.ImageUrl.StartsWith("data:")
+                        ? InlineMediaSanitizer.InlineImageSentinel
+                        : p.ImageUrl,
+                    p.MediaUrlsJson != null && p.MediaUrlsJson.Length > InlineMediaSanitizer.InlineThresholdChars && p.MediaUrlsJson.Contains("data:")
+                        ? InlineMediaSanitizer.InlineMediaSentinel
+                        : p.MediaUrlsJson,
+                    p.PostType, p.PollDataJson, p.LocationName,
                     p.Privacy, p.FilterConfig ?? "Original", p.OriginalLanguage ?? "en",
                     p.LikesCount, p.CommentsCount, p.SharesCount, null, false, p.CreatedAt, p.ViewsCount
                 ))
@@ -114,7 +122,14 @@ public sealed class FeedController(
                 p.Channel != null ? p.Channel.Name : null,
                 p.Channel != null ? p.Channel.Handle : null,
                 p.Channel != null ? p.Channel.AvatarUrl : null,
-                p.Content, p.ImageUrl, p.MediaUrlsJson, p.PostType, p.PollDataJson, p.LocationName,
+                p.Content,
+                p.ImageUrl != null && p.ImageUrl.Length > InlineMediaSanitizer.InlineThresholdChars && p.ImageUrl.StartsWith("data:")
+                    ? InlineMediaSanitizer.InlineImageSentinel
+                    : p.ImageUrl,
+                p.MediaUrlsJson != null && p.MediaUrlsJson.Length > InlineMediaSanitizer.InlineThresholdChars && p.MediaUrlsJson.Contains("data:")
+                    ? InlineMediaSanitizer.InlineMediaSentinel
+                    : p.MediaUrlsJson,
+                p.PostType, p.PollDataJson, p.LocationName,
                 p.Privacy, p.FilterConfig ?? "Original", p.OriginalLanguage ?? "en",
                 p.LikesCount, p.CommentsCount, p.SharesCount, null, false, p.CreatedAt, p.ViewsCount
             ))
@@ -144,17 +159,9 @@ public sealed class FeedController(
             false, false, false, v.CreatedAt
         )).ToList();
 
-        var sanitizedFollowing = followingPosts.Select(p => p with
-        {
-            ImageUrl = InlineMediaSanitizer.SanitizePostImageUrl(Request, p.Id, p.ImageUrl),
-            MediaUrlsJson = InlineMediaSanitizer.SanitizePostMediaUrlsJson(Request, p.Id, p.MediaUrlsJson)
-        }).ToList();
-
-        var sanitizedLatest = latestPosts.Select(p => p with
-        {
-            ImageUrl = InlineMediaSanitizer.SanitizePostImageUrl(Request, p.Id, p.ImageUrl),
-            MediaUrlsJson = InlineMediaSanitizer.SanitizePostMediaUrlsJson(Request, p.Id, p.MediaUrlsJson)
-        }).ToList();
+        var cache = HttpContext?.RequestServices.GetService<IMemoryCache>();
+        var sanitizedFollowing = await InlineMediaSanitizer.SanitizePostDtosAsync(dbContext, cache, Request, followingPosts, ct);
+        var sanitizedLatest = await InlineMediaSanitizer.SanitizePostDtosAsync(dbContext, cache, Request, latestPosts, ct);
 
         var feed = new HomeFeedDto(
             liveStreams,

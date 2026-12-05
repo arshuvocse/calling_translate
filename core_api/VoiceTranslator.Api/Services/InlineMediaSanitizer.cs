@@ -1,4 +1,8 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using VoiceTranslator.Application.Abstractions;
+using VoiceTranslator.Application.Dtos;
 
 namespace VoiceTranslator.Api.Services;
 
@@ -9,6 +13,77 @@ namespace VoiceTranslator.Api.Services;
 public static class InlineMediaSanitizer
 {
     public const int InlineThresholdChars = 4096;
+    public const string InlineImageSentinel = "__INLINE_IMAGE__";
+    public const string InlineMediaSentinel = "__INLINE_MEDIA__";
+
+    public static async Task<List<PostDto>> SanitizePostDtosAsync(
+        IApplicationDbContext dbContext,
+        IMemoryCache? cache,
+        HttpRequest request,
+        List<PostDto> posts,
+        CancellationToken ct = default)
+    {
+        if (posts.Count == 0) return posts;
+
+        var hostKey = $"{request.Scheme}://{request.Host}";
+        var resolvedMedia = new Dictionary<Guid, string?>();
+        var missingIds = new List<Guid>();
+
+        foreach (var p in posts)
+        {
+            if (p.MediaUrlsJson == InlineMediaSentinel)
+            {
+                var cacheKey = $"post_media_sanitized:{hostKey}:{p.Id}";
+                if (cache != null && cache.TryGetValue(cacheKey, out string? cached))
+                {
+                    resolvedMedia[p.Id] = cached;
+                }
+                else
+                {
+                    missingIds.Add(p.Id);
+                }
+            }
+        }
+
+        if (missingIds.Count > 0)
+        {
+            var rawRows = await dbContext.ChannelPosts
+                .AsNoTracking()
+                .Where(x => missingIds.Contains(x.Id))
+                .Select(x => new { x.Id, x.MediaUrlsJson })
+                .ToListAsync(ct);
+
+            foreach (var row in rawRows)
+            {
+                var sanitized = SanitizePostMediaUrlsJson(request, row.Id, row.MediaUrlsJson);
+                resolvedMedia[row.Id] = sanitized;
+                cache?.Set(
+                    $"post_media_sanitized:{hostKey}:{row.Id}",
+                    sanitized,
+                    new MemoryCacheEntryOptions { SlidingExpiration = TimeSpan.FromHours(1) });
+            }
+        }
+
+        return posts.Select(p =>
+        {
+            var img = p.ImageUrl == InlineImageSentinel
+                ? BuildPostMediaUrl(request, p.Id, "image")
+                : SanitizePostImageUrl(request, p.Id, p.ImageUrl);
+
+            var media = p.MediaUrlsJson == InlineMediaSentinel
+                ? (resolvedMedia.TryGetValue(p.Id, out var m) ? m : null)
+                : SanitizePostMediaUrlsJson(request, p.Id, p.MediaUrlsJson);
+
+            return p with { ImageUrl = img, MediaUrlsJson = media };
+        }).ToList();
+    }
+
+    public static void InvalidatePostMediaCache(IMemoryCache? cache, HttpRequest? request, Guid postId)
+    {
+        if (cache is null || request is null) return;
+        var hostKey = $"{request.Scheme}://{request.Host}";
+        cache.Remove($"post_media_sanitized:{hostKey}:{postId}");
+    }
 
     public static string? SanitizePostImageUrl(HttpRequest request, Guid postId, string? imageUrl)
     {

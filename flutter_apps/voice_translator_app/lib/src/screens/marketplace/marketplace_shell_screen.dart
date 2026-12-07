@@ -32,10 +32,14 @@ class _MarketPlaceShellScreenState extends State<MarketPlaceShellScreen> {
           MarketPlaceHomeScreen(
             onSwitchTab: (idx) => setState(() => _currentIndex = idx),
           ),
-          const MarketPlaceCategoriesScreen(),
+          MarketPlaceCategoriesScreen(
+            onBack: () => setState(() => _currentIndex = 0),
+          ),
           const SizedBox(), // Placeholder for central (+) button
           const SignalChatListScreen(),
-          const MarketPlaceProfileScreen(),
+          MarketPlaceProfileScreen(
+            onBack: () => setState(() => _currentIndex = 0),
+          ),
         ],
       ),
       bottomNavigationBar: Container(

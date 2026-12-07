@@ -123,10 +123,23 @@ class _FollowersFollowingScreenState extends State<FollowersFollowingScreen> wit
               ),
               onPressed: () async {
                 Navigator.pop(ctx);
-                if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
-                  await _api.toggleFollowUser(token, user.id);
+                if (token == null || token.isEmpty || token.startsWith('demo-')) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Please sign in to update connections.')),
+                  );
+                  return;
                 }
+                final ok = await _api.toggleFollowUser(token, user.id);
                 if (!mounted) return;
+                if (!ok) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Failed to update support status. Please try again.'),
+                      backgroundColor: Colors.redAccent,
+                    ),
+                  );
+                  return;
+                }
                 setState(() {
                   user.isFollowing = false;
                   _following.removeWhere((item) => item.id == user.id);
@@ -144,10 +157,23 @@ class _FollowersFollowingScreenState extends State<FollowersFollowingScreen> wit
         ),
       );
     } else {
-      if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
-        await _api.toggleFollowUser(token, user.id);
+      if (token == null || token.isEmpty || token.startsWith('demo-')) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please sign in to support creators.')),
+        );
+        return;
       }
+      final ok = await _api.toggleFollowUser(token, user.id);
       if (!mounted) return;
+      if (!ok) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Failed to update support status. Please try again.'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+        return;
+      }
       setState(() {
         user.isFollowing = true;
         if (!_following.any((f) => f.id == user.id)) {

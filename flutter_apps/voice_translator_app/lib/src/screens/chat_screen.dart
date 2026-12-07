@@ -161,10 +161,28 @@ class _ChatScreenState extends State<ChatScreen> {
               ListTile(
                 leading: const Icon(Icons.block_outlined, color: Colors.redAccent),
                 title: const Text('Block User'),
-                onTap: () {
+                onTap: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  final appState = context.read<AppState>();
+                  final token = appState.currentUser?.token;
                   Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('${widget.remoteUser.displayName} has been blocked')),
+                  if (token == null || token.isEmpty || token.startsWith('demo-')) {
+                    messenger.showSnackBar(
+                      const SnackBar(content: Text('Please sign in to block users.')),
+                    );
+                    return;
+                  }
+                  final ok = await appState.api.toggleBlockUser(token, widget.remoteUser.id);
+                  if (!mounted) return;
+                  messenger.showSnackBar(
+                    SnackBar(
+                      backgroundColor: ok ? Colors.redAccent : Colors.orange,
+                      content: Text(
+                        ok
+                            ? '${widget.remoteUser.displayName} has been blocked'
+                            : 'Could not update block status. Please try again.',
+                      ),
+                    ),
                   );
                 },
               ),
@@ -732,20 +750,34 @@ class _ChatScreenState extends State<ChatScreen> {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 14,
-            height: 14,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 1.2),
-              image: DecorationImage(
-                image: NetworkImage(
-                  widget.remoteUser.avatarUrl ?? 'https://i.pravatar.cc/100?u=${widget.remoteUser.id}',
-                ),
-                fit: BoxFit.cover,
+          Builder(builder: (_) {
+            final av = (widget.remoteUser.avatarUrl ?? '').trim();
+            final validAv = av.isNotEmpty && !av.contains('pravatar.cc');
+            final initChar = widget.remoteUser.displayName.trim().isNotEmpty ? widget.remoteUser.displayName.trim()[0].toUpperCase() : 'U';
+            return Container(
+              width: 14,
+              height: 14,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFF0EA5E9),
+                border: Border.all(color: Colors.white, width: 1.2),
+                image: validAv
+                    ? DecorationImage(
+                        image: NetworkImage(av),
+                        fit: BoxFit.cover,
+                      )
+                    : null,
               ),
-            ),
-          ),
+              child: validAv
+                  ? null
+                  : Center(
+                      child: Text(
+                        initChar,
+                        style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+            );
+          }),
           const SizedBox(width: 3),
           const Text(
             'Seen',

@@ -64,66 +64,75 @@ class _DeactivateDeleteScreenState extends State<DeactivateDeleteScreen> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFFBEB),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFFDE68A)),
-                    ),
-                    child: const Text(
-                      'Your profile will be hidden, and people won\'t be able to find you or see your posts. You can reactivate your account at any time simply by logging back in.',
-                      style: TextStyle(color: Color(0xFF92400E), fontSize: 13, height: 1.4),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  const Text(
-                    'Why are you deactivating?',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF0F172A)),
-                  ),
-                  const SizedBox(height: 8),
-                  ...[
-                    'I need a temporary break',
-                    'I spend too much time here',
-                    'Privacy concerns',
-                    'Other reasons',
-                  ].map((reason) {
-                    return RadioListTile<String>(
-                      contentPadding: EdgeInsets.zero,
-                      visualDensity: VisualDensity.compact,
-                      title: Text(reason, style: const TextStyle(fontSize: 14, color: Color(0xFF334155))),
-                      value: reason,
-                      groupValue: selectedReason,
-                      activeColor: const Color(0xFF2563EB),
-                      onChanged: (val) {
-                        if (val != null) {
-                          setModalState(() => selectedReason = val);
-                        }
-                      },
-                    );
-                  }),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Enter Password to Confirm',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F172A)),
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: passwordController,
-                    obscureText: true,
-                    decoration: InputDecoration(
-                      hintText: 'Enter your account password',
-                      hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
-                      filled: true,
-                      fillColor: const Color(0xFFF1F5F9),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide.none,
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFFBEB),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: const Color(0xFFFDE68A)),
+                            ),
+                            child: const Text(
+                              'Your profile will be hidden, and people won\'t be able to find you or see your posts. You can reactivate your account at any time simply by logging back in.',
+                              style: TextStyle(color: Color(0xFF92400E), fontSize: 13, height: 1.4),
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          const Text(
+                            'Why are you deactivating?',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF0F172A)),
+                          ),
+                          const SizedBox(height: 8),
+                          ...[
+                            'I need a temporary break',
+                            'I spend too much time here',
+                            'Privacy concerns',
+                            'Other reasons',
+                          ].map((reason) {
+                            return RadioListTile<String>(
+                              contentPadding: EdgeInsets.zero,
+                              visualDensity: VisualDensity.compact,
+                              title: Text(reason, style: const TextStyle(fontSize: 14, color: Color(0xFF334155))),
+                              value: reason,
+                              groupValue: selectedReason,
+                              activeColor: const Color(0xFF2563EB),
+                              onChanged: (val) {
+                                if (val != null) {
+                                  setModalState(() => selectedReason = val);
+                                }
+                              },
+                            );
+                          }),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'Enter Password to Confirm',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F172A)),
+                          ),
+                          const SizedBox(height: 6),
+                          TextField(
+                            controller: passwordController,
+                            obscureText: true,
+                            decoration: InputDecoration(
+                              hintText: 'Enter your account password',
+                              hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
+                              filled: true,
+                              fillColor: const Color(0xFFF1F5F9),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
                       ),
                     ),
                   ),
-                  const Spacer(),
                   Row(
                     children: [
                       Expanded(
@@ -154,10 +163,16 @@ class _DeactivateDeleteScreenState extends State<DeactivateDeleteScreen> {
                             }
                             final appState = context.read<AppState>();
                             final token = appState.currentUser?.token;
-                            bool ok = true;
-                            if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
-                              ok = await ApiClient().deactivateAccount(token, reason: selectedReason);
+                            if (token == null || token.isEmpty || token.startsWith('demo-')) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Please sign in to deactivate your account.'),
+                                  backgroundColor: Colors.redAccent,
+                                ),
+                              );
+                              return;
                             }
+                            final ok = await ApiClient().deactivateAccount(token, reason: selectedReason);
                             if (!mounted) return;
                             if (!ok) {
                               ScaffoldMessenger.of(context).showSnackBar(
@@ -182,7 +197,7 @@ class _DeactivateDeleteScreenState extends State<DeactivateDeleteScreen> {
           },
         );
       },
-    ).whenComplete(passwordController.dispose);
+    ).whenComplete(() => Future<void>.delayed(const Duration(milliseconds: 350), passwordController.dispose));
   }
 
   void _openDeleteFlow() {
@@ -320,10 +335,16 @@ class _DeactivateDeleteScreenState extends State<DeactivateDeleteScreen> {
                             }
                             final appState = context.read<AppState>();
                             final token = appState.currentUser?.token;
-                            bool ok = true;
-                            if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
-                              ok = await ApiClient().deleteMyAccount(token);
+                            if (token == null || token.isEmpty || token.startsWith('demo-')) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Please sign in to delete your account.'),
+                                  backgroundColor: Colors.redAccent,
+                                ),
+                              );
+                              return;
                             }
+                            final ok = await ApiClient().deleteMyAccount(token);
                             if (!mounted) return;
                             if (!ok) {
                               ScaffoldMessenger.of(context).showSnackBar(
@@ -348,7 +369,7 @@ class _DeactivateDeleteScreenState extends State<DeactivateDeleteScreen> {
           },
         );
       },
-    ).whenComplete(passwordController.dispose);
+    ).whenComplete(() => Future<void>.delayed(const Duration(milliseconds: 350), passwordController.dispose));
   }
 
   void _showSuccessDialog(String title, String message) {

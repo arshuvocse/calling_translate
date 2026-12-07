@@ -57,6 +57,7 @@ class _KycWizardFlowScreenState extends State<KycWizardFlowScreen> {
   // Step 6: Submit state
   // Step 7: Final Status
   bool _isRejectedMode = false;
+  String _latestKycStatus = 'inreview';
 
   @override
   void initState() {
@@ -243,7 +244,10 @@ class _KycWizardFlowScreenState extends State<KycWizardFlowScreen> {
       final latestStatus = await _api.getKycStatus(token: token);
       if (mounted) {
         final st = latestStatus?['verificationStatus']?.toString().toLowerCase() ?? 'inreview';
-        setState(() => _isRejectedMode = st == 'rejected');
+        setState(() {
+          _latestKycStatus = st;
+          _isRejectedMode = st == 'rejected';
+        });
       }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -908,7 +912,15 @@ class _KycWizardFlowScreenState extends State<KycWizardFlowScreen> {
               backgroundColor: const Color(0xFF2563EB),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
-            onPressed: _nextStep,
+            onPressed: () {
+              if (_fullNameController.text.trim().isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(backgroundColor: Colors.redAccent, content: Text('Please enter your full legal name.')),
+                );
+                return;
+              }
+              _nextStep();
+            },
             child: const Text('Next', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
           ),
         ),
@@ -1324,6 +1336,7 @@ class _KycWizardFlowScreenState extends State<KycWizardFlowScreen> {
                     if (!mounted) return;
                     final statusStr = st?['verificationStatus']?.toString().toLowerCase() ?? 'inreview';
                     setState(() {
+                      _latestKycStatus = statusStr;
                       _isRejectedMode = statusStr == 'rejected';
                       _currentStep = 7;
                     });
@@ -1354,28 +1367,34 @@ class _KycWizardFlowScreenState extends State<KycWizardFlowScreen> {
     );
   }
 
-  // ── STEP 7: KYC STATUS (VERIFIED) ─────────────────────────────────────────
+  // ── STEP 7: KYC STATUS ────────────────────────────────────────────────────
   Widget _buildStepKycStatus() {
+    final isVerified = _latestKycStatus == 'verified' || _latestKycStatus == 'approved';
+    final bannerBg = isVerified ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7);
+    final bannerBorder = isVerified ? const Color(0xFF86EFAC) : const Color(0xFFFCD34D);
+    final bannerFg = isVerified ? const Color(0xFF16A34A) : const Color(0xFFD97706);
+    final bannerLabel = isVerified ? 'Verified' : 'Under Review';
+
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        // Verified Banner
+        // Status Banner
         Container(
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: BoxDecoration(
-            color: const Color(0xFFDCFCE7),
+            color: bannerBg,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0xFF86EFAC)),
+            border: Border.all(color: bannerBorder),
           ),
           alignment: Alignment.center,
-          child: const Row(
+          child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.verified, color: Color(0xFF16A34A), size: 22),
-              SizedBox(width: 8),
+              Icon(isVerified ? Icons.verified : Icons.hourglass_top_rounded, color: bannerFg, size: 22),
+              const SizedBox(width: 8),
               Text(
-                'Verified',
-                style: TextStyle(color: Color(0xFF16A34A), fontWeight: FontWeight.bold, fontSize: 18),
+                bannerLabel,
+                style: TextStyle(color: bannerFg, fontWeight: FontWeight.bold, fontSize: 18),
               ),
             ],
           ),

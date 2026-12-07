@@ -252,7 +252,9 @@ class _MarketPlaceCreateListingScreenState extends State<MarketPlaceCreateListin
               ),
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<String>(
-                  value: _selectedCategory,
+                  value: categories.any((c) => c.name.replaceAll('\n', ' ') == _selectedCategory)
+                      ? _selectedCategory
+                      : categories.first.name.replaceAll('\n', ' '),
                   isExpanded: true,
                   items: categories.map((cat) {
                     final cleanName = cat.name.replaceAll('\n', ' ');

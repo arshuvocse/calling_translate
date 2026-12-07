@@ -40,29 +40,21 @@ class _CreatorAnalyticsScreenState extends State<CreatorAnalyticsScreen> {
       }
     }
 
-    // Fallback analytics model
     if (mounted) {
       setState(() {
         _analytics = CreatorAnalyticsModel(
-          totalViews: 148500,
-          totalWatchTimeHours: 5820,
-          totalSubscribers: 24500,
-          totalFollowers: 14200,
-          totalLikes: 38400,
-          totalComments: 3200,
-          totalShares: 1850,
-          totalVideos: 68,
-          totalShorts: 42,
-          peakLiveViewers: 1420,
-          averageWatchDurationSeconds: 38.5,
-          dailyTrend: [
-            DailyTrendModel(date: 'Day 1', views: 3200, watchTimeMinutes: 420, subscribersGained: 45),
-            DailyTrendModel(date: 'Day 5', views: 5400, watchTimeMinutes: 680, subscribersGained: 68),
-            DailyTrendModel(date: 'Day 10', views: 7200, watchTimeMinutes: 910, subscribersGained: 82),
-            DailyTrendModel(date: 'Day 15', views: 8900, watchTimeMinutes: 1120, subscribersGained: 110),
-            DailyTrendModel(date: 'Day 20', views: 12400, watchTimeMinutes: 1450, subscribersGained: 145),
-            DailyTrendModel(date: 'Day 28', views: 16800, watchTimeMinutes: 1980, subscribersGained: 210),
-          ],
+          totalViews: 0,
+          totalWatchTimeHours: 0,
+          totalSubscribers: 0,
+          totalFollowers: 0,
+          totalLikes: 0,
+          totalComments: 0,
+          totalShares: 0,
+          totalVideos: 0,
+          totalShorts: 0,
+          peakLiveViewers: 0,
+          averageWatchDurationSeconds: 0.0,
+          dailyTrend: const [],
         );
         _isLoading = false;
       });

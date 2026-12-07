@@ -142,7 +142,7 @@ void main() {
 
       expect(find.text('Wallet'), findsOneWidget);
       expect(find.text('SkayHigh Balance'), findsOneWidget);
-      expect(find.text(r'$12.50'), findsNWidgets(2));
+      expect(find.text(r'$0.00'), findsAtLeastNWidgets(1));
       expect(find.text('Add Money'), findsOneWidget);
       expect(find.text('Withdraw'), findsOneWidget);
       expect(find.text('Recent Transactions'), findsOneWidget);

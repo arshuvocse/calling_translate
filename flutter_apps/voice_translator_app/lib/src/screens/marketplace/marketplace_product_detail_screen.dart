@@ -572,7 +572,25 @@ class _MarketPlaceProductDetailScreenState extends State<MarketPlaceProductDetai
                         children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(10),
-                            child: Image.network(_product.images[0], width: 56, height: 56, fit: BoxFit.cover),
+                            child: _product.images.isNotEmpty
+                                ? Image.network(
+                                    _product.images[0],
+                                    width: 56,
+                                    height: 56,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => Container(
+                                      width: 56,
+                                      height: 56,
+                                      color: const Color(0xFFE2E8F0),
+                                      child: const Icon(Icons.storefront_rounded, color: Color(0xFF64748B)),
+                                    ),
+                                  )
+                                : Container(
+                                    width: 56,
+                                    height: 56,
+                                    color: const Color(0xFFE2E8F0),
+                                    child: const Icon(Icons.storefront_rounded, color: Color(0xFF64748B)),
+                                  ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(

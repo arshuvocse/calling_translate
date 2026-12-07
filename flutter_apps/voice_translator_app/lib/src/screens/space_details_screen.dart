@@ -7,11 +7,21 @@ import 'voice_room_screen.dart';
 import 'video_room_screen.dart';
 import 'user_profile_screen.dart';
 import 'app_settings_screen.dart';
+import 'signal_chat_list_screen.dart';
+import 'active_rooms_screen.dart';
 
 class SpaceDetailsScreen extends StatelessWidget {
   final Function(String route)? onNavigate;
 
   const SpaceDetailsScreen({super.key, this.onNavigate});
+
+  void _openSignal(BuildContext context) {
+    if (onNavigate != null) {
+      onNavigate!.call('signal');
+    } else {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SignalChatListScreen()));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -117,7 +127,7 @@ class SpaceDetailsScreen extends StatelessWidget {
                     title: 'Chat',
                     subtext: '',
                     color: const Color(0xFF6366F1),
-                    onTap: () => onNavigate?.call('signal'),
+                    onTap: () => _openSignal(context),
                   ),
                   _buildFeatureCard(
                     icon: Icons.mic_rounded,
@@ -424,9 +434,39 @@ class SpaceDetailsScreen extends StatelessWidget {
                   _showEnterCodeDialog(context);
                 },
               ),
-              _buildJoinOptionTile(modalContext, Icons.qr_code_scanner, 'Scan QR Code', 'Scan and join instantly', const Color(0xFF8B5CF6)),
-              _buildJoinOptionTile(modalContext, Icons.graphic_eq, 'Join Nearby Spaces', 'Find spaces near you', const Color(0xFF6366F1)),
-              _buildJoinOptionTile(modalContext, Icons.link, 'Join with Invite Link', 'Open a link to join', const Color(0xFF3B82F6)),
+              _buildJoinOptionTile(
+                modalContext,
+                Icons.qr_code_scanner,
+                'Scan QR Code',
+                'Scan and join instantly',
+                const Color(0xFF8B5CF6),
+                onTap: () {
+                  Navigator.pop(modalContext);
+                  _showEnterCodeDialog(context);
+                },
+              ),
+              _buildJoinOptionTile(
+                modalContext,
+                Icons.graphic_eq,
+                'Join Nearby Spaces',
+                'Find spaces near you',
+                const Color(0xFF6366F1),
+                onTap: () {
+                  Navigator.pop(modalContext);
+                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ActiveRoomsScreen()));
+                },
+              ),
+              _buildJoinOptionTile(
+                modalContext,
+                Icons.link,
+                'Join with Invite Link',
+                'Open a link to join',
+                const Color(0xFF3B82F6),
+                onTap: () {
+                  Navigator.pop(modalContext);
+                  _showEnterCodeDialog(context);
+                },
+              ),
             ],
           ),
         );

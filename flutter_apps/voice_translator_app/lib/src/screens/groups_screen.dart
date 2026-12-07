@@ -47,90 +47,10 @@ class _GroupsScreenState extends State<GroupsScreen> {
   bool _isSearching = false;
   final TextEditingController _searchController = TextEditingController();
 
-  // Primary list of groups matching the exact design
-  final List<GroupItemModel> _yourGroups = [
-    GroupItemModel(
-      id: 'grp-1',
-      name: 'Dreamers Community',
-      avatarUrl: 'https://images.unsplash.com/photo-1517486808906-6ca8b3f04846?auto=format&fit=crop&w=300&q=80',
-      membersCount: '12.4K members',
-      isPublic: true,
-      isVerified: true,
-      lastMessage: 'Rafiq: Good morning everyone! ☀️',
-      newPostsCount: 2,
-      category: 'Community',
-    ),
-    GroupItemModel(
-      id: 'grp-2',
-      name: 'Photography Lovers',
-      avatarUrl: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=300&q=80',
-      membersCount: '8.7K members',
-      isPublic: true,
-      isVerified: false,
-      lastMessage: 'Sadia: Share your best shot 📷',
-      newPostsCount: 5,
-      category: 'Arts & Media',
-    ),
-    GroupItemModel(
-      id: 'grp-3',
-      name: 'Tech & Gadgets World',
-      avatarUrl: 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=300&q=80',
-      membersCount: '15.2K members',
-      isPublic: true,
-      isVerified: false,
-      lastMessage: 'Hasan: iPhone 16 is amazing! 🔥',
-      newPostsCount: 12,
-      category: 'Technology',
-    ),
-    GroupItemModel(
-      id: 'grp-4',
-      name: 'Health & Fitness',
-      avatarUrl: 'https://images.unsplash.com/photo-1518611012118-696072aa579a?auto=format&fit=crop&w=300&q=80',
-      membersCount: '9.6K members',
-      isPublic: true,
-      isVerified: false,
-      lastMessage: 'Nusrat: Morning workout done 💪',
-      newPostsCount: 3,
-      category: 'Fitness',
-    ),
-    GroupItemModel(
-      id: 'grp-5',
-      name: 'Foodies Paradise',
-      avatarUrl: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=300&q=80',
-      membersCount: '5.8K members',
-      isPublic: false,
-      isVerified: false,
-      lastMessage: 'Tania: New cafe review is live! 🍕',
-      newPostsCount: 7,
-      category: 'Food',
-    ),
-  ];
+  final List<GroupItemModel> _yourGroups = [];
 
   // Discover & Suggested groups
-  final List<GroupItemModel> _discoverGroups = [
-    GroupItemModel(
-      id: 'grp-d1',
-      name: 'Flutter Developers BD',
-      avatarUrl: 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=300&q=80',
-      membersCount: '24.1K members',
-      isPublic: true,
-      isVerified: true,
-      lastMessage: 'Arif: Best state management in 2026? 💻',
-      newPostsCount: 9,
-      category: 'Programming',
-    ),
-    GroupItemModel(
-      id: 'grp-d2',
-      name: 'Backpackers Travelers Club',
-      avatarUrl: 'https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&w=300&q=80',
-      membersCount: '48.9K members',
-      isPublic: true,
-      isVerified: false,
-      lastMessage: 'Shuvo: Sajek tour updates! ⛺',
-      newPostsCount: 15,
-      category: 'Travel',
-    ),
-  ];
+  final List<GroupItemModel> _discoverGroups = [];
 
   @override
   void initState() {
@@ -1266,9 +1186,11 @@ class _GroupsScreenState extends State<GroupsScreen> {
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
-                      onPressed: () {
+                      onPressed: () async {
                         final name = nameController.text.trim();
                         if (name.isEmpty) return;
+                        final messenger = ScaffoldMessenger.of(context);
+                        final appState = Provider.of<AppState>(context, listen: false);
                         Navigator.pop(ctx);
 
                         setState(() {
@@ -1287,18 +1209,17 @@ class _GroupsScreenState extends State<GroupsScreen> {
                           );
                         });
 
-                        final appState = Provider.of<AppState>(context, listen: false);
                         final token = appState.currentUser?.token;
-                        if (token != null) {
-                          appState.api.createGroup(
+                        if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+                          await appState.api.createGroup(
                             token,
                             name: name,
                             isPublic: isPublic,
-                            avatarUrl: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=300&q=80',
                           );
                         }
 
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        if (!mounted) return;
+                        messenger.showSnackBar(
                           SnackBar(
                             backgroundColor: const Color(0xFF10B981),
                             content: Text('Group "$name" created successfully!'),
@@ -1557,9 +1478,11 @@ class _GroupsScreenState extends State<GroupsScreen> {
                                           );
                                         }
                                       });
-                                      ScaffoldMessenger.of(rootCtx).showSnackBar(
-                                        SnackBar(content: Text('Posted to ${group.name}!')),
-                                      );
+                                      if (rootCtx.mounted) {
+                                        ScaffoldMessenger.of(rootCtx).showSnackBar(
+                                          SnackBar(content: Text('Posted to ${group.name}!')),
+                                        );
+                                      }
                                     }
                                   },
                                   child: const Text('Post'),

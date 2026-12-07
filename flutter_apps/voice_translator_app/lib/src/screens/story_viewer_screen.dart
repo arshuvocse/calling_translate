@@ -106,7 +106,24 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> with SingleTicker
 
   @override
   Widget build(BuildContext context) {
-    final currentImage = widget.storyImages[_currentIndex];
+    if (widget.storyImages.isEmpty) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          foregroundColor: Colors.white,
+          title: Text(widget.authorName),
+        ),
+        body: Center(
+          child: Text(
+            widget.caption?.isNotEmpty == true ? widget.caption! : 'No story media available.',
+            style: const TextStyle(color: Colors.white70, fontSize: 16),
+          ),
+        ),
+      );
+    }
+    final safeIdx = _currentIndex.clamp(0, widget.storyImages.length - 1);
+    final currentImage = widget.storyImages[safeIdx];
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -298,15 +315,19 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> with SingleTicker
                           if (msg.isNotEmpty) {
                             final messenger = ScaffoldMessenger.of(context);
                             final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
-                            _replyController.clear();
-                            if (widget.storyId != null && widget.storyId!.isNotEmpty) {
-                              if (token.isNotEmpty && !token.startsWith('demo-')) {
-                                await ApiClient().replyStory(token, widget.storyId!, msg);
-                              }
+                            bool ok = true;
+                            if (widget.storyId != null && widget.storyId!.isNotEmpty &&
+                                token.isNotEmpty && !token.startsWith('demo-')) {
+                              final res = await ApiClient().replyStory(token, widget.storyId!, msg);
+                              ok = res != null;
                             }
+                            if (ok) _replyController.clear();
                             if (mounted) {
                               messenger.showSnackBar(
-                                const SnackBar(content: Text('Reply sent!')),
+                                SnackBar(
+                                  backgroundColor: ok ? null : Colors.redAccent,
+                                  content: Text(ok ? 'Reply sent!' : 'Failed to send story reply.'),
+                                ),
                               );
                             }
                           }
@@ -340,12 +361,29 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> with SingleTicker
                               _likedStoryIndices.remove(_currentIndex);
                             }
                           });
-                          if (widget.storyId != null && widget.storyId!.isNotEmpty) {
-                            if (token.isNotEmpty && !token.startsWith('demo-')) {
-                              await ApiClient().toggleStoryLike(token, widget.storyId!);
-                            }
+                          bool ok = true;
+                          if (widget.storyId != null && widget.storyId!.isNotEmpty &&
+                              token.isNotEmpty && !token.startsWith('demo-')) {
+                            final res = await ApiClient().toggleStoryLike(token, widget.storyId!);
+                            ok = res != null;
                           }
                           if (!mounted) return;
+                          if (!ok) {
+                            setState(() {
+                              if (nowLiked) {
+                                _likedStoryIndices.remove(_currentIndex);
+                              } else {
+                                _likedStoryIndices.add(_currentIndex);
+                              }
+                            });
+                            messenger.showSnackBar(
+                              const SnackBar(
+                                backgroundColor: Colors.redAccent,
+                                content: Text('Failed to update story reaction.'),
+                              ),
+                            );
+                            return;
+                          }
                           messenger.showSnackBar(
                             SnackBar(
                               content: Text(nowLiked ? 'Liked story! ❤️' : 'Story like removed'),
@@ -368,15 +406,19 @@ class _StoryViewerScreenState extends State<StoryViewerScreen> with SingleTicker
                           if (msg.isNotEmpty) {
                             final messenger = ScaffoldMessenger.of(context);
                             final token = Provider.of<AppState>(context, listen: false).currentUser?.token ?? '';
-                            _replyController.clear();
-                            if (widget.storyId != null && widget.storyId!.isNotEmpty) {
-                              if (token.isNotEmpty && !token.startsWith('demo-')) {
-                                await ApiClient().replyStory(token, widget.storyId!, msg);
-                              }
+                            bool ok = true;
+                            if (widget.storyId != null && widget.storyId!.isNotEmpty &&
+                                token.isNotEmpty && !token.startsWith('demo-')) {
+                              final res = await ApiClient().replyStory(token, widget.storyId!, msg);
+                              ok = res != null;
                             }
+                            if (ok) _replyController.clear();
                             if (mounted) {
                               messenger.showSnackBar(
-                                const SnackBar(content: Text('Reply sent!')),
+                                SnackBar(
+                                  backgroundColor: ok ? null : Colors.redAccent,
+                                  content: Text(ok ? 'Reply sent!' : 'Failed to send story reply.'),
+                                ),
                               );
                             }
                           }

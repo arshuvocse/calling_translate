@@ -1,5 +1,21 @@
 import 'package:flutter/material.dart';
+import 'creator_dashboard_screen.dart';
+import 'groups_screen.dart';
 import 'kyc/kyc_intro_landing_screen.dart';
+import 'marketplace/marketplace_shell_screen.dart';
+import 'pages_screen.dart';
+import 'settings/account_security_screen.dart';
+import 'settings/activity_log_screen.dart';
+import 'settings/blocked_users_screen.dart';
+import 'settings/data_storage_screen.dart';
+import 'settings/deactivate_delete_screen.dart';
+import 'settings/followers_following_screen.dart';
+import 'settings/help_support_screen.dart';
+import 'settings/notification_settings_screen.dart';
+import 'settings/post_reach_screen.dart';
+import 'settings/privacy_settings_screen.dart';
+import 'signal_chat_list_screen.dart';
+import 'user_profile_screen.dart';
 
 class AllSettingsDetailedScreen extends StatefulWidget {
   final String? initialSearchQuery;
@@ -336,11 +352,44 @@ class _AllSettingsDetailedScreenState extends State<AllSettingsDetailedScreen> {
   }
 
   void _onSelectOption(String sectionTitle, String optionName) {
-    if (sectionTitle.contains('KYC') || optionName.contains('Verify') || optionName.contains('KYC') || optionName.contains('Passport')) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const KycIntroLandingScreen()),
-      );
+    final lowerSec = sectionTitle.toLowerCase();
+    final lowerOpt = optionName.toLowerCase();
+    Widget? destination;
+    if (lowerSec.contains('kyc') || lowerOpt.contains('verify') || lowerOpt.contains('kyc') || lowerOpt.contains('passport')) {
+      destination = const KycIntroLandingScreen();
+    } else if (lowerSec.contains('security')) {
+      destination = const AccountSecurityScreen();
+    } else if (lowerOpt.contains('blocking') || lowerOpt.contains('blocked')) {
+      destination = const BlockedUsersScreen();
+    } else if (lowerOpt.contains('subscriber')) {
+      destination = const FollowersFollowingScreen();
+    } else if (lowerSec.contains('privacy')) {
+      destination = const PrivacySettingsScreen();
+    } else if (lowerSec.contains('notification')) {
+      destination = const NotificationSettingsScreen();
+    } else if (lowerSec.contains('account')) {
+      destination = (lowerOpt.contains('deactivate') || lowerOpt.contains('delete') || lowerOpt.contains('ownership'))
+          ? const DeactivateDeleteScreen()
+          : const UserProfileScreen();
+    } else if (lowerOpt.contains('activity log')) {
+      destination = const ActivityLogScreen();
+    } else if (lowerSec.contains('activity')) {
+      destination = const DataStorageScreen();
+    } else if (lowerSec.contains('creator') || lowerSec.contains('monetization')) {
+      destination = lowerOpt.contains('insight') ? const PostReachScreen() : const CreatorDashboardScreen();
+    } else if (lowerSec.contains('groups')) {
+      destination = const GroupsScreen();
+    } else if (lowerSec.contains('pages')) {
+      destination = const PagesScreen();
+    } else if (lowerSec.contains('marketplace')) {
+      destination = const MarketPlaceShellScreen();
+    } else if (lowerSec.contains('messages')) {
+      destination = const SignalChatListScreen();
+    } else if (lowerSec.contains('support')) {
+      destination = const HelpSupportScreen();
+    }
+    if (destination != null) {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => destination!));
       return;
     }
     showModalBottomSheet(

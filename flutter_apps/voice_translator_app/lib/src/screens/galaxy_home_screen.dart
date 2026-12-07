@@ -8,11 +8,23 @@ import 'mesh/mesh_nearby_radar_screen.dart';
 import 'active_rooms_screen.dart';
 import 'notifications_screen.dart';
 import 'app_settings_screen.dart';
+import 'signal_chat_list_screen.dart';
+import 'space_details_screen.dart';
+import 'voice_room_screen.dart';
+import 'video_room_screen.dart';
 
 class GalaxyHomeScreen extends StatelessWidget {
   final Function(String route, {dynamic args})? onNavigate;
 
   const GalaxyHomeScreen({super.key, this.onNavigate});
+
+  void _navigateOrPush(BuildContext context, String route, Widget fallbackScreen) {
+    if (onNavigate != null) {
+      onNavigate!.call(route);
+    } else {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => fallbackScreen));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -79,22 +91,23 @@ class GalaxyHomeScreen extends StatelessWidget {
               OrbitalWheelWidget(
                 onNodeTap: (nodeName) {
                   if (nodeName == 'Signal') {
-                    onNavigate?.call('signal');
+                    _navigateOrPush(context, 'signal', const SignalChatListScreen());
                   } else if (nodeName == 'Rooms') {
                     Navigator.push(
                       context,
                       MaterialPageRoute(builder: (_) => const ActiveRoomsScreen()),
                     );
                   } else if (nodeName == 'Spaces') {
-                    onNavigate?.call('space');
+                    _navigateOrPush(context, 'space', const SpaceDetailsScreen());
                   } else if (nodeName == 'Nearby') {
                     Navigator.push(
                       context,
                       MaterialPageRoute(builder: (_) => const MeshNearbyRadarScreen()),
                     );
                   } else {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Opening $nodeName...')),
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const ActiveRoomsScreen()),
                     );
                   }
                 },
@@ -155,28 +168,28 @@ class GalaxyHomeScreen extends StatelessWidget {
                     icon: Icons.chat_bubble_outline,
                     label: 'New Message',
                     color: const Color(0xFF6366F1),
-                    onTap: () => onNavigate?.call('signal'),
+                    onTap: () => _navigateOrPush(context, 'signal', const SignalChatListScreen()),
                   ),
                   _buildQuickActionTile(
                     context,
                     icon: Icons.graphic_eq,
                     label: 'Voice Room',
                     color: const Color(0xFF10B981),
-                    onTap: () => onNavigate?.call('voice_room'),
+                    onTap: () => _navigateOrPush(context, 'voice_room', const VoiceRoomScreen(roomName: 'Galaxy Voice Room')),
                   ),
                   _buildQuickActionTile(
                     context,
                     icon: Icons.videocam_outlined,
                     label: 'Video Room',
                     color: const Color(0xFFF59E0B),
-                    onTap: () => onNavigate?.call('video_room'),
+                    onTap: () => _navigateOrPush(context, 'video_room', const VideoRoomScreen(roomName: 'Galaxy Video Room')),
                   ),
                   _buildQuickActionTile(
                     context,
                     icon: Icons.grid_view_rounded,
                     label: 'Create Space',
                     color: const Color(0xFF8B5CF6),
-                    onTap: () => onNavigate?.call('space'),
+                    onTap: () => _navigateOrPush(context, 'space', const SpaceDetailsScreen()),
                   ),
                 ],
               ),
@@ -216,19 +229,15 @@ class GalaxyHomeScreen extends StatelessWidget {
                           return _ActiveUserAvatar(
                             name: user.displayName,
                             color: colors[index % colors.length],
-                            onTap: () => onNavigate?.call('signal'),
+                            onTap: () => _navigateOrPush(context, 'signal', const SignalChatListScreen()),
                           );
                         },
                       )
-                    : ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: [
-                          _ActiveUserAvatar(name: 'Nusrat', color: Colors.pinkAccent, onTap: () => onNavigate?.call('signal')),
-                          _ActiveUserAvatar(name: 'Babu', color: Colors.purpleAccent, onTap: () => onNavigate?.call('signal')),
-                          _ActiveUserAvatar(name: 'Rasel', color: Colors.lightBlueAccent, onTap: () => onNavigate?.call('signal')),
-                          _ActiveUserAvatar(name: 'Mim', color: Colors.amberAccent, onTap: () => onNavigate?.call('signal')),
-                          _ActiveUserAvatar(name: 'Ariyan', color: Colors.tealAccent, onTap: () => onNavigate?.call('signal')),
-                        ],
+                    : const Center(
+                        child: Text(
+                          'No active contacts online right now.',
+                          style: TextStyle(color: Colors.white54, fontSize: 12),
+                        ),
                       ),
               ),
             ],

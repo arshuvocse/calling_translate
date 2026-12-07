@@ -199,7 +199,7 @@ void main() {
     // Step 7: KYC Status
     await tester.pumpWidget(_wrap(const KycWizardFlowScreen(key: Key('s7'), initialStepIndex: 7)));
     await tester.pump();
-    expect(find.text('Verified'), findsOneWidget);
+    expect(find.text('Under Review'), findsOneWidget);
     expect(find.text('Full KYC'), findsOneWidget);
     expect(find.text('Basic Information'), findsOneWidget);
   });

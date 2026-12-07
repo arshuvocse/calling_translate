@@ -11,6 +11,7 @@ import '../widgets/floating_mini_player_overlay.dart';
 import '../widgets/real_video_player_surface.dart';
 import 'create_unified_post_screen.dart';
 import 'video_notifications_sheet.dart';
+import 'video_search_series_screen.dart';
 import 'user_profile_screen.dart';
 import '../widgets/moodko_bird_logo.dart';
 import 'full_video_player_screen.dart';
@@ -36,8 +37,11 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
 
   void _toggleFollowChannel(String author, {String? channelId}) {
     final resolvedChannelId = channelId ?? _authorToChannelId[author];
+    final appState = Provider.of<AppState>(context, listen: false);
+    final token = appState.currentUser?.token;
+    final becomingSubscribed = !_followedChannels.contains(author);
     setState(() {
-      if (_followedChannels.contains(author)) {
+      if (!becomingSubscribed) {
         _followedChannels.remove(author);
         _channelBellSettings.remove(author);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -55,6 +59,9 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
         );
       }
     });
+    if (token != null && token.isNotEmpty && !token.startsWith('demo-') && resolvedChannelId != null && resolvedChannelId.isNotEmpty) {
+      _apiClient.toggleSubscribe(token, resolvedChannelId);
+    }
   }
 
   void _onTapBellIcon(String author, {String? channelId}) {
@@ -271,6 +278,9 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
           final realChannelId = (s.channelId != null && s.channelId!.isNotEmpty)
               ? s.channelId!
               : s.authorId;
+          if (realChannelId.isNotEmpty) {
+            _authorToChannelId[authorLabel] = realChannelId;
+          }
           _quickVideos.add({
             'id': s.id,
             'authorId': s.authorId,
@@ -328,6 +338,13 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Search Series & Playlists',
+            icon: const Icon(Icons.playlist_play_rounded, color: Colors.white, size: 25),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const VideoSearchSeriesScreen()),
+            ),
+          ),
           IconButton(
             tooltip: 'Video Notifications',
             icon: Stack(
@@ -730,10 +747,13 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                         margin: const EdgeInsets.only(right: 10),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(16),
-                          image: DecorationImage(
-                            image: NetworkImage(video['thumbnail']),
-                            fit: BoxFit.cover,
-                          ),
+                          color: const Color(0xFF1E293B),
+                          image: (video['thumbnail']?.toString().trim().isNotEmpty == true)
+                              ? DecorationImage(
+                                  image: NetworkImage(video['thumbnail'].toString()),
+                                  fit: BoxFit.cover,
+                                )
+                              : null,
                         ),
                         child: Stack(
                           children: [
@@ -779,7 +799,16 @@ class _VideoFeedScreenState extends State<VideoFeedScreen> {
                                   const SizedBox(height: 2),
                                   Row(
                                     children: [
-                                      CircleAvatar(radius: 7, backgroundImage: NetworkImage(video['avatar'])),
+                                      Builder(builder: (_) {
+                                        final av = (video['avatar']?.toString() ?? '').trim();
+                                        final ok = av.isNotEmpty && !av.contains('pravatar.cc');
+                                        return CircleAvatar(
+                                          radius: 7,
+                                          backgroundColor: const Color(0xFF334155),
+                                          backgroundImage: ok ? NetworkImage(av) : null,
+                                          child: ok ? null : const Icon(Icons.person, size: 8, color: Colors.white70),
+                                        );
+                                      }),
                                       const SizedBox(width: 4),
                                       Expanded(
                                         child: Text(
@@ -1444,6 +1473,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                 trailing: _bellMode == 'ALL' ? const Icon(Icons.check, color: Color(0xFF10B981)) : null,
                 onTap: () {
                   setState(() => _bellMode = 'ALL');
+                  _syncBellMode('ALL');
                   Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(backgroundColor: const Color(0xFF10B981), content: Text('🔔 All video notifications enabled for $author!')),
@@ -1457,6 +1487,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                 trailing: _bellMode == 'PERSONALIZED' ? const Icon(Icons.check, color: Color(0xFF10B981)) : null,
                 onTap: () {
                   setState(() => _bellMode = 'PERSONALIZED');
+                  _syncBellMode('PERSONALIZED');
                   Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text('Notifications set to Personalized for $author')),
@@ -1470,6 +1501,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                 trailing: _bellMode == 'NONE' ? const Icon(Icons.check, color: Color(0xFF10B981)) : null,
                 onTap: () {
                   setState(() => _bellMode = 'NONE');
+                  _syncBellMode('NONE');
                   Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text('🔕 Notifications turned off for $author')),
@@ -1639,7 +1671,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                           icon: const Icon(Icons.fullscreen, color: Colors.white, size: 22),
                           onPressed: () {
                             Navigator.of(context).pushReplacement(
-                              MaterialPageRoute(builder: (_) => FullVideoPlayerScreen(video: _toFullVideoModel())),
+                              MaterialPageRoute(
+                                builder: (_) => FullVideoPlayerScreen(
+                                  video: _toFullVideoModel(),
+                                  initialPosition: _position,
+                                ),
+                              ),
                             );
                           },
                         ),
@@ -1711,6 +1748,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                 _isSubscribed = true;
                                 _bellMode = 'PERSONALIZED';
                               });
+                              final chId = _resolveChannelId();
+                              final appState = Provider.of<AppState>(context, listen: false);
+                              final tok = appState.currentUser?.token;
+                              if (chId != null && tok != null && tok.isNotEmpty && !tok.startsWith('demo-')) {
+                                await appState.api.toggleSubscribe(tok, chId);
+                              }
                               await _syncBellMode('PERSONALIZED');
                               if (!context.mounted) return;
                               ScaffoldMessenger.of(context).showSnackBar(
@@ -1734,6 +1777,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                 _isSubscribed = false;
                                 _bellMode = 'NONE';
                               });
+                              final chId = _resolveChannelId();
+                              final appState = Provider.of<AppState>(context, listen: false);
+                              final tok = appState.currentUser?.token;
+                              if (chId != null && tok != null && tok.isNotEmpty && !tok.startsWith('demo-')) {
+                                await appState.api.toggleSubscribe(tok, chId);
+                              }
                               await _syncBellMode('NONE');
                               if (!context.mounted) return;
                               ScaffoldMessenger.of(context).showSnackBar(
@@ -1843,7 +1892,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                 SnackBar(
                                   content: Text(
                                     becomingLiked
-                                        ? (ok ? 'Liked video!' : 'Liked video!')
+                                        ? (ok ? 'Liked video!' : 'Like saved locally (server unavailable)')
                                         : 'Removed like',
                                   ),
                                 ),

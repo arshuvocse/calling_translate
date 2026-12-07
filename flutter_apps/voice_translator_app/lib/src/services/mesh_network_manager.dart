@@ -225,6 +225,9 @@ class MeshNetworkManager extends ChangeNotifier {
     }));
   }
 
+  @visibleForTesting
+  void debugIngestPacket(String jsonPayload) => _handleIncomingLocalMeshPacket(jsonPayload);
+
   void _handleIncomingLocalMeshPacket(String jsonPayload) {
     if (!_isMeshActive) return;
     try {

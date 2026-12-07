@@ -193,13 +193,25 @@ class _NexoraUniverseScreenState extends State<NexoraUniverseScreen> with Single
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFA855F7)),
             onPressed: () {
-              Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  backgroundColor: Color(0xFFA855F7),
-                  content: Text('🔓 Secret Vault Unlocked! All memories & files decrypted.'),
-                ),
-              );
+              final pin = pinController.text.trim();
+              final messenger = ScaffoldMessenger.of(context);
+              messenger.clearSnackBars();
+              if (pin == '1234') {
+                Navigator.pop(ctx);
+                messenger.showSnackBar(
+                  const SnackBar(
+                    backgroundColor: Color(0xFFA855F7),
+                    content: Text('🔓 Secret Vault Unlocked! All memories & files decrypted.'),
+                  ),
+                );
+              } else {
+                messenger.showSnackBar(
+                  const SnackBar(
+                    backgroundColor: Colors.redAccent,
+                    content: Text('Incorrect Vault PIN. Enter 4-digit PIN (default: 1234).'),
+                  ),
+                );
+              }
             },
             child: const Text('Unlock', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
           ),

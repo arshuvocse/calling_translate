@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'marketplace_buy_screen.dart';
 
 class MarketPlaceCategoriesScreen extends StatefulWidget {
-  const MarketPlaceCategoriesScreen({super.key});
+  final VoidCallback? onBack;
+
+  const MarketPlaceCategoriesScreen({super.key, this.onBack});
 
   @override
   State<MarketPlaceCategoriesScreen> createState() => _MarketPlaceCategoriesScreenState();
@@ -55,7 +57,13 @@ class _MarketPlaceCategoriesScreenState extends State<MarketPlaceCategoriesScree
         elevation: 0.5,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF0F172A), size: 20),
-          onPressed: () => Navigator.pop(context),
+          onPressed: () {
+            if (widget.onBack != null) {
+              widget.onBack!();
+            } else {
+              Navigator.pop(context);
+            }
+          },
         ),
         title: const Text(
           'Categories',
@@ -77,6 +85,7 @@ class _MarketPlaceCategoriesScreenState extends State<MarketPlaceCategoriesScree
               ),
               child: TextField(
                 controller: _searchController,
+                onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(
                   hintText: 'Search in categories...',
                   hintStyle: TextStyle(color: Color(0xFF94A3B8), fontSize: 13),
@@ -137,13 +146,19 @@ class _MarketPlaceCategoriesScreenState extends State<MarketPlaceCategoriesScree
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: const Color(0xFFE2E8F0)),
               ),
-              child: ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _topCategories.length,
-                separatorBuilder: (_, __) => const Divider(height: 1, indent: 56),
-                itemBuilder: (context, index) {
-                  final cat = _topCategories[index];
+              child: Builder(
+                builder: (context) {
+                  final q = _searchController.text.trim().toLowerCase();
+                  final filtered = q.isEmpty
+                      ? _topCategories
+                      : _topCategories.where((c) => (c['name'] as String).toLowerCase().contains(q)).toList();
+                  return ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1, indent: 56),
+                    itemBuilder: (context, index) {
+                      final cat = filtered[index];
                   return ListTile(
                     leading: Container(
                       padding: const EdgeInsets.all(8),
@@ -159,6 +174,8 @@ class _MarketPlaceCategoriesScreenState extends State<MarketPlaceCategoriesScree
                     ),
                     trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF94A3B8), size: 20),
                     onTap: () => _onCategoryTap(cat['name'] as String),
+                  );
+                    },
                   );
                 },
               ),

@@ -67,12 +67,21 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
     if (!mounted) return;
     final token = context.read<AppState>().currentUser?.token;
     if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
-      await _api.updateUserSettings(token, {
+      final ok = await _api.updateUserSettings(token, {
         'isPrivateProfile': _profileVisibility == 'Private',
         'allowDirectMessages': _contactPermission,
         'showOnlineStatus': _statusVisibility != 'Only me',
         'showLastSeen': _statusVisibility != 'Only me',
       });
+      if (!mounted) return;
+      if (!ok) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Failed to sync privacy settings. Saved locally only.'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
     }
   }
 

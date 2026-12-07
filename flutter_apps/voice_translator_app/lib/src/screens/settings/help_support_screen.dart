@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../api_client.dart';
+import '../../app_state.dart';
 
 class HelpSupportScreen extends StatefulWidget {
   const HelpSupportScreen({super.key});
@@ -163,15 +167,44 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                             padding: const EdgeInsets.symmetric(vertical: 12),
                           ),
-                          onPressed: () {
-                            if (descriptionController.text.trim().isEmpty) {
-                              ScaffoldMessenger.of(context).showSnackBar(
+                          onPressed: () async {
+                            final details = descriptionController.text.trim();
+                            final messenger = ScaffoldMessenger.of(context);
+                            if (details.isEmpty) {
+                              messenger.showSnackBar(
                                 const SnackBar(content: Text('Please describe the problem')),
                               );
                               return;
                             }
-                            Navigator.pop(sheetCtx);
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            final token = context.read<AppState>().currentUser?.token;
+                            if (token == null || token.isEmpty || token.startsWith('demo-')) {
+                              messenger.showSnackBar(
+                                const SnackBar(
+                                  content: Text('Please sign in to submit a support report.'),
+                                  backgroundColor: Colors.redAccent,
+                                ),
+                              );
+                              return;
+                            }
+                            final ok = await ApiClient().submitReport(
+                              token,
+                              targetType: 'support',
+                              targetId: 'app',
+                              reason: selectedCategory,
+                              details: details,
+                            );
+                            if (!mounted) return;
+                            if (!ok) {
+                              messenger.showSnackBar(
+                                const SnackBar(
+                                  content: Text('Failed to submit report. Please try again.'),
+                                  backgroundColor: Colors.redAccent,
+                                ),
+                              );
+                              return;
+                            }
+                            if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+                            messenger.showSnackBar(
                               SnackBar(
                                 content: const Text('Thank you! Your report has been submitted to support.'),
                                 behavior: SnackBarBehavior.floating,
@@ -191,7 +224,7 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
           },
         );
       },
-    ).whenComplete(descriptionController.dispose);
+    ).whenComplete(() => Future<void>.delayed(const Duration(milliseconds: 350), descriptionController.dispose));
   }
 
   void _openGuidelinesDialog() {

@@ -4,7 +4,11 @@ import 'package:provider/provider.dart';
 import '../../app_state.dart';
 import '../../models/user_profile_details.dart';
 import '../../services/mesh_network_manager.dart';
+import '../app_settings_screen.dart';
 import '../profile/edit_profile_screen.dart';
+import '../settings/help_support_screen.dart';
+import '../settings/privacy_settings_screen.dart';
+import 'mesh_nearby_radar_screen.dart';
 
 class MeshProfileScreen extends StatelessWidget {
   const MeshProfileScreen({super.key});
@@ -132,11 +136,11 @@ class MeshProfileScreen extends StatelessWidget {
                 children: [
                   _buildStatItem('${manager.totalConnectionsCount}', 'Connections'),
                   _buildStatDivider(),
-                  _buildStatItem('5', 'Groups'),
+                  _buildStatItem('${manager.totalGroupsCount}', 'Groups'),
                   _buildStatDivider(),
-                  _buildStatItem('24', 'Messages'),
+                  _buildStatItem('${manager.totalMessagesCount}', 'Messages'),
                   _buildStatDivider(),
-                  _buildStatItem('3', 'SOS Sent'),
+                  _buildStatItem('${manager.sosSentCount}', 'SOS Sent'),
                 ],
               ),
             ),
@@ -151,17 +155,62 @@ class MeshProfileScreen extends StatelessWidget {
               ),
               child: Column(
                 children: [
-                  _buildMenuItem(Icons.person_outline, 'My Info', () {}),
+                  _buildMenuItem(Icons.person_outline, 'My Info', () {
+                    final appState = Provider.of<AppState>(context, listen: false);
+                    final details = UserProfileDetails.fromAuthUser(appState.currentUser);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => EditProfileScreen(profile: details)),
+                    );
+                  }),
                   const Divider(height: 1, indent: 56, color: Color(0xFFF1F5F9)),
-                  _buildMenuItem(Icons.settings_outlined, 'App Settings', () {}),
+                  _buildMenuItem(Icons.settings_outlined, 'App Settings', () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const AppSettingsScreen()),
+                    );
+                  }),
                   const Divider(height: 1, indent: 56, color: Color(0xFFF1F5F9)),
-                  _buildMenuItem(Icons.devices_outlined, 'Devices & Connections', () {}),
+                  _buildMenuItem(Icons.devices_outlined, 'Devices & Connections', () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const MeshNearbyRadarScreen()),
+                    );
+                  }),
                   const Divider(height: 1, indent: 56, color: Color(0xFFF1F5F9)),
-                  _buildMenuItem(Icons.lock_outline, 'Privacy & Security', () {}),
+                  _buildMenuItem(Icons.lock_outline, 'Privacy & Security', () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const PrivacySettingsScreen()),
+                    );
+                  }),
                   const Divider(height: 1, indent: 56, color: Color(0xFFF1F5F9)),
-                  _buildMenuItem(Icons.help_outline, 'Help & Support', () {}),
+                  _buildMenuItem(Icons.help_outline, 'Help & Support', () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const HelpSupportScreen()),
+                    );
+                  }),
                   const Divider(height: 1, indent: 56, color: Color(0xFFF1F5F9)),
-                  _buildMenuItem(Icons.info_outline, 'About App', () {}),
+                  _buildMenuItem(Icons.info_outline, 'About App', () {
+                    showDialog(
+                      context: context,
+                      builder: (dCtx) => AlertDialog(
+                        title: const Text('SkayHigh MeshConnect'),
+                        content: Text(
+                          'Offline Peer-to-Peer Mesh & Emergency SOS\n'
+                          'Node ID: ${manager.myUserId}\n'
+                          'Connections: ${manager.totalConnectionsCount} • SOS Sent: ${manager.sosSentCount}',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(dCtx),
+                            child: const Text('OK'),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
                 ],
               ),
             ),

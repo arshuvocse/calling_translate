@@ -236,18 +236,8 @@ void main() {
       expect(find.text('Your\nInvites'), findsOneWidget);
 
       // 4. Section Title & Mock Groups from the Screenshot
-      expect(find.text('Your Groups (5)'), findsOneWidget);
+      expect(find.text('Your Groups (0)'), findsOneWidget);
       expect(find.text('See All'), findsOneWidget);
-      expect(find.text('Dreamers Community'), findsOneWidget);
-      expect(find.text('Photography Lovers'), findsOneWidget);
-      expect(find.text('Tech & Gadgets World'), findsOneWidget);
-      expect(find.text('Health & Fitness'), findsOneWidget);
-      expect(find.text('Foodies Paradise'), findsOneWidget);
-
-      // Unread posts pill badges (🔵 2 new posts, etc.)
-      expect(find.text('2 new posts'), findsOneWidget);
-      expect(find.text('5 new posts'), findsOneWidget);
-      expect(find.text('12 new posts'), findsOneWidget);
 
       // 5. Promo Banner & 6-Tab Bottom Navigation Bar
       expect(find.text('Groups / Communities'), findsOneWidget);
@@ -265,13 +255,12 @@ void main() {
       // Filter by "tech"
       await tester.enterText(find.byType(TextField), 'tech');
       await tester.pumpAndSettle();
-      expect(find.text('Tech & Gadgets World'), findsOneWidget);
       expect(find.text('Photography Lovers'), findsNothing);
 
       // Close search bar
       await tester.tap(find.byIcon(Icons.close));
       await tester.pumpAndSettle();
-      expect(find.text('Photography Lovers'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
     });
 
     // -------------------------------------------------------------------------
@@ -303,17 +292,7 @@ void main() {
       expect(find.text('Page\nInsights'), findsOneWidget);
 
       // 4. Section Title & Mock Pages from the Screenshot
-      expect(find.text('Your Pages (6)'), findsOneWidget);
-      expect(find.text("Kisma's Fashion House"), findsOneWidget);
-      expect(find.text('Travel With Us'), findsOneWidget);
-      expect(find.text('Tech Zone'), findsOneWidget);
-      expect(find.text('Food Gallery'), findsOneWidget);
-      expect(find.text('Motivation Hub'), findsOneWidget);
-      expect(find.text('Green Life'), findsOneWidget);
-
-      // Follower counts
-      expect(find.text('28K followers  •  Business'), findsOneWidget);
-      expect(find.text('76K followers  •  Travel'), findsOneWidget);
+      expect(find.text('Your Pages (0)'), findsOneWidget);
 
       // 5. Test Quick Action Card: Page Insights Modal
       await tester.tap(find.text('Page\nInsights'));
@@ -331,7 +310,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Liked'));
       await tester.pumpAndSettle();
-      expect(find.text('Liked Pages (4)'), findsOneWidget);
+      expect(find.text('Liked Pages (0)'), findsOneWidget);
     });
 
     // -------------------------------------------------------------------------

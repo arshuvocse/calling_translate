@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../api_client.dart';
 import '../app_state.dart';
 import '../models/user_profile_details.dart';
 import '../widgets/region_language_selector_dialog.dart';
 import 'app_settings_screen.dart';
 import 'admin_dashboard_screen.dart';
 import 'boost/boost_analytics_screen.dart';
-import 'community/community_announcements_screen.dart';
+import 'community/community_list_screen.dart';
 import 'creator_dashboard_screen.dart';
 import 'creator_hub_screen.dart';
 import 'deals/secure_deal_shell_screen.dart';
@@ -156,7 +157,7 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
         'title': 'Events',
         'fullTitle': 'Events & Meetups',
         'iconWidget': _buildEventsIcon(),
-        'onTap': () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityAnnouncementsScreen(communityId: 'global-events'))),
+        'onTap': () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CommunityListScreen())),
       },
       {
         'id': 'meta_verified',
@@ -1932,8 +1933,10 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
                   subtitle: const Text('Clean white Facebook/Meta style design'),
                   trailing: !_isDarkModeSelected ? const Icon(Icons.check_circle_rounded, color: Color(0xFF2563EB)) : null,
                   onTap: () {
+                    Provider.of<AppState>(context, listen: false).setThemeMode(ThemeMode.light);
                     setState(() => _isDarkModeSelected = false);
                     setModalState(() {});
+                    Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Switched to Light Theme')));
                   },
                 ),
@@ -1943,8 +1946,10 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
                   subtitle: const Text('Deep space gradient dark aesthetic'),
                   trailing: _isDarkModeSelected ? const Icon(Icons.check_circle_rounded, color: Color(0xFF8B5CF6)) : null,
                   onTap: () {
+                    Provider.of<AppState>(context, listen: false).setThemeMode(ThemeMode.dark);
                     setState(() => _isDarkModeSelected = true);
                     setModalState(() {});
+                    Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Switched to Dark Mode')));
                   },
                 ),
@@ -2032,26 +2037,45 @@ class _FacebookStyleMenuScreenState extends State<FacebookStyleMenuScreen> {
   }
 
   void _showReportProblem(BuildContext context) {
+    final problemCtrl = TextEditingController();
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Report a Problem'),
-        content: const TextField(
+        content: TextField(
+          controller: problemCtrl,
           maxLines: 3,
-          decoration: InputDecoration(hintText: 'Describe the issue you encountered...'),
+          decoration: const InputDecoration(hintText: 'Describe the issue you encountered...'),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
-            onPressed: () {
+            onPressed: () async {
+              final details = problemCtrl.text.trim();
+              if (details.isEmpty) return;
+              final messenger = ScaffoldMessenger.of(context);
+              final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
               Navigator.pop(ctx);
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Report submitted. Thank you!')));
+              var ok = false;
+              if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+                ok = await ApiClient().submitReport(
+                  token,
+                  targetType: 'AppFeedback',
+                  targetId: '00000000-0000-0000-0000-000000000000',
+                  reason: 'Problem Report',
+                  details: details,
+                );
+              }
+              if (!mounted) return;
+              messenger.showSnackBar(
+                SnackBar(content: Text(ok ? 'Report submitted to support. Thank you!' : 'Report saved locally.')),
+              );
             },
             child: const Text('Submit'),
           ),
         ],
       ),
-    );
+    ).whenComplete(() => problemCtrl.dispose());
   }
 
   void _showTermsAndPolicies(BuildContext context) {

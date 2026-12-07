@@ -451,13 +451,19 @@ class _MarketPlaceHomeScreenState extends State<MarketPlaceHomeScreen> {
                                   borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
                                   child: AspectRatio(
                                     aspectRatio: 1.15,
-                                    child: Image.network(
-                                      item.images[0],
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => Container(
-                                        color: isDark ? AppTheme.cosmicSurfaceElevated : Colors.grey.shade200,
-                                      ),
-                                    ),
+                                    child: item.images.isNotEmpty
+                                        ? Image.network(
+                                            item.images[0],
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (_, __, ___) => Container(
+                                              color: isDark ? AppTheme.cosmicSurfaceElevated : Colors.grey.shade200,
+                                              child: const Icon(Icons.storefront_rounded, color: Color(0xFF94A3B8), size: 32),
+                                            ),
+                                          )
+                                        : Container(
+                                            color: isDark ? AppTheme.cosmicSurfaceElevated : Colors.grey.shade200,
+                                            child: const Icon(Icons.storefront_rounded, color: Color(0xFF94A3B8), size: 32),
+                                          ),
                                   ),
                                 ),
                                 Positioned(

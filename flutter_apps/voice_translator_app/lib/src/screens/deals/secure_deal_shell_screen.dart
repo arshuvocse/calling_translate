@@ -977,7 +977,7 @@ class _SecureDealShellScreenState extends State<SecureDealShellScreen> {
                       ),
                       SizedBox(height: 2),
                       Text(
-                        'ব্যালেন্স: \$532.45 • রিওয়ার্ড কয়েন: 2,450 XP',
+                        'আপনার মূল ওয়ালেট এবং রিওয়ার্ড কয়েন দেখুন',
                         style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
                       ),
                     ],

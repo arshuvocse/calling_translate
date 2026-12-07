@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -62,27 +63,30 @@ class _DetailedAboutScreenState extends State<DetailedAboutScreen> with SingleTi
 
     await _profile.saveLocally(userId);
 
-    if (token != null) {
-      await appState.api.updateProfile(
+    bool ok = true;
+    if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+      ok = await appState.api.updateProfile(
         token,
         displayName: _profile.name,
         bio: _profile.bio,
         country: _profile.currentAddress,
         profession: _profile.profileCategory,
         company: _profile.work,
-        skillsJson: _profile.toExtraDataJson().toString(),
+        skillsJson: jsonEncode(_profile.toExtraDataJson()),
         websiteUrl: _profile.website,
       );
     }
 
-    widget.onSaved?.call(_profile);
+    if (ok) {
+      widget.onSaved?.call(_profile);
+    }
     if (mounted) {
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Updated successfully! ✨'),
-          backgroundColor: Color(0xFF10B981),
-          duration: Duration(seconds: 2),
+        SnackBar(
+          content: Text(ok ? 'Updated successfully! ✨' : 'Failed to sync profile updates. Saved locally.'),
+          backgroundColor: ok ? const Color(0xFF10B981) : Colors.redAccent,
+          duration: const Duration(seconds: 2),
         ),
       );
     }
@@ -166,7 +170,7 @@ class _DetailedAboutScreenState extends State<DetailedAboutScreen> with SingleTi
           ),
         );
       },
-    );
+    ).whenComplete(() => Future<void>.delayed(const Duration(milliseconds: 350), controller.dispose));
   }
 
   @override
@@ -972,6 +976,12 @@ class _DetailedAboutScreenState extends State<DetailedAboutScreen> with SingleTi
   // ---------------------------------------------------------------------------
   // HELPER WIDGETS
   // ---------------------------------------------------------------------------
+  bool _matchesSearch(String title, String value) {
+    final query = _searchController.text.trim().toLowerCase();
+    if (query.isEmpty) return true;
+    return title.toLowerCase().contains(query) || value.toLowerCase().contains(query);
+  }
+
   Widget _buildInfoItem({
     required IconData icon,
     required Color iconBgColor,
@@ -981,6 +991,7 @@ class _DetailedAboutScreenState extends State<DetailedAboutScreen> with SingleTi
     String? actionLabel,
     required VoidCallback onEdit,
   }) {
+    if (!_matchesSearch(title, value)) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
@@ -1016,6 +1027,7 @@ class _DetailedAboutScreenState extends State<DetailedAboutScreen> with SingleTi
     required String tag,
     required VoidCallback onEdit,
   }) {
+    if (!_matchesSearch(title, '$location $tag')) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(

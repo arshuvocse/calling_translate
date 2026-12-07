@@ -32,6 +32,7 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
   Set<String> _lockedChatIds = {};
   final Set<String> _mutedChatIds = {};
   final Set<String> _deletedChatIds = {};
+  final Map<String, String> _chatCircles = {};
   bool _isLockedUnlocked = false;
   bool _lockedFolderRevealed = false;
   int _topPullCount = 0;
@@ -162,20 +163,22 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
             label: const Text('Unlock', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
             onPressed: () {
               final pin = pinController.text.trim();
-              if (pin == '1234' || pin.length == 4 || pin.isEmpty) {
+              final messenger = ScaffoldMessenger.of(context);
+              messenger.clearSnackBars();
+              if (pin == '1234') {
                 setState(() => _isLockedUnlocked = true);
                 Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
+                messenger.showSnackBar(
                   const SnackBar(
                     backgroundColor: Color(0xFF10B981),
                     content: Text('🔓 Locked chats unlocked successfully!'),
                   ),
                 );
               } else {
-                ScaffoldMessenger.of(ctx).showSnackBar(
+                messenger.showSnackBar(
                   const SnackBar(
                     backgroundColor: Colors.redAccent,
-                    content: Text('Incorrect PIN! Try 1234.'),
+                    content: Text('Incorrect PIN! Enter your 4-digit PIN (default: 1234).'),
                   ),
                 );
               }
@@ -290,6 +293,35 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
     try {
       final appState = Provider.of<AppState>(context, listen: false);
       final token = appState.currentUser?.token;
+      if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+        try {
+          final apiGroups = await appState.api.fetchGroups(token);
+          if (mounted && apiGroups.isNotEmpty) {
+            setState(() {
+              for (final g in apiGroups) {
+                if (!_mockGroups.any((m) => m['id'] == g.id)) {
+                  final upperPrefix = g.name.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
+                  final shortCode = upperPrefix.length >= 3
+                      ? upperPrefix.substring(0, 3)
+                      : upperPrefix.padRight(3, 'X');
+                  _mockGroups.add({
+                    'id': g.id,
+                    'name': g.name,
+                    'lastMsg': (g.description != null && g.description!.isNotEmpty)
+                        ? g.description!
+                        : 'Tap to open group chat',
+                    'membersCount': g.membersCount,
+                    'inviteCode': 'GRP-$shortCode',
+                    'time': 'Active',
+                    'unread': 0,
+                    'avatar': g.avatarUrl ?? '',
+                  });
+                }
+              }
+            });
+          }
+        } catch (_) {}
+      }
       final results = await Future.wait([
         appState.api.fetchStories(token: token),
         appState.api.fetchUserNotes(token: token),
@@ -876,11 +908,27 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                     child: Builder(
                       builder: (context) {
                         final visibleUsers = liveUsers.where((u) {
+                          if (_deletedChatIds.contains(u.id)) return false;
                           if (_selectedCategory == 'Locked 🔒') {
                             return _lockedChatIds.contains(u.id);
                           }
                           if (_lockedChatIds.contains(u.id) && !_isLockedUnlocked) {
                             return false;
+                          }
+                          if (_selectedCategory == 'Family' ||
+                              _selectedCategory == 'Friends' ||
+                              _selectedCategory == 'Work') {
+                            if (_chatCircles[u.id] != _selectedCategory) return false;
+                          }
+                          if (_selectedCategory == 'Unread') {
+                            return false;
+                          }
+                          if (_searchQuery.isNotEmpty) {
+                            final q = _searchQuery.toLowerCase();
+                            if (!u.displayName.toLowerCase().contains(q) &&
+                                !u.email.toLowerCase().contains(q)) {
+                              return false;
+                            }
                           }
                           return true;
                         }).toList();
@@ -891,6 +939,12 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                           if (_selectedCategory == 'Locked 🔒') return _lockedChatIds.contains(id);
                           if (_lockedChatIds.contains(id) && !_isLockedUnlocked) return false;
                           if (_selectedCategory == 'Unread' && (c['unread'] as int? ?? 0) == 0) return false;
+                          if ((_selectedCategory == 'Family' ||
+                                  _selectedCategory == 'Friends' ||
+                                  _selectedCategory == 'Work') &&
+                              (_chatCircles[id] ?? c['category']) != _selectedCategory) {
+                            return false;
+                          }
                           if (_searchQuery.isNotEmpty) {
                             final name = (c['name'] as String? ?? '').toLowerCase();
                             final msg = (c['lastMsg'] as String? ?? '').toLowerCase();
@@ -1098,7 +1152,9 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
                                   Text(
                                     _searchQuery.isNotEmpty
                                         ? 'No conversations matching "$_searchQuery"'
-                                        : 'No chats yet — search a friend or enter a phone number above',
+                                        : (_selectedCategory != 'All'
+                                            ? 'No $_selectedCategory chats yet'
+                                            : 'No chats yet — search a friend or enter a phone number above'),
                                     textAlign: TextAlign.center,
                                     style: TextStyle(color: Colors.grey.shade600, fontSize: 14),
                                   ),
@@ -1364,7 +1420,18 @@ class _SignalChatListScreenState extends State<SignalChatListScreen> {
             children: [
               CircleAvatar(
                 radius: 26,
-                backgroundImage: NetworkImage(grp['avatar']),
+                backgroundColor: const Color(0xFF6366F1),
+                backgroundImage: (grp['avatar'] != null && grp['avatar'].toString().isNotEmpty)
+                    ? NetworkImage(grp['avatar'].toString())
+                    : null,
+                child: (grp['avatar'] == null || grp['avatar'].toString().isEmpty)
+                    ? Text(
+                        (grp['name']?.toString().isNotEmpty == true)
+                            ? grp['name'].toString().substring(0, 1).toUpperCase()
+                            : 'G',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+                      )
+                    : null,
               ),
               Positioned(
                 bottom: 0,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../api_client.dart';
@@ -252,14 +253,27 @@ class _ShortItemViewState extends State<_ShortItemView> {
               children: [
                 Row(
                   children: [
-                    CircleAvatar(
-                      radius: 18,
-                      backgroundImage: NetworkImage(short.authorAvatar),
-                    ),
+                    Builder(builder: (_) {
+                      final av = short.authorAvatar.trim();
+                      final validAv = av.isNotEmpty && !av.contains('pravatar.cc');
+                      final displayAuthor = short.channelName ?? short.authorName;
+                      final initial = displayAuthor.trim().isNotEmpty ? displayAuthor.trim()[0].toUpperCase() : 'C';
+                      return CircleAvatar(
+                        radius: 18,
+                        backgroundColor: AppTheme.cosmicAccentPurple,
+                        backgroundImage: validAv ? NetworkImage(av) : null,
+                        onBackgroundImageError: validAv ? (_, __) {} : null,
+                        child: validAv ? null : Text(initial, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                      );
+                    }),
                     const SizedBox(width: 8),
-                    Text(
-                      short.channelName ?? short.authorName,
-                      style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                    Flexible(
+                      child: Text(
+                        short.channelName ?? short.authorName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                      ),
                     ),
                     const SizedBox(width: 8),
                     InkWell(
@@ -343,7 +357,10 @@ class _ShortItemViewState extends State<_ShortItemView> {
                 // Share Button
                 IconButton(
                   icon: const Icon(Icons.send_rounded, color: Colors.white, size: 28),
-                  onPressed: () {
+                  onPressed: () async {
+                    final link = 'https://livetracking.amarthikanaa.com/shorts/${short.id}';
+                    await Clipboard.setData(ClipboardData(text: link));
+                    if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(content: Text('Video link copied to clipboard!')),
                     );

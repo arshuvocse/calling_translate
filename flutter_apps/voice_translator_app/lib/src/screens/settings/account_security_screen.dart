@@ -169,10 +169,16 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
                 return;
               }
               final token = context.read<AppState>().currentUser?.token;
-              String? err;
-              if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
-                err = await _api.changePassword(token, currentPw.text, newPw.text);
+              if (token == null || token.isEmpty || token.startsWith('demo-')) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Please sign in to change your password.'),
+                    backgroundColor: Colors.redAccent,
+                  ),
+                );
+                return;
               }
+              final err = await _api.changePassword(token, currentPw.text, newPw.text);
               if (!mounted) return;
               if (err != null) {
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err), backgroundColor: Colors.redAccent));
@@ -193,9 +199,11 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
         ],
       ),
     ).whenComplete(() {
-      currentPw.dispose();
-      newPw.dispose();
-      confirmPw.dispose();
+      Future<void>.delayed(const Duration(milliseconds: 350), () {
+        currentPw.dispose();
+        newPw.dispose();
+        confirmPw.dispose();
+      });
     });
   }
 
@@ -352,11 +360,28 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
                   onChanged: (val) async {
                     final messenger = ScaffoldMessenger.of(context);
                     final token = context.read<AppState>().currentUser?.token;
-                    setState(() => _twoFactorEnabled = val);
-                    if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
-                      await _api.updateUserSettings(token, {'twoFactorEnabled': val});
+                    if (token == null || token.isEmpty || token.startsWith('demo-')) {
+                      messenger.showSnackBar(
+                        const SnackBar(
+                          content: Text('Please sign in to configure Two-Factor Authentication.'),
+                          backgroundColor: Colors.redAccent,
+                        ),
+                      );
+                      return;
                     }
+                    setState(() => _twoFactorEnabled = val);
+                    final ok = await _api.updateUserSettings(token, {'twoFactorEnabled': val});
                     if (!mounted) return;
+                    if (!ok) {
+                      setState(() => _twoFactorEnabled = !val);
+                      messenger.showSnackBar(
+                        const SnackBar(
+                          content: Text('Failed to update Two-Factor Authentication setting.'),
+                          backgroundColor: Colors.redAccent,
+                        ),
+                      );
+                      return;
+                    }
                     messenger.showSnackBar(
                       SnackBar(content: Text(_twoFactorEnabled ? '2FA Enabled' : '2FA Disabled')),
                     );

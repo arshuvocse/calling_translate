@@ -120,21 +120,24 @@ class _SocialLinksScreenState extends State<SocialLinksScreen> {
 
     await _profile.saveLocally(userId);
 
-    if (token != null) {
-      await appState.api.updateProfile(
+    bool ok = true;
+    if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+      ok = await appState.api.updateProfile(
         token,
         socialLinksJson: jsonEncode(_profile.socialLinks),
       );
     }
 
-    widget.onSaved?.call(_profile);
+    if (ok) {
+      widget.onSaved?.call(_profile);
+    }
     if (mounted) {
       setState(() => _isSaving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Social links saved! 🔗'),
-          backgroundColor: Color(0xFF10B981),
-          duration: Duration(seconds: 2),
+        SnackBar(
+          content: Text(ok ? 'Social links saved! 🔗' : 'Failed to sync social links. Saved locally.'),
+          backgroundColor: ok ? const Color(0xFF10B981) : Colors.redAccent,
+          duration: const Duration(seconds: 2),
         ),
       );
     }

@@ -808,7 +808,10 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                   icon: Icons.photo_library_rounded,
                   iconColor: const Color(0xFF10B981),
                   label: 'Photo/Video',
-                  onTap: () => CreateComposerModal.show(context),
+                  onTap: () => CreateComposerModal.show(
+                    context,
+                    onContentCreated: _loadFeed,
+                  ),
                 ),
               ),
               Expanded(
@@ -1759,6 +1762,14 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                             } else {
                               final created = await _api.addPostComment(token, postId, text);
                               if (created != null) {
+                                if (selectedStars > 0) {
+                                  await _api.recordStarGift(
+                                    token,
+                                    sourceType: 'PostComment',
+                                    starsCount: selectedStars,
+                                    giftName: '$selectedStars Stars',
+                                  );
+                                }
                                 final refreshed = await _api.fetchPostComments(postId);
                                 if (mounted) setState(() => _apiPostComments[postId] = refreshed);
                                 if (modalCtx.mounted) {
@@ -1957,9 +1968,24 @@ class _HomeFeedScreenState extends State<HomeFeedScreen> {
                   ListTile(
                     leading: const Icon(Icons.flag_outlined, color: Colors.redAccent),
                     title: const Text('Report Post', style: TextStyle(color: Colors.redAccent)),
-                    onTap: () {
+                    onTap: () async {
                       Navigator.pop(sheetCtx);
-                      ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(content: Text('Report submitted. Thank you.')));
+                      final token = Provider.of<AppState>(this.context, listen: false).currentUser?.token;
+                      final messenger = ScaffoldMessenger.of(this.context);
+                      var ok = false;
+                      if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+                        ok = await _api.submitReport(
+                          token,
+                          targetType: 'Post',
+                          targetId: postId,
+                          reason: 'Inappropriate Post',
+                        );
+                      }
+                      if (mounted) {
+                        messenger.showSnackBar(
+                          SnackBar(content: Text(ok ? 'Report submitted for moderation review.' : 'Report saved locally.')),
+                        );
+                      }
                     },
                   ),
                 ],

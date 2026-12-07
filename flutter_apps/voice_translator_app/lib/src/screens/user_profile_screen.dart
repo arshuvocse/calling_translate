@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../api_client.dart';
@@ -298,7 +299,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.share_outlined, color: Color(0xFF0F172A)),
-            onPressed: () {
+            onPressed: () async {
+              final uid = _user?.id ?? AppState().currentUser?.userId ?? '';
+              final link = uid.isNotEmpty
+                  ? 'https://livetracking.amarthikanaa.com/profile/$uid'
+                  : 'https://livetracking.amarthikanaa.com/';
+              await Clipboard.setData(ClipboardData(text: link));
+              if (!context.mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('Profile link copied to clipboard!')),
               );
@@ -1390,25 +1397,35 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 ],
               ),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: const Color(0xFF10B981).withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFF10B981), width: 1),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.check_circle, color: Color(0xFF10B981), size: 12),
-                  SizedBox(width: 4),
-                  Text(
-                    'Verified',
-                    style: TextStyle(color: Color(0xFF10B981), fontSize: 11, fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-            ),
+            Builder(builder: (_) {
+              final appState = Provider.of<AppState>(context, listen: false);
+              final isSelf = _user == null || _user?.id == appState.currentUser?.userId;
+              final verified = _user?.isVerified == true || (isSelf && appState.currentUser?.isVerified == true);
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: (verified ? const Color(0xFF10B981) : const Color(0xFF38BDF8)).withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: verified ? const Color(0xFF10B981) : const Color(0xFF38BDF8), width: 1),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(verified ? Icons.check_circle : Icons.verified_user_outlined,
+                        color: verified ? const Color(0xFF10B981) : const Color(0xFF38BDF8), size: 12),
+                    const SizedBox(width: 4),
+                    Text(
+                      verified ? 'Verified' : 'Verify Now',
+                      style: TextStyle(
+                        color: verified ? const Color(0xFF10B981) : const Color(0xFF38BDF8),
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
           ],
         ),
       ),
@@ -2249,6 +2266,22 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   Widget _buildUserPostsFeed(String displayName, String avatarUrl) {
     if (_activePostTab == 1) {
       return _buildUserVideosTab(context, displayName, avatarUrl);
+    } else if (_activePostTab == 2) {
+      return Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: const Center(
+          child: Text(
+            'No short videos uploaded yet.',
+            style: TextStyle(color: Color(0xFF64748B), fontSize: 13.5, fontWeight: FontWeight.w500),
+          ),
+        ),
+      );
     } else if (_activePostTab == 3) {
       return _buildUserPlaylistsTab(context, displayName, avatarUrl);
     } else if (_activePostTab == 4) {
@@ -3456,12 +3489,41 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
               ListTile(
                 leading: const Icon(Icons.block_outlined, color: Colors.redAccent),
                 title: const Text('Block User', style: TextStyle(color: Colors.redAccent)),
-                onTap: () => Navigator.pop(context),
+                onTap: () async {
+                  Navigator.pop(context);
+                  final targetId = widget.userId ?? _user?.id ?? '';
+                  final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+                  final messenger = ScaffoldMessenger.of(context);
+                  if (targetId.isNotEmpty && token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+                    final ok = await _api.toggleBlockUser(token, targetId);
+                    if (!mounted) return;
+                    messenger.showSnackBar(
+                      SnackBar(content: Text(ok ? 'User block status updated.' : 'Could not update block status.')),
+                    );
+                  }
+                },
               ),
               ListTile(
                 leading: const Icon(Icons.flag_outlined, color: Colors.orangeAccent),
                 title: const Text('Report Account'),
-                onTap: () => Navigator.pop(context),
+                onTap: () async {
+                  Navigator.pop(context);
+                  final targetId = widget.userId ?? _user?.id ?? '';
+                  final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+                  final messenger = ScaffoldMessenger.of(context);
+                  if (targetId.isNotEmpty && token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+                    final ok = await _api.submitReport(
+                      token,
+                      targetType: 'User',
+                      targetId: targetId,
+                      reason: 'Profile Report',
+                    );
+                    if (!mounted) return;
+                    messenger.showSnackBar(
+                      SnackBar(content: Text(ok ? 'Account reported for review.' : 'Could not submit report.')),
+                    );
+                  }
+                },
               ),
             ],
           ),

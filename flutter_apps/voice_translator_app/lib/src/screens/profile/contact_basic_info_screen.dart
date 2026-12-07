@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -182,23 +183,26 @@ class _ContactBasicInfoScreenState extends State<ContactBasicInfoScreen> {
 
     await _profile.saveLocally(userId);
 
-    if (token != null) {
-      await appState.api.updateProfile(
+    bool ok = true;
+    if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+      ok = await appState.api.updateProfile(
         token,
         country: _profile.currentAddress,
         websiteUrl: _profile.website,
-        skillsJson: _profile.toExtraDataJson().toString(),
+        skillsJson: jsonEncode(_profile.toExtraDataJson()),
       );
     }
 
-    widget.onSaved?.call(_profile);
+    if (ok) {
+      widget.onSaved?.call(_profile);
+    }
     if (mounted) {
       setState(() => _isSaving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Contact and location updated! ✨'),
-          backgroundColor: Color(0xFF10B981),
-          duration: Duration(seconds: 2),
+        SnackBar(
+          content: Text(ok ? 'Contact and location updated! ✨' : 'Failed to sync contact updates. Saved locally.'),
+          backgroundColor: ok ? const Color(0xFF10B981) : Colors.redAccent,
+          duration: const Duration(seconds: 2),
         ),
       );
     }
@@ -291,7 +295,7 @@ class _ContactBasicInfoScreenState extends State<ContactBasicInfoScreen> {
           ),
         );
       },
-    ).whenComplete(() => controller.dispose());
+    ).whenComplete(() => Future<void>.delayed(const Duration(milliseconds: 350), controller.dispose));
   }
 
   @override

@@ -20,6 +20,7 @@ import 'settings/help_support_screen.dart';
 import 'settings/notification_settings_screen.dart';
 import 'settings/post_reach_screen.dart';
 import 'settings/privacy_settings_screen.dart';
+import 'settings/security_audit_dashboard_screen.dart';
 import 'signal_chat_list_screen.dart';
 import 'user_profile_screen.dart';
 import 'video_feed_screen.dart';
@@ -172,6 +173,14 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
         icon: Icons.tune_rounded,
         iconBg: const Color(0xFF475569), // Slate
         destination: () => const AllSettingsDetailedScreen(),
+      ),
+      _SettingsCategoryItem(
+        id: 'security_audit_armor',
+        title: 'Security & Anti-Hack Armor',
+        subtitle: 'Live defense telemetry & emergency lock',
+        icon: Icons.security_rounded,
+        iconBg: const Color(0xFF0F766E),
+        destination: () => const SecurityAuditDashboardScreen(),
       ),
       _SettingsCategoryItem(
         id: 'deactivate_delete',
@@ -449,28 +458,35 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                       child: const Icon(Icons.verified_user_rounded, color: Colors.white, size: 24),
                     ),
                     const SizedBox(width: 14),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
-                              Text(
-                                'Identity Verification (KYC)',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14.5,
+                              const Flexible(
+                                child: Text(
+                                  'Identity Verification (KYC)',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 14.5,
+                                  ),
                                 ),
                               ),
-                              SizedBox(width: 6),
-                              Icon(Icons.check_circle, color: Color(0xFF22C55E), size: 14),
+                              if (appState.currentUser?.isVerified == true) ...[
+                                const SizedBox(width: 6),
+                                const Icon(Icons.check_circle, color: Color(0xFF22C55E), size: 14),
+                              ],
                             ],
                           ),
-                          SizedBox(height: 3),
+                          const SizedBox(height: 3),
                           Text(
-                            'Safe • Secure • Global (Full KYC Verified)',
-                            style: TextStyle(
+                            appState.currentUser?.isVerified == true
+                                ? 'Safe • Secure • Global (Verified)'
+                                : 'Tap to verify Passport, NID & Biometrics',
+                            style: const TextStyle(
                               color: Color(0xFF94A3B8),
                               fontSize: 12,
                             ),

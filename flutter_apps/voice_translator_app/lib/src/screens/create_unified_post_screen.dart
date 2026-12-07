@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../api_client.dart';
 import '../app_state.dart';
+import 'live_stream_broadcast_screen.dart';
 import '../config.dart';
 import '../models.dart';
 import '../services/platform_audio_bridge.dart';
@@ -891,8 +892,9 @@ class _CreateUnifiedPostScreenState extends State<CreateUnifiedPostScreen> with 
                     iconColor: const Color(0xFFEF4444),
                     label: 'Live',
                     onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Live Broadcast Studio launching...')),
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const LiveStreamBroadcastScreen(title: 'Live Broadcast')),
                       );
                     },
                   ),

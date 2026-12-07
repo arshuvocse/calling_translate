@@ -243,10 +243,18 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> with SingleTick
             ),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 26,
-                  backgroundImage: NetworkImage(exactMatch.avatarUrl ?? 'https://i.pravatar.cc/150'),
-                ),
+                Builder(builder: (_) {
+                  final av = (exactMatch!.avatarUrl ?? '').trim();
+                  final validAv = av.isNotEmpty && !av.contains('pravatar.cc');
+                  final initChar = exactMatch.displayName.trim().isNotEmpty ? exactMatch.displayName.trim()[0].toUpperCase() : 'U';
+                  return CircleAvatar(
+                    radius: 26,
+                    backgroundColor: AppTheme.cosmicAccentPurple,
+                    backgroundImage: validAv ? NetworkImage(av) : null,
+                    onBackgroundImageError: validAv ? (_, __) {} : null,
+                    child: validAv ? null : Text(initChar, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  );
+                }),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -312,7 +320,18 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> with SingleTick
       itemBuilder: (context, index) {
         final ch = _searchResult!.channels[index];
         return ListTile(
-          leading: CircleAvatar(radius: 20, backgroundImage: NetworkImage(ch.avatarUrl ?? 'https://i.pravatar.cc/150')),
+          leading: Builder(builder: (_) {
+            final av = (ch.avatarUrl ?? '').trim();
+            final validAv = av.isNotEmpty && !av.contains('pravatar.cc');
+            final initChar = ch.name.trim().isNotEmpty ? ch.name.trim()[0].toUpperCase() : 'C';
+            return CircleAvatar(
+              radius: 20,
+              backgroundColor: AppTheme.cosmicAccentPurple,
+              backgroundImage: validAv ? NetworkImage(av) : null,
+              onBackgroundImageError: validAv ? (_, __) {} : null,
+              child: validAv ? null : Text(initChar, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            );
+          }),
           title: Text(ch.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
           subtitle: Text('${ch.subscribersCount} subscribers • ${ch.handle}', style: const TextStyle(color: Colors.white54, fontSize: 11)),
           trailing: ElevatedButton(
@@ -415,7 +434,18 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> with SingleTick
 
   Widget _buildUserTile(AppUser u) {
     return ListTile(
-      leading: CircleAvatar(radius: 20, backgroundImage: NetworkImage(u.avatarUrl ?? 'https://i.pravatar.cc/150')),
+      leading: Builder(builder: (_) {
+        final av = (u.avatarUrl ?? '').trim();
+        final validAv = av.isNotEmpty && !av.contains('pravatar.cc');
+        final initChar = u.displayName.trim().isNotEmpty ? u.displayName.trim()[0].toUpperCase() : 'U';
+        return CircleAvatar(
+          radius: 20,
+          backgroundColor: AppTheme.cosmicAccentPurple,
+          backgroundImage: validAv ? NetworkImage(av) : null,
+          onBackgroundImageError: validAv ? (_, __) {} : null,
+          child: validAv ? null : Text(initChar, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        );
+      }),
       title: Row(
         children: [
           Text(u.displayName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),

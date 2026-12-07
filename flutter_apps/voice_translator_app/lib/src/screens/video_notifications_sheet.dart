@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../api_client.dart';
+import '../app_state.dart';
 import '../models.dart';
 import 'full_video_player_screen.dart';
 
-class VideoNotificationsSheet extends StatelessWidget {
+class VideoNotificationsSheet extends StatefulWidget {
   const VideoNotificationsSheet({super.key});
 
   static void show(BuildContext context) {
@@ -15,53 +18,69 @@ class VideoNotificationsSheet extends StatelessWidget {
   }
 
   @override
+  State<VideoNotificationsSheet> createState() => _VideoNotificationsSheetState();
+}
+
+class _VideoNotificationsSheetState extends State<VideoNotificationsSheet> {
+  final ApiClient _api = ApiClient();
+  bool _isLoading = true;
+  List<NotificationModel> _notifs = [];
+  List<FullVideoModel> _latestVideos = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+    try {
+      final videos = await _api.fetchVideos();
+      List<NotificationModel> notifs = [];
+      if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+        final res = await _api.fetchNotifications(token, category: 'Videos');
+        if (res != null && res['notifications'] is List) {
+          notifs = (res['notifications'] as List)
+              .whereType<Map<String, dynamic>>()
+              .map(NotificationModel.fromJson)
+              .toList();
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _notifs = notifs;
+          _latestVideos = videos;
+          _isLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final List<Map<String, dynamic>> videoNotifs = [
-      {
-        'id': 'vn-1',
-        'title': 'New Episode Released 🎬',
-        'body': 'Drama Hub uploaded "Money Rules the World | Episode 7". Watch the premiere now!',
-        'time': '10 mins ago',
-        'thumbnail': 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80',
-        'isNew': true,
-        'videoTitle': 'Money Rules the World | Episode 7',
-      },
-      {
-        'id': 'vn-2',
-        'title': '50K Views Milestone Reached 🎉',
-        'body': 'Your video "Money Rules the World | Episode 6" has crossed 50,000 views!',
-        'time': '1 hour ago',
-        'thumbnail': 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=80',
-        'isNew': true,
-        'videoTitle': 'Money Rules the World | Episode 6',
-      },
-      {
-        'id': 'vn-3',
-        'title': 'New Comment on Your Video 💬',
-        'body': 'Tanzin Ahmed commented: "Incredible cinematography and thrilling storyline!"',
-        'time': '3 hours ago',
-        'thumbnail': 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80',
-        'isNew': false,
-        'videoTitle': 'Money Rules the World | Episode 5',
-      },
-      {
-        'id': 'vn-4',
-        'title': 'Live Premiere Alert 🔴',
-        'body': 'Drama Hub is premiering "Money Rules the World | Episode 8" live tonight at 8 PM.',
-        'time': '5 hours ago',
-        'thumbnail': 'https://images.unsplash.com/photo-1475721027785-f74eccf877e2?auto=format&fit=crop&w=800&q=80',
-        'isNew': false,
-        'videoTitle': 'Money Rules the World | Episode 8',
-      },
-      {
-        'id': 'vn-5',
-        'title': 'Continue Watching Reminder ⏱️',
-        'body': 'You finished Episode 1 of "Money Rules the World". Ready for Episode 2?',
-        'time': '1 day ago',
-        'thumbnail': 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=800&q=80',
-        'isNew': false,
-        'videoTitle': 'Money Rules the World | Episode 2',
-      },
+      ..._notifs.map((n) => {
+            'id': n.id,
+            'title': n.title,
+            'body': n.body,
+            'time': 'Recently',
+            'thumbnail': '',
+            'isNew': !n.isRead,
+            'video': null,
+          }),
+      if (_notifs.isEmpty)
+        ..._latestVideos.take(6).map((v) => {
+              'id': v.id,
+              'title': 'New Video: ${v.title}',
+              'body': '${v.channelName ?? v.authorName} • ${v.viewsCount} views',
+              'time': v.duration,
+              'thumbnail': v.thumbnailUrl,
+              'isNew': false,
+              'video': v,
+            }),
     ];
 
     return Container(
@@ -126,41 +145,32 @@ class VideoNotificationsSheet extends StatelessWidget {
           const Divider(color: Colors.white12, height: 1),
 
           Expanded(
-            child: ListView.separated(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : videoNotifs.isEmpty
+                    ? const Center(
+                        child: Text(
+                          'No video notifications yet.',
+                          style: TextStyle(color: Colors.white54, fontSize: 13),
+                        ),
+                      )
+                    : ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               itemCount: videoNotifs.length,
               separatorBuilder: (_, __) => const SizedBox(height: 8),
               itemBuilder: (context, index) {
                 final item = videoNotifs[index];
                 final isNew = item['isNew'] == true;
+                final linkedVideo = item['video'] as FullVideoModel?;
 
                 return InkWell(
                   onTap: () {
                     Navigator.pop(context);
-                    final sampleVid = FullVideoModel(
-                      id: 'notif-vid-$index',
-                      authorId: 'creator-drama-hub',
-                      authorName: 'Drama Hub',
-                      authorAvatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
-                      channelName: 'Drama Hub',
-                      title: item['videoTitle']?.toString() ?? 'Money Rules the World | New Episode',
-                      description: item['body']?.toString() ?? '',
-                      category: 'Drama',
-                      videoUrl: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-                      thumbnailUrl: item['thumbnail']?.toString() ?? 'https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80',
-                      duration: '18:42',
-                      viewsCount: 1200000,
-                      likesCount: 125000,
-                      commentsCount: 3200,
-                      sharesCount: 1400,
-                      createdAt: DateTime.now(),
-                      seriesName: 'Money Rules the World',
-                      episodeNumber: index + 1,
-                    );
-
-                    Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => FullVideoPlayerScreen(video: sampleVid)),
-                    );
+                    if (linkedVideo != null) {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => FullVideoPlayerScreen(video: linkedVideo)),
+                      );
+                    }
                   },
                   borderRadius: BorderRadius.circular(12),
                   child: Container(

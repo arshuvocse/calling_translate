@@ -41,35 +41,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       }
     }
 
-    // Fallback sample notifications
     if (mounted) {
       setState(() {
-        _notifications = [
-          NotificationModel(
-            id: 'n1',
-            userId: 'me',
-            actorName: 'Ayesha Khan',
-            actorAvatar: 'https://i.pravatar.cc/150?img=5',
-            type: 'Like',
-            category: 'Social',
-            title: 'New Reaction',
-            body: 'Ayesha reacted Love ❤️ to your post: "Living across languages with Voice Translator 🌌"',
-            isRead: false,
-            createdAt: DateTime.now().subtract(const Duration(minutes: 15)),
-          ),
-          NotificationModel(
-            id: 'n2',
-            userId: 'me',
-            actorName: 'Shuvo Travels Live',
-            actorAvatar: 'https://i.pravatar.cc/150?img=12',
-            type: 'Live',
-            category: 'Live',
-            title: '🔴 Live Now',
-            body: 'Shuvo Travels Live is broadcasting with real-time audio translation!',
-            isRead: false,
-            createdAt: DateTime.now().subtract(const Duration(hours: 1)),
-          ),
-        ];
+        _notifications = [];
         _isLoading = false;
       });
     }
@@ -147,7 +121,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             child: ListTile(
                               leading: Stack(
                                 children: [
-                                  CircleAvatar(radius: 20, backgroundImage: NetworkImage(n.actorAvatar ?? 'https://i.pravatar.cc/150')),
+                                  Builder(builder: (_) {
+                                    final av = (n.actorAvatar ?? '').trim();
+                                    final validAv = av.isNotEmpty && !av.contains('pravatar.cc');
+                                    final initChar = (n.actorName ?? n.title).trim().isNotEmpty ? (n.actorName ?? n.title).trim()[0].toUpperCase() : 'N';
+                                    return CircleAvatar(
+                                      radius: 20,
+                                      backgroundColor: AppTheme.cosmicAccentPurple,
+                                      backgroundImage: validAv ? NetworkImage(av) : null,
+                                      onBackgroundImageError: validAv ? (_, __) {} : null,
+                                      child: validAv ? null : Text(initChar, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                                    );
+                                  }),
                                   if (!n.isRead)
                                     const Positioned(
                                       top: 0,

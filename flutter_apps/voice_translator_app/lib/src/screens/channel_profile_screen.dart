@@ -86,6 +86,10 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> with Single
                 trailing: _bellPreference == 'ALL' ? const Icon(Icons.check, color: Color(0xFF10B981)) : null,
                 onTap: () {
                   setState(() => _bellPreference = 'ALL');
+                  final tok = Provider.of<AppState>(context, listen: false).currentUser?.token;
+                  if (tok != null && !tok.startsWith('demo-') && _channel != null) {
+                    _api.setBellPreference(channelId: _channel!.id, bellPreference: 'ALL', token: tok);
+                  }
                   Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(backgroundColor: const Color(0xFF10B981), content: Text('🔔 All video notifications enabled for $name!')),
@@ -99,6 +103,10 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> with Single
                 trailing: _bellPreference == 'PERSONALIZED' ? const Icon(Icons.check, color: Color(0xFF10B981)) : null,
                 onTap: () {
                   setState(() => _bellPreference = 'PERSONALIZED');
+                  final tok = Provider.of<AppState>(context, listen: false).currentUser?.token;
+                  if (tok != null && !tok.startsWith('demo-') && _channel != null) {
+                    _api.setBellPreference(channelId: _channel!.id, bellPreference: 'PERSONALIZED', token: tok);
+                  }
                   Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text('Notifications set to Personalized for $name')),
@@ -112,6 +120,10 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> with Single
                 trailing: _bellPreference == 'NONE' ? const Icon(Icons.check, color: Color(0xFF10B981)) : null,
                 onTap: () {
                   setState(() => _bellPreference = 'NONE');
+                  final tok = Provider.of<AppState>(context, listen: false).currentUser?.token;
+                  if (tok != null && !tok.startsWith('demo-') && _channel != null) {
+                    _api.setBellPreference(channelId: _channel!.id, bellPreference: 'NONE', token: tok);
+                  }
                   Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text('🔕 Notifications turned off for $name')),
@@ -249,22 +261,32 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> with Single
         ChannelModel(
           id: 'sample-ch-1',
           userId: 'user-1',
-          name: 'Shuvo Tech & Live Translations 🚀',
-          handle: '@shuvotech',
-          description: 'Official channel for real-time speech-to-speech translations, tutorials, and cosmic live broadcasts.',
-          avatarUrl: 'https://i.pravatar.cc/150?img=12',
-          coverPhotoUrl: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=80',
-          category: 'Technology',
-          isVerified: true,
-          subscribersCount: 24500,
-          videosCount: 68,
-          shortsCount: 42,
-          liveCount: 14,
+          name: 'Creator Channel',
+          handle: '@channel',
+          description: 'Channel details unavailable offline.',
+          avatarUrl: '',
+          coverPhotoUrl: '',
+          category: 'General',
+          isVerified: false,
+          subscribersCount: 0,
+          videosCount: 0,
+          shortsCount: 0,
+          liveCount: 0,
           createdAt: DateTime.now(),
         );
 
     return Scaffold(
       backgroundColor: AppTheme.cosmicBackground,
+      appBar: AppBar(
+        backgroundColor: AppTheme.cosmicBackground,
+        elevation: 0,
+        leading: IconButton(
+          tooltip: 'Back',
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        title: Text(channel.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+      ),
       body: NestedScrollView(
         headerSliverBuilder: (context, innerBoxIsScrolled) {
           return [
@@ -273,12 +295,19 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> with Single
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Channel Banner
-                  Image.network(
-                    channel.coverPhotoUrl ?? 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=80',
-                    height: 140,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
-                  ),
+                  (channel.coverPhotoUrl != null && channel.coverPhotoUrl!.isNotEmpty)
+                      ? Image.network(
+                          channel.coverPhotoUrl!,
+                          height: 140,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(height: 140, color: AppTheme.cosmicCardBg),
+                        )
+                      : Container(
+                          height: 140,
+                          width: double.infinity,
+                          decoration: const BoxDecoration(gradient: AppTheme.purpleGradient),
+                        ),
                   const SizedBox(height: 12),
 
                   // Channel Avatar, Name, Handle, Subscribers
@@ -286,10 +315,18 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> with Single
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Row(
                       children: [
-                        CircleAvatar(
-                          radius: 36,
-                          backgroundImage: NetworkImage(channel.avatarUrl ?? 'https://i.pravatar.cc/150?img=12'),
-                        ),
+                        Builder(builder: (_) {
+                          final av = (channel.avatarUrl ?? '').trim();
+                          final validAv = av.isNotEmpty && !av.contains('pravatar.cc');
+                          final initial = channel.name.trim().isNotEmpty ? channel.name.trim()[0].toUpperCase() : 'C';
+                          return CircleAvatar(
+                            radius: 36,
+                            backgroundColor: AppTheme.cosmicAccentPurple,
+                            backgroundImage: validAv ? NetworkImage(av) : null,
+                            onBackgroundImageError: validAv ? (_, __) {} : null,
+                            child: validAv ? null : Text(initial, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+                          );
+                        }),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(
@@ -297,11 +334,13 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> with Single
                             children: [
                               Row(
                                 children: [
-                                  Text(
-                                    channel.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                                  Flexible(
+                                    child: Text(
+                                      channel.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                                    ),
                                   ),
                                   if (channel.isVerified) ...[
                                     const SizedBox(width: 4),
@@ -355,16 +394,7 @@ class _ChannelProfileScreenState extends State<ChannelProfileScreen> with Single
                         if (_isSubscribed) ...[
                           const SizedBox(width: 8),
                           InkWell(
-                            onTap: () {
-                              setState(() => _bellPreference = 'ALL');
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  backgroundColor: const Color(0xFF10B981),
-                                  content: Text('🔔 Automatic notifications enabled! You will receive notifications for every new video from ${channel.name}.'),
-                                ),
-                              );
-                              _showBellPreferenceSheet();
-                            },
+                            onTap: _showBellPreferenceSheet,
                             borderRadius: BorderRadius.circular(20),
                             child: Container(
                               padding: const EdgeInsets.all(10),

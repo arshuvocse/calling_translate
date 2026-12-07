@@ -28,7 +28,20 @@ class _CommunityAnnouncementsScreenState extends State<CommunityAnnouncementsScr
     _loadAnnouncements();
   }
 
+  static final RegExp _guidPattern = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
+
   Future<void> _loadAnnouncements() async {
+    if (!_guidPattern.hasMatch(widget.communityId.trim())) {
+      if (mounted) {
+        setState(() {
+          _announcements = [];
+          _isLoading = false;
+        });
+      }
+      return;
+    }
     setState(() => _isLoading = true);
     final appState = Provider.of<AppState>(context, listen: false);
     final list = await _api.fetchCommunityAnnouncements(widget.communityId, token: appState.currentUser?.token);

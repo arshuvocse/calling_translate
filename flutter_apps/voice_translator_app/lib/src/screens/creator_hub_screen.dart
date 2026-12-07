@@ -230,7 +230,7 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
             rank: 1,
             creatorId: 'c-1',
             name: 'Tahmina Islam',
-            avatarUrl: 'https://i.pravatar.cc/150?img=32',
+            avatarUrl: '',
             xp: 12450,
             country: country,
             countryCode: match['code']!,
@@ -243,7 +243,7 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
             rank: 2,
             creatorId: 'c-2',
             name: 'Rakib Hasan',
-            avatarUrl: 'https://i.pravatar.cc/150?img=12',
+            avatarUrl: '',
             xp: 11230,
             country: country,
             countryCode: match['code']!,
@@ -256,7 +256,7 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
             rank: 3,
             creatorId: 'c-3',
             name: 'Babu Sarder (You)',
-            avatarUrl: 'https://i.pravatar.cc/150?img=11',
+            avatarUrl: '',
             xp: 8240,
             country: country,
             countryCode: match['code']!,
@@ -271,7 +271,7 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
             rank: 4,
             creatorId: 'c-4',
             name: 'Sadia Akter',
-            avatarUrl: 'https://i.pravatar.cc/150?img=5',
+            avatarUrl: '',
             xp: 7980,
             country: country,
             countryCode: match['code']!,
@@ -284,7 +284,7 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
             rank: 5,
             creatorId: 'c-5',
             name: 'Nusrat Jahan',
-            avatarUrl: 'https://i.pravatar.cc/150?img=9',
+            avatarUrl: '',
             xp: 6450,
             country: country,
             countryCode: match['code']!,
@@ -299,7 +299,7 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
             rank: 1,
             creatorId: 'g-1',
             name: 'Alex Johnson',
-            avatarUrl: 'https://i.pravatar.cc/150?img=68',
+            avatarUrl: '',
             xp: 98500,
             country: 'USA',
             countryCode: 'US',
@@ -312,7 +312,7 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
             rank: 2,
             creatorId: 'g-2',
             name: 'Li Wei',
-            avatarUrl: 'https://i.pravatar.cc/150?img=53',
+            avatarUrl: '',
             xp: 93400,
             country: 'China',
             countryCode: 'CN',
@@ -325,7 +325,7 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
             rank: 3,
             creatorId: 'g-3',
             name: 'Aiko Tanaka',
-            avatarUrl: 'https://i.pravatar.cc/150?img=47',
+            avatarUrl: '',
             xp: 91200,
             country: 'Japan',
             countryCode: 'JP',
@@ -338,7 +338,7 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
             rank: 4,
             creatorId: 'g-4',
             name: 'Babu Sarder',
-            avatarUrl: 'https://i.pravatar.cc/150?img=11',
+            avatarUrl: '',
             xp: 88240,
             country: 'Bangladesh',
             countryCode: 'BD',
@@ -353,7 +353,7 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
             rank: 5,
             creatorId: 'g-5',
             name: 'Maria Garcia',
-            avatarUrl: 'https://i.pravatar.cc/150?img=44',
+            avatarUrl: '',
             xp: 85120,
             country: 'Spain',
             countryCode: 'ES',
@@ -681,9 +681,19 @@ class _CreatorHubScreenState extends State<CreatorHubScreen> with SingleTickerPr
               const SizedBox(width: 8),
 
               // User Avatar
-              const CircleAvatar(
-                radius: 17,
-                backgroundImage: NetworkImage('https://i.pravatar.cc/150?img=11'),
+              Consumer<AppState>(
+                builder: (_, appState, __) {
+                  final u = appState.currentUser;
+                  final av = (u?.avatarUrl ?? '').trim();
+                  final validAv = av.isNotEmpty && !av.contains('pravatar.cc');
+                  final initChar = (u?.displayName ?? 'C').trim().isNotEmpty ? (u?.displayName ?? 'C').trim()[0].toUpperCase() : 'C';
+                  return CircleAvatar(
+                    radius: 17,
+                    backgroundColor: const Color(0xFF2563EB),
+                    backgroundImage: validAv ? NetworkImage(av) : null,
+                    child: validAv ? null : Text(initChar, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                  );
+                },
               ),
             ],
           ),

@@ -207,7 +207,7 @@ class _MeshMapScreenState extends State<MeshMapScreen> with SingleTickerProvider
                 radius: 12,
                 backgroundColor: const Color(0xFF1E60F4),
                 child: Text(
-                  name.substring(0, 1),
+                  name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : '?',
                   style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
                 ),
               ),
@@ -220,7 +220,7 @@ class _MeshMapScreenState extends State<MeshMapScreen> with SingleTickerProvider
                 border: Border.all(color: const Color(0xFFE2E8F0)),
               ),
               child: Text(
-                name.split(' ').first,
+                name.trim().isNotEmpty ? name.trim().split(' ').first : 'Peer',
                 style: const TextStyle(color: Color(0xFF0F172A), fontSize: 9, fontWeight: FontWeight.bold),
               ),
             ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../api_client.dart';
@@ -12,11 +13,13 @@ import 'user_profile_screen.dart';
 class FullVideoPlayerScreen extends StatefulWidget {
   final FullVideoModel video;
   final List<FullVideoModel> playlistQueue;
+  final Duration? initialPosition;
 
   const FullVideoPlayerScreen({
     super.key,
     required this.video,
     this.playlistQueue = const [],
+    this.initialPosition,
   });
 
   @override
@@ -40,6 +43,7 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
   List<VideoResolutionModel> _availableResolutions = [];
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
+  Duration? _seekTarget;
   String? _activeStreamUrl;
 
   String _formatDuration(Duration d) {
@@ -58,6 +62,10 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
     _currentVideo = widget.video;
     _queue = List.from(widget.playlistQueue);
     _isSubscribed = _currentVideo.isSubscribed;
+    if (widget.initialPosition != null && widget.initialPosition! > Duration.zero) {
+      _position = widget.initialPosition!;
+      _seekTarget = widget.initialPosition;
+    }
     _loadComments();
     _loadResolutions();
     _recordWatchProgress();
@@ -84,6 +92,30 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
     if (token != null) {
       await _api.recordWatchProgress(token, _currentVideo.id, 0, 45, false);
     }
+  }
+
+  Future<void> _syncBellPreference(String pref) async {
+    final chId = _currentVideo.channelId?.trim();
+    if (chId == null || chId.isEmpty) return;
+    final token = Provider.of<AppState>(context, listen: false).currentUser?.token;
+    if (token == null || token.isEmpty || token.startsWith('demo-')) return;
+    await _api.setBellPreference(channelId: chId, bellPreference: pref, token: token);
+  }
+
+  void _switchVideo(FullVideoModel nextVideo) {
+    setState(() {
+      _currentVideo = nextVideo;
+      _isSubscribed = nextVideo.isSubscribed;
+      _activeStreamUrl = null;
+      _position = Duration.zero;
+      _duration = Duration.zero;
+      _seekTarget = null;
+      _comments = [];
+      _availableResolutions = [];
+    });
+    _loadComments();
+    _loadResolutions();
+    _recordWatchProgress();
   }
 
   void _showBellPreferenceSheet() {
@@ -120,6 +152,7 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                   trailing: _bellPreference == 'ALL' ? const Icon(Icons.check, color: Color(0xFF10B981)) : null,
                   onTap: () {
                     setState(() => _bellPreference = 'ALL');
+                    _syncBellPreference('ALL');
                     Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(backgroundColor: const Color(0xFF10B981), content: Text('🔔 All video notifications enabled for ${_currentVideo.authorName}!')),
@@ -133,6 +166,7 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                   trailing: _bellPreference == 'PERSONALIZED' ? const Icon(Icons.check, color: Color(0xFF10B981)) : null,
                   onTap: () {
                     setState(() => _bellPreference = 'PERSONALIZED');
+                    _syncBellPreference('PERSONALIZED');
                     Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(content: Text('Notifications set to Personalized for ${_currentVideo.authorName}')),
@@ -146,6 +180,7 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                   trailing: _bellPreference == 'NONE' ? const Icon(Icons.check, color: Color(0xFF10B981)) : null,
                   onTap: () {
                     setState(() => _bellPreference = 'NONE');
+                    _syncBellPreference('NONE');
                     Navigator.pop(ctx);
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(content: Text('🔕 Notifications turned off for ${_currentVideo.authorName}')),
@@ -175,22 +210,31 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // Video Player Container
+            // Video Player Container (responsive cap so Desktop keeps controls & comments visible)
             Stack(
               children: [
-                AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: Container(
-                    color: Colors.black,
-                    child: Stack(
+                Container(
+                  color: Colors.black,
+                  width: double.infinity,
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(context).height * 0.45,
+                  ),
+                  child: Center(
+                    child: AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: Container(
+                        color: Colors.black,
+                        child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        if (!_isAudioOnly)
-                          RealVideoPlayerSurface(
+                        Offstage(
+                          offstage: _isAudioOnly,
+                          child: RealVideoPlayerSurface(
                             videoUrl: _activeStreamUrl ?? _currentVideo.videoUrl,
                             thumbnailUrl: _currentVideo.thumbnailUrl,
                             isPlaying: _isPlaying,
                             playbackSpeed: _speedMultiplier,
+                            seekTarget: _seekTarget,
                             onProgress: (pos, dur, initialized) {
                               if (!mounted || !initialized) return;
                               setState(() {
@@ -198,8 +242,9 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                                 _duration = dur;
                               });
                             },
-                          )
-                        else
+                          ),
+                        ),
+                        if (_isAudioOnly)
                           Container(
                             color: Colors.deepPurple.shade900,
                             child: const Center(
@@ -243,26 +288,32 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                                     tooltip: _isAudioOnly ? 'Switch to Video' : 'Audio-Only Mode',
                                     onPressed: () => setState(() => _isAudioOnly = !_isAudioOnly),
                                   ),
-                                  DropdownButton<String>(
-                                    value: _selectedQuality,
-                                    dropdownColor: Colors.black87,
-                                    underline: const SizedBox(),
-                                    style: const TextStyle(color: Colors.white, fontSize: 11),
-                                    items: (_availableResolutions.isNotEmpty
-                                            ? _availableResolutions.map((r) => r.quality).toList()
-                                            : ['1080p', '720p', '480p', 'Auto'])
-                                        .map((q) => DropdownMenuItem(value: q, child: Text(q)))
-                                        .toList(),
-                                    onChanged: (val) {
-                                      setState(() {
-                                        _selectedQuality = val ?? '1080p';
-                                        final matched = _availableResolutions.where((r) => r.quality == _selectedQuality).toList();
-                                        if (matched.isNotEmpty && matched.first.url.isNotEmpty) {
-                                          _activeStreamUrl = matched.first.url;
-                                        }
-                                      });
-                                    },
-                                  ),
+                                  Builder(builder: (_) {
+                                    final qualityOptions = _availableResolutions.isNotEmpty
+                                        ? _availableResolutions.map((r) => r.quality).toSet().toList()
+                                        : ['1080p', '720p', '480p', 'Auto'];
+                                    final activeQuality = qualityOptions.contains(_selectedQuality)
+                                        ? _selectedQuality
+                                        : qualityOptions.first;
+                                    return DropdownButton<String>(
+                                      value: activeQuality,
+                                      dropdownColor: Colors.black87,
+                                      underline: const SizedBox(),
+                                      style: const TextStyle(color: Colors.white, fontSize: 11),
+                                      items: qualityOptions
+                                          .map((q) => DropdownMenuItem(value: q, child: Text(q)))
+                                          .toList(),
+                                      onChanged: (val) {
+                                        setState(() {
+                                          _selectedQuality = val ?? qualityOptions.first;
+                                          final matched = _availableResolutions.where((r) => r.quality == _selectedQuality).toList();
+                                          if (matched.isNotEmpty && matched.first.url.isNotEmpty) {
+                                            _activeStreamUrl = matched.first.url;
+                                          }
+                                        });
+                                      },
+                                    );
+                                  }),
                                   const SizedBox(width: 6),
                                   DropdownButton<String>(
                                     value: _selectedSpeed,
@@ -281,6 +332,8 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                     ),
                   ),
                 ),
+                    ),
+                  ),
                 Positioned(
                   top: 8,
                   left: 8,
@@ -417,37 +470,59 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        InkWell(
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => UserProfileScreen(userId: _currentVideo.authorId)),
-                            );
-                          },
-                          borderRadius: BorderRadius.circular(12),
-                          child: Row(
-                            children: [
-                              CircleAvatar(
-                                radius: 20,
-                                backgroundImage: NetworkImage(_currentVideo.authorAvatar),
-                              ),
-                              const SizedBox(width: 10),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
+                        Expanded(
+                          child: InkWell(
+                            onTap: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(builder: (_) => UserProfileScreen(userId: _currentVideo.authorId)),
+                              );
+                            },
+                            borderRadius: BorderRadius.circular(12),
+                            child: Row(
+                              children: [
+                                Builder(builder: (_) {
+                                  final av = _currentVideo.authorAvatar.trim();
+                                  final validAv = av.isNotEmpty && !av.contains('pravatar.cc');
+                                  final initChar = _currentVideo.authorName.trim().isNotEmpty ? _currentVideo.authorName.trim()[0].toUpperCase() : 'C';
+                                  return CircleAvatar(
+                                    radius: 20,
+                                    backgroundColor: AppTheme.cosmicAccentPurple,
+                                    backgroundImage: validAv ? NetworkImage(av) : null,
+                                    onBackgroundImageError: validAv ? (_, __) {} : null,
+                                    child: validAv ? null : Text(initChar, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                                  );
+                                }),
+                                const SizedBox(width: 10),
+                                Flexible(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Text(
-                                        _currentVideo.authorName,
-                                        style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              _currentVideo.authorName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          const Icon(Icons.verified, color: AppTheme.cosmicAccentCyan, size: 14),
+                                        ],
                                       ),
-                                      const SizedBox(width: 4),
-                                      const Icon(Icons.verified, color: AppTheme.cosmicAccentCyan, size: 14),
+                                      Text(
+                                        (_currentVideo.channelHandle ?? '').isNotEmpty ? '${_currentVideo.channelHandle} • Creator Profile' : 'Creator Profile',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(color: Colors.white54, fontSize: 10),
+                                      ),
                                     ],
                                   ),
-                                  const Text('10.5M Subscribers • Creator Profile', style: TextStyle(color: Colors.white54, fontSize: 10)),
-                                ],
-                              ),
-                            ],
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                           Row(
@@ -544,13 +619,19 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                         const SizedBox(width: 8),
                         _buildActionBtn(
                           _currentVideo.isSaved ? Icons.bookmark : Icons.bookmark_border,
-                          'Save',
+                          _currentVideo.isSaved ? 'Saved' : 'Save',
                           _currentVideo.isSaved ? AppTheme.cosmicAccentCyan : Colors.white70,
                           () async {
+                            final becomingSaved = !_currentVideo.isSaved;
+                            setState(() => _currentVideo.isSaved = becomingSaved);
                             final token = appState.currentUser?.token;
                             if (token != null && !token.startsWith('demo-')) {
                               await _api.toggleSaveContent(token, 'FullVideo', _currentVideo.id);
                             }
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(becomingSaved ? 'Video saved to your collection!' : 'Removed from saved videos')),
+                            );
                           },
                         ),
                         if (appState.currentUser?.userId == _currentVideo.authorId) ...[
@@ -591,7 +672,7 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                               final token = appState.currentUser?.token ?? '';
                               if (token.isNotEmpty) {
                                 final ok = await _api.deleteVideo(token, _currentVideo.id);
-                                if (ok && mounted) Navigator.pop(context, true);
+                                if (ok && context.mounted) Navigator.pop(context, true);
                               }
                             },
                           ),
@@ -630,9 +711,12 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                           },
                         ),
                         const SizedBox(width: 8),
-                        _buildActionBtn(Icons.share, 'Share', Colors.white70, () {
+                        _buildActionBtn(Icons.share, 'Share', Colors.white70, () async {
+                          final link = 'https://livetracking.amarthikanaa.com/videos/${_currentVideo.id}';
+                          await Clipboard.setData(ClipboardData(text: link));
+                          if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Sharing video link to friends...')),
+                            SnackBar(content: Text('Video link copied for "${_currentVideo.title}"!')),
                           );
                         }),
                         const SizedBox(width: 8),
@@ -854,13 +938,11 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                             ],
                           ),
                           title: Text(item.title, maxLines: 2, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
-                          subtitle: Text('${item.authorName} • 1.2M views', style: const TextStyle(color: Colors.white54, fontSize: 10)),
+                          subtitle: Text('${item.authorName} • ${item.viewsCount} views', style: const TextStyle(color: Colors.white54, fontSize: 10)),
                           trailing: const Icon(Icons.play_circle_fill, color: Color(0xFF00C6FF), size: 24),
                           onTap: () {
-                            setState(() {
-                              _currentVideo = item;
-                              _queue.removeAt(idx);
-                            });
+                            _queue.removeAt(idx);
+                            _switchVideo(item);
                           },
                         ),
                       );
@@ -880,9 +962,7 @@ class _FullVideoPlayerScreenState extends State<FullVideoPlayerScreen> {
                         title: Text(rel.title, maxLines: 2, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
                         subtitle: Text('${rel.authorName} • ${rel.viewsCount} views', style: const TextStyle(color: Colors.white54, fontSize: 10)),
                         onTap: () {
-                          setState(() {
-                            _currentVideo = rel;
-                          });
+                          _switchVideo(rel);
                         },
                       );
                     }),

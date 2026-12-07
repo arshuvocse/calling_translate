@@ -34,46 +34,12 @@ class _BoostWalletScreenState extends State<BoostWalletScreen> {
       setState(() {
         _wallet = data ?? BoostWalletModel(
           userId: appState.currentUser?.userId ?? 'demo-user',
-          balanceUsd: 12.50,
-          balanceBdt: 1500.00,
-          totalDepositedUsd: 25.00,
-          totalSpentUsd: 12.50,
+          balanceUsd: 0.00,
+          balanceBdt: 0.00,
+          totalDepositedUsd: 0.00,
+          totalSpentUsd: 0.00,
           currency: 'USD',
-          transactions: [
-            BoostTransactionModel(
-              id: 'txn-1',
-              userId: 'demo-user',
-              transactionType: 'TopUp',
-              amountUsd: 10.00,
-              paymentMethod: 'PayPal',
-              referenceId: 'TXN-PAYPAL-1024',
-              status: 'Completed',
-              description: 'Added via PayPal',
-              createdAt: DateTime.now().subtract(const Duration(hours: 2)),
-            ),
-            BoostTransactionModel(
-              id: 'txn-2',
-              userId: 'demo-user',
-              transactionType: 'AdSpend',
-              amountUsd: 5.00,
-              paymentMethod: 'Wallet',
-              referenceId: 'BOOST-AD-7701',
-              status: 'Completed',
-              description: 'Ad Spend - Dhaka Campaign',
-              createdAt: DateTime.now().subtract(const Duration(minutes: 45)),
-            ),
-            BoostTransactionModel(
-              id: 'txn-3',
-              userId: 'demo-user',
-              transactionType: 'AdSpend',
-              amountUsd: 5.00,
-              paymentMethod: 'Wallet',
-              referenceId: 'BOOST-AD-7702',
-              status: 'Completed',
-              description: 'Ad Spend - Video Boost',
-              createdAt: DateTime.now().subtract(const Duration(days: 4)),
-            ),
-          ],
+          transactions: const [],
         );
         _isLoading = false;
       });
@@ -167,7 +133,7 @@ class _BoostWalletScreenState extends State<BoostWalletScreen> {
                         final appState = Provider.of<AppState>(context, listen: false);
                         final nav = Navigator.of(ctx);
                         final messenger = ScaffoldMessenger.of(context);
-                        await _api.topUpBoostWallet(
+                        final ok = await _api.topUpBoostWallet(
                           amountUsd: amt,
                           paymentMethod: selectedMethod,
                           token: appState.currentUser?.token,
@@ -177,8 +143,12 @@ class _BoostWalletScreenState extends State<BoostWalletScreen> {
                           _loadWallet();
                           messenger.showSnackBar(
                             SnackBar(
-                              backgroundColor: const Color(0xFF16A34A),
-                              content: Text('Successfully deposited \$$amt via $selectedMethod!'),
+                              backgroundColor: ok ? const Color(0xFF16A34A) : const Color(0xFFDC2626),
+                              content: Text(
+                                ok
+                                    ? 'Successfully deposited \$$amt via $selectedMethod!'
+                                    : 'Deposit failed. Please try again.',
+                              ),
                             ),
                           );
                         }

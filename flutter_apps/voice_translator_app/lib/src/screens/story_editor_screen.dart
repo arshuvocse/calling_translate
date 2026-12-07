@@ -622,20 +622,31 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> with SingleTicker
                       ),
                       onPressed: () async {
                         final songName = _attachedSong?.title ?? 'No music';
+                        final appState = Provider.of<AppState>(context, listen: false);
+                        final token = appState.currentUser?.token;
+                        final isAuthed = token != null && token.isNotEmpty && !token.startsWith('demo-');
                         StoryItemModel? createdStory;
                         try {
-                          final appState = Provider.of<AppState>(context, listen: false);
                           createdStory = await appState.api.createStory(
                             mediaUrl: _currentBgImage,
                             mediaType: 'image',
                             musicTitle: _attachedSong?.title,
                             musicArtist: _attachedSong?.artist,
                             caption: _captionText.isNotEmpty ? _captionText : null,
-                            token: appState.currentUser?.token,
+                            token: token,
                           );
                         } catch (_) {}
 
                         if (!context.mounted) return;
+                        if (isAuthed && createdStory == null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              backgroundColor: Colors.redAccent,
+                              content: Text('Failed to publish story. Please try again.'),
+                            ),
+                          );
+                          return;
+                        }
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             backgroundColor: const Color(0xFF10B981),

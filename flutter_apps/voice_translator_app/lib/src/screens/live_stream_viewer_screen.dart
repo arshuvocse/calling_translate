@@ -136,7 +136,8 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setSheetState) {
           final appState = Provider.of<AppState>(context, listen: false);
-          final userAvatar = 'https://i.pravatar.cc/150?u=${appState.currentUser?.userId ?? "guest"}';
+          final rawAv = appState.currentUser?.avatarUrl ?? '';
+          final userAvatar = rawAv.contains('pravatar.cc') ? '' : rawAv;
           final userName = appState.currentUser?.displayName ?? 'You';
 
           return SafeArea(
@@ -502,7 +503,7 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
                   raw['SenderAvatar'] ??
                   raw['userAvatar'] ??
                   raw['UserAvatar'] ??
-                  'https://i.pravatar.cc/150?u=$id')
+                  '')
               .toString();
           final text = (raw['message'] ?? raw['Message'] ?? '').toString();
           if (text.isEmpty) return;
@@ -669,7 +670,8 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
   @override
   Widget build(BuildContext context) {
     final appState = Provider.of<AppState>(context);
-    final userAvatar = 'https://i.pravatar.cc/150?u=${appState.currentUser?.userId ?? "guest"}';
+    final rawAv = appState.currentUser?.avatarUrl ?? '';
+    final userAvatar = rawAv.contains('pravatar.cc') ? '' : rawAv;
     final streamLocation = widget.location ?? 'Bali, Indonesia';
 
     return Scaffold(
@@ -865,8 +867,13 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
 
                 // "Follow" Pill Button
                 InkWell(
-                  onTap: () {
+                  onTap: () async {
+                    final appState = Provider.of<AppState>(context, listen: false);
+                    final token = appState.currentUser?.token;
                     setState(() => _isFollowing = !_isFollowing);
+                    if (token != null && token.isNotEmpty && !token.startsWith('demo-') && _stream.hostUserId.isNotEmpty) {
+                      await _api.toggleFollow(token, _stream.hostUserId);
+                    }
                   },
                   borderRadius: BorderRadius.circular(20),
                   child: Container(
@@ -1005,10 +1012,16 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
             bottom: 74,
             left: 16,
             right: 70,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: _chatMessages.map((msg) => _buildLiveCommentBubble(msg)).toList(),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 220),
+              child: SingleChildScrollView(
+                reverse: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: _chatMessages.map((msg) => _buildLiveCommentBubble(msg)).toList(),
+                ),
+              ),
             ),
           ),
 
@@ -1315,11 +1328,13 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
     if (trimmed.isEmpty) return;
     final appState = Provider.of<AppState>(context, listen: false);
     final localId = 'local-${DateTime.now().millisecondsSinceEpoch}';
+    final rawUserAv = appState.currentUser?.avatarUrl ?? '';
+    final cleanUserAv = rawUserAv.contains('pravatar.cc') ? '' : rawUserAv;
     setState(() {
       _chatMessages.add({
         'id': localId,
         'name': appState.currentUser?.displayName ?? 'You',
-        'avatar': 'https://i.pravatar.cc/150?u=${appState.currentUser?.userId ?? "guest"}',
+        'avatar': cleanUserAv,
         'text': trimmed,
       });
       _chatController.clear();
@@ -1360,7 +1375,24 @@ class _LiveStreamViewerScreenState extends State<LiveStreamViewerScreen> {
               ListTile(
                 leading: const Icon(Icons.report_problem_outlined, color: Colors.orangeAccent),
                 title: const Text('Report Stream'),
-                onTap: () => Navigator.pop(context),
+                onTap: () async {
+                  Navigator.pop(context);
+                  final appState = Provider.of<AppState>(context, listen: false);
+                  final token = appState.currentUser?.token;
+                  final messenger = ScaffoldMessenger.of(context);
+                  if (token != null && token.isNotEmpty && !token.startsWith('demo-')) {
+                    final ok = await _api.submitReport(
+                      token,
+                      targetType: 'LiveStream',
+                      targetId: _stream.id,
+                      reason: 'Inappropriate Live Stream',
+                    );
+                    if (!mounted) return;
+                    messenger.showSnackBar(
+                      SnackBar(content: Text(ok ? 'Stream reported for moderation review.' : 'Could not submit stream report.')),
+                    );
+                  }
+                },
               ),
             ],
           ),

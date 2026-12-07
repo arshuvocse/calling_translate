@@ -220,7 +220,7 @@ class _MeshNearbyRadarScreenState extends State<MeshNearbyRadarScreen> with Sing
               radius: 18,
               backgroundColor: const Color(0xFFE2E8F0),
               child: Text(
-                name.substring(0, 1),
+                name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : '?',
                 style: const TextStyle(color: Color(0xFF1E293B), fontWeight: FontWeight.bold, fontSize: 14),
               ),
             ),

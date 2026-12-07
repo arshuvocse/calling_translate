@@ -545,7 +545,7 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
                   raw['SenderAvatar'] ??
                   raw['userAvatar'] ??
                   raw['UserAvatar'] ??
-                  'https://i.pravatar.cc/150?u=$msgId')
+                  '')
               .toString();
 
           final alreadyExists = _chatMessages.any(
@@ -1041,7 +1041,7 @@ class _LiveStreamBroadcastScreenState extends State<LiveStreamBroadcastScreen> {
                                 _translateTargetLanguage = tgt;
                               });
                               final saved = await appState.updateLanguagesAndRegion(src, tgt);
-                              if (!saved) {
+                              if (!saved && mounted) {
                                 messenger.showSnackBar(
                                   const SnackBar(
                                     content: Text('Updated for stream, but server sync failed.'),

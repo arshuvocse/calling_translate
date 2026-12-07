@@ -57,80 +57,10 @@ class _PagesScreenState extends State<PagesScreen> {
   bool _isSearching = false;
   final TextEditingController _searchController = TextEditingController();
 
-  // Primary list of 6 pages matching the screenshot
-  final List<PageItemModel> _yourPages = [
-    PageItemModel(
-      id: 'page-1',
-      name: "Kisma's Fashion House",
-      avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
-      followersCount: '28K followers',
-      category: 'Business',
-      latestPost: 'Latest: New collection is out! ✨',
-    ),
-    PageItemModel(
-      id: 'page-2',
-      name: 'Travel With Us',
-      avatarUrl: 'https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&w=300&q=80',
-      followersCount: '76K followers',
-      category: 'Travel',
-      latestPost: 'Latest: Explore the world with us 🌍',
-    ),
-    PageItemModel(
-      id: 'page-3',
-      name: 'Tech Zone',
-      initials: 'TZ',
-      initialsBgColor: const Color(0xFF0369A1),
-      followersCount: '42K followers',
-      category: 'Technology',
-      latestPost: 'Latest: New tech reviews & tips',
-    ),
-    PageItemModel(
-      id: 'page-4',
-      name: 'Food Gallery',
-      avatarUrl: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=300&q=80',
-      followersCount: '18K followers',
-      category: 'Food & Drink',
-      latestPost: 'Latest: Special discount this week 🍽️',
-    ),
-    PageItemModel(
-      id: 'page-5',
-      name: 'Motivation Hub',
-      avatarUrl: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=300&q=80',
-      followersCount: '33K followers',
-      category: 'Community',
-      latestPost: 'Latest: Be a better version of yourself 💙',
-    ),
-    PageItemModel(
-      id: 'page-6',
-      name: 'Green Life',
-      avatarUrl: 'https://images.unsplash.com/photo-1518531933037-91b2f5f229cc?auto=format&fit=crop&w=300&q=80',
-      followersCount: '12K followers',
-      category: 'Environment',
-      latestPost: 'Latest: Small steps for a greener planet 🌱',
-      hasLeafBadge: true,
-    ),
-  ];
+  final List<PageItemModel> _yourPages = [];
 
   // Discover & Suggested Pages
-  final List<PageItemModel> _discoverPages = [
-    PageItemModel(
-      id: 'page-d1',
-      name: 'AI Innovations Lab',
-      initials: 'AI',
-      initialsBgColor: const Color(0xFF7C3AED),
-      followersCount: '120K followers',
-      category: 'Technology',
-      latestPost: 'Latest: Next-gen voice translation benchmark!',
-    ),
-    PageItemModel(
-      id: 'page-d2',
-      name: 'Global News Daily',
-      avatarUrl: 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=300&q=80',
-      followersCount: '250K followers',
-      category: 'Media',
-      latestPost: 'Latest: Global economy & tech trends today',
-    ),
-  ];
+  final List<PageItemModel> _discoverPages = [];
 
   @override
   void initState() {
@@ -1440,7 +1370,15 @@ class _PagesScreenState extends State<PagesScreen> {
                   Navigator.pop(ctx);
                   final token = appState.currentUser?.token ?? '';
                   if (token.isNotEmpty && !token.startsWith('demo-') && !page.id.startsWith('page-')) {
-                    await appState.api.deleteSocialPage(token, page.id);
+                    final ok = await appState.api.deleteSocialPage(token, page.id);
+                    if (!ok) {
+                      if (mounted) {
+                        messenger.showSnackBar(
+                          const SnackBar(content: Text('Failed to delete page.'), backgroundColor: Colors.redAccent),
+                        );
+                      }
+                      return;
+                    }
                     await _loadChannelsFromApi();
                   } else {
                     setState(() => _yourPages.removeWhere((p) => p.id == page.id));

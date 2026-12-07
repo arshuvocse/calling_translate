@@ -11,16 +11,16 @@ import 'marketplace_buy_screen.dart';
 import 'marketplace_service.dart';
 
 class MarketPlaceProfileScreen extends StatelessWidget {
-  const MarketPlaceProfileScreen({super.key});
+  final VoidCallback? onBack;
+
+  const MarketPlaceProfileScreen({super.key, this.onBack});
 
   @override
   Widget build(BuildContext context) {
     final appState = Provider.of<AppState>(context);
     final user = appState.currentUser;
-    final userName = user?.displayName.isNotEmpty == true ? user!.displayName : 'Kisma Begum';
-    final userAvatar = (user?.avatarUrl?.isNotEmpty == true)
-        ? user!.avatarUrl!
-        : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80';
+    final userName = user?.displayName.isNotEmpty == true ? user!.displayName : 'My Account';
+    final userAvatar = (user?.avatarUrl?.isNotEmpty == true) ? user!.avatarUrl! : '';
     final mySellerId = user?.userId ?? 'me';
     final myListingsCount = MarketPlaceService.instance.getMyListings(mySellerId).length;
     final totalListingsCount = MarketPlaceService.instance.listings.length;
@@ -33,7 +33,13 @@ class MarketPlaceProfileScreen extends StatelessWidget {
         elevation: 0.5,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Color(0xFF0F172A), size: 20),
-          onPressed: () => Navigator.pop(context),
+          onPressed: () {
+            if (onBack != null) {
+              onBack!();
+            } else {
+              Navigator.pop(context);
+            }
+          },
         ),
         title: const Text(
           'MarketPlace Profile',
@@ -64,7 +70,14 @@ class MarketPlaceProfileScreen extends StatelessWidget {
                   children: [
                     CircleAvatar(
                       radius: 28,
-                      backgroundImage: NetworkImage(userAvatar),
+                      backgroundColor: const Color(0xFF2563EB),
+                      backgroundImage: userAvatar.isNotEmpty ? NetworkImage(userAvatar) : null,
+                      child: userAvatar.isEmpty
+                          ? Text(
+                              userName.isNotEmpty ? userName[0].toUpperCase() : 'U',
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 20),
+                            )
+                          : null,
                     ),
                     const SizedBox(width: 14),
                     Expanded(
@@ -124,7 +137,7 @@ class MarketPlaceProfileScreen extends StatelessWidget {
                       Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) => MarketPlaceBuyScreen(
-                            onlyMyAds: myListingsCount > 0,
+                            onlyMyAds: true,
                             mySellerId: mySellerId,
                           ),
                         ),
